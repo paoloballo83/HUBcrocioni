@@ -35,7 +35,8 @@ function lines(s) { return String(s || '').split('\n').map(function (x) { return
 var S = { ruoli: {}, pos: [] }, ui = { v: 'list', id: null };
 function load() { try { S = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { S = {}; } S.ruoli = S.ruoli || {}; S.pos = Array.isArray(S.pos) ? S.pos : []; }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Memoria piena'); } render(); }
-function arch() { try { var a = JSON.parse(localStorage.getItem(AK)) || {}; return { docs: a.docs || [], ditta: a.ditta || [], avviso: a.settings && +a.settings.avviso > 0 ? +a.settings.avviso : 30, model: a.settings && a.settings.model }; } catch (e) { return { docs: [], ditta: [], avviso: 30 }; } }
+function arch() { try { var a = JSON.parse(localStorage.getItem(AK)) || {}; var lg = a.legali && a.legali.persone ? a.legali.persone.filter(function (x) { return x.id === a.legali.sel; })[0] : null; return { legale: lg, docs: a.docs || [], ditta: a.ditta || [], avviso: a.settings && +a.settings.avviso > 0 ? +a.settings.avviso : 30, model: a.settings && a.settings.model }; } catch (e) { return { docs: [], ditta: [], avviso: 30 }; } }
+function dittaVoci(A) { var v = A.ditta.filter(function (x) { return x.value; }).map(function (x) { return [x.label, x.value]; }), l = A.legale; if (l) { [['Legale rappresentante', l.nome], ['Data di nascita', l.nascita ? fmt(l.nascita) : ''], ['Codice fiscale', l.cf], ['Residenza', l.residenza]].forEach(function (x) { if (x[1]) v.push(x); }); } return v; }
 function persone() { try { return (JSON.parse(localStorage.getItem(PK)) || {}).persone || []; } catch (e) { return []; } }
 function cur() { return S.pos.filter(function (x) { return x.id === ui.id; })[0]; }
 
@@ -204,7 +205,7 @@ function creaPdf(p) {
     y += 6; testo('Data di redazione: ' + fmt(iso(new Date())), { s: 10, c: GR });
     pdf.addPage(); y = 20;
     titolo('Dati identificativi dell\'impresa esecutrice');
-    A.ditta.filter(function (x) { return x.value; }).forEach(function (x) { kv(x.label, x.value); });
+    dittaVoci(A).forEach(function (x) { kv(x[0], x[1]); });
     y += 3;
     titolo('Organizzazione della sicurezza in impresa');
     RUOLI.slice(0, 7).forEach(function (r) { kv(r[1], ruolo(r[0]).replace(/\n/g, ', ')); });
@@ -286,7 +287,7 @@ function creaDocx(p) {
     if (p.f.committente) { out.push(P('COMMITTENTE', { b: 1, c: GRY, s: 18, after: 0, before: 240 })); multi(p.f.committente, { b: 1, s: 24 }).forEach(function (x) { out.push(x); }); }
     out.push(P('Data di redazione: ' + fmt(iso(new Date())), { c: GRY, before: 240 }));
     out.push(new D.Paragraph({ children: [new D.PageBreak()] }));
-    H('Dati identificativi dell\'impresa esecutrice'); kvt(A.ditta.filter(function (x) { return x.value; }).map(function (x) { return [x.label, x.value]; }));
+    H('Dati identificativi dell\'impresa esecutrice'); kvt(dittaVoci(A));
     H('Organizzazione della sicurezza in impresa'); kvt(RUOLI.slice(0, 7).map(function (r) { return [r[1], ruolo(r[0]).replace(/\n/g, ', ')]; }));
     H('Dati del cantiere'); kvt(CAMPI_C.map(function (c) { return [c[1], p.c[c[0]]]; }));
     H('Figure di riferimento del cantiere'); kvt(CAMPI_F.map(function (c) { return [c[1], p.f[c[0]]]; }));

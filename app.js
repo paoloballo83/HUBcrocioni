@@ -84,12 +84,14 @@ function fdel(id) { return tx('readwrite', function (s) { return s.delete(id); }
 
 /* ---------------------------------------------------------------- dati */
 var db, ui = { tab: 'doc', cat: 'tutte', stato: null, q: '', int: '' }, queue = [], qn = 0, qtot = 0;
-function empty() { return { v: 2, docs: [], ditta: [], settings: { avviso: 60, model: MODEL_DEFAULT, lastBackup: 0 } }; }
+function empty() { return { v: 2, docs: [], ditta: [], legali: null, settings: { avviso: 60, model: MODEL_DEFAULT, lastBackup: 0 } }; }
 function normalize(d) {
   var e = empty(); d = d || {};
   e.docs = Array.isArray(d.docs) ? d.docs : []; e.ditta = Array.isArray(d.ditta) ? d.ditta : [];
   var s = d.settings || {};
   e.settings = { avviso: +s.avviso > 0 ? +s.avviso : 60, model: s.model || MODEL_DEFAULT, lastBackup: +s.lastBackup || 0 };
+  var lg = d.legali || {}; e.legali = { sel: lg.sel || '', persone: Array.isArray(lg.persone) && lg.persone.length ? lg.persone : [{ id: 'leg-alberto', nome: 'Crocioni Alberto', nascita: '', cf: '', residenza: '' }, { id: 'leg-stefano', nome: 'Crocioni Stefano', nascita: '', cf: '', residenza: '' }] };
+  if (!e.legali.persone.some(function (x) { return x.id === e.legali.sel; })) e.legali.sel = e.legali.persone[0].id;
   e.docs.forEach(function (x) { x.id = x.id || uid(); });
   e.ditta.forEach(function (x) { x.id = x.id || uid(); });
   return e;
@@ -181,9 +183,20 @@ function viewDoc() {
   }).join('') + '</div>';
 }
 
+
+function legale() { return db.legali.persone.filter(function (x) { return x.id === db.legali.sel; })[0] || db.legali.persone[0]; }
+function legaleVoci(l) { l = l || legale(); return [['Legale rappresentante', l.nome], ['Data di nascita', l.nascita ? fmt(l.nascita) : ''], ['Codice fiscale', l.cf], ['Residenza', l.residenza]].filter(function (x) { return x[1]; }); }
+function boxLegale() {
+  var l = legale(), voci = legaleVoci(l);
+  var h = '<div class="box"><h3>Legale rappresentante</h3><div class="bar-actions" style="margin-bottom:10px">' + db.legali.persone.map(function (x) { return '<button class="btn sm ' + (x.id === l.id ? '' : 'sec2') + '" data-act="sceglileg" data-id="' + esc(x.id) + '">' + esc(x.nome) + '</button>'; }).join('') + '</div>' +
+    '<div class="list">' + [['Nome', l.nome], ['Data di nascita', l.nascita ? fmt(l.nascita) : ''], ['Codice fiscale', l.cf], ['Residenza', l.residenza]].map(function (x) {
+      return '<div class="kv"><div data-act="modleg"><div class="k">' + x[0] + '</div><div class="v' + (x[1] ? '' : ' nil') + '">' + (x[1] ? esc(x[1]) : 'Da inserire') + '</div></div>' + (x[1] ? '<button class="btn sm sec2 cp" data-act="copiaval" data-v="' + esc(x[1]) + '">Copia</button>' : '') + '</div>';
+    }).join('') + '</div><div class="bar-actions" style="margin-top:10px"><button class="btn sm sec2" data-act="modleg">Modifica dati</button><button class="btn sm sec2" data-act="copialeg">Copia tutti i dati</button></div></div>';
+  return h;
+}
 function viewDitta() {
   var h = '<div class="dhead"><h1 style="flex:1">Dati ditta</h1><button class="btn" data-act="nditta">+ Dato</button></div>' +
-    '<p class="muted small" style="margin:-4px 0 14px">Tocca un dato per modificarlo, "Copia" per incollarlo dove ti serve.</p>';
+    '<p class="muted small" style="margin:-4px 0 14px">Tocca un dato per modificarlo, "Copia" per incollarlo dove ti serve.</p>' + boxLegale();
   if (!db.ditta.length) {
     return h + '<div class="empty"><h3>Nessun dato inserito</h3><p>Partita IVA, posizioni INPS e INAIL, SOA, ISO e gli altri dati che ti chiedono di continuo.</p><button class="btn" data-act="campi">Inserisci i campi tipici</button><button class="btn sec2" data-act="importa">Importa dati</button></div>';
   }
@@ -237,7 +250,7 @@ function confirmBox(msg, onYes, label) {
 }
 function simpleForm(title, fields, vals, onSave, extra) {
   openModal('<h2>' + esc(title) + '</h2><form id="frm" novalidate>' + fields.map(function (f) {
-    return '<label>' + f.label + (f.area ? '<textarea name="' + f.k + '">' + esc(vals[f.k] || '') + '</textarea>' : '<input name="' + f.k + '" value="' + esc(vals[f.k] || '') + '"' + (f.req ? ' required' : '') + '>') + '</label>';
+    return '<label>' + f.label + (f.area ? '<textarea name="' + f.k + '">' + esc(vals[f.k] || '') + '</textarea>' : '<input name="' + f.k + '"' + (f.type ? ' type="' + f.type + '"' : '') + ' value="' + esc(vals[f.k] || '') + '"' + (f.req ? ' required' : '') + '>') + '</label>';
   }).join('') + '<div class="foot">' + (extra || '') + '<button type="button" class="btn sec2" data-act="chiudi">Annulla</button><button class="btn" type="submit">Salva</button></div></form>');
   $('#frm').addEventListener('submit', function (ev) {
     ev.preventDefault(); var o = {}, ok = true;
@@ -471,8 +484,9 @@ function creaPdfDitta(dati, docs) {
     return pdf;
   });
 }
+function datiPdf() { return db.ditta.filter(function (x) { return x.value; }).concat(legaleVoci().map(function (x, i) { return { id: 'leg' + i, label: x[0], value: x[1] }; })); }
 function dialogoPdfDitta() {
-  var dati = db.ditta.filter(function (x) { return x.value; }), docs = db.docs.slice().sort(function (a, b) { return String(a.tipo || '').localeCompare(String(b.tipo || ''), 'it'); });
+  var dati = datiPdf(), docs = db.docs.slice().sort(function (a, b) { return String(a.tipo || '').localeCompare(String(b.tipo || ''), 'it'); });
   var chk = function (nm, val, lab, on) { return '<label><input type="checkbox" name="' + nm + '" value="' + esc(val) + '"' + (on ? ' checked' : '') + '>' + lab + '</label>'; };
   var tn = function (g) { return '<div class="bar-actions" style="margin:0 0 6px"><button type="button" class="btn sm sec2" data-act="selg" data-v="' + g + ':1">Seleziona tutti</button><button type="button" class="btn sm sec2" data-act="selg" data-v="' + g + ':0">Nessuno</button></div>'; };
   var em = ''; try { em = localStorage.getItem('piattaforma_email') || ''; } catch (e) { }
@@ -488,7 +502,7 @@ function dialogoPdfDitta() {
     var ids = vals('dt'), dd = vals('dc'), azione = ev.submitter && ev.submitter.value, to = $('#pdfmail').value.trim();
     if (!ids.length && !dd.length) { toast('Scegli almeno una voce'); return; }
     if ((azione === 'mail' || azione === 'gmail') && to) { try { localStorage.setItem('piattaforma_email', to); } catch (e) { } }
-    var selD = db.ditta.filter(function (x) { return ids.indexOf(x.id) >= 0 && x.value; }), selC = db.docs.filter(function (d) { return dd.indexOf(d.id) >= 0; });
+    var selD = datiPdf().filter(function (x) { return ids.indexOf(x.id) >= 0 && x.value; }), selC = db.docs.filter(function (d) { return dd.indexOf(d.id) >= 0; });
     var allega = vals('al').length > 0, sep = !!document.querySelector('#frm input[name="md"][value="sep"]:checked');
     closeModal(); toast('Preparo il PDF…');
     var nome = 'Dati-ditta-Crocioni-' + iso(today()) + '.pdf', oggetto = 'Edilizia Crocioni snc - dati e documenti', corpo = 'Buongiorno,\n\nin allegato i dati e i documenti richiesti.\n\nCordiali saluti\nEdilizia Crocioni snc';
@@ -651,7 +665,11 @@ var ACT = {
   },
   eliminad: function (d) { db.ditta = db.ditta.filter(function (z) { return z.id !== d.id; }); closeModal(); save(); toast('Eliminato'); },
   copia: function (d) { var x = db.ditta.filter(function (z) { return z.id === d.id; })[0]; if (x) copy(x.value); },
-  copiatutto: function () { copy(db.ditta.filter(function (x) { return x.value; }).map(function (x) { return x.label + ': ' + x.value; }).join('\n')); },
+  copiatutto: function () { copy(db.ditta.filter(function (x) { return x.value; }).map(function (x) { return x.label + ': ' + x.value; }).concat(legaleVoci().map(function (x) { return x[0] + ': ' + x[1]; })).join('\n')); },
+  sceglileg: function (d) { db.legali.sel = d.id; save(); },
+  copiaval: function (d) { copy(d.v); },
+  copialeg: function () { copy(legaleVoci().map(function (x) { return x[0] + ': ' + x[1]; }).join('\n')); },
+  modleg: function () { var l = legale(); simpleForm('Legale rappresentante: ' + l.nome, [{ k: 'nome', label: 'Nome e cognome', req: true }, { k: 'nascita', label: 'Data di nascita', type: 'date' }, { k: 'cf', label: 'Codice fiscale' }, { k: 'residenza', label: 'Residenza', area: true }], l, function (o) { l.nome = o.nome; l.nascita = o.nascita; l.cf = (o.cf || '').toUpperCase(); l.residenza = o.residenza; save(); toast('Salvato'); }); },
   campi: function () {
     var have = db.ditta.map(function (x) { return x.label.toLowerCase(); }), n = 0;
     CAMPI_DITTA.forEach(function (c) { if (have.indexOf(c.toLowerCase()) < 0) { db.ditta.push({ id: uid(), label: c, value: '' }); n++; } });
