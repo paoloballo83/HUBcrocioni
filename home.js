@@ -11,7 +11,19 @@
       '<svg viewBox="0 0 24 24" aria-hidden="true">' + m.icon + '</svg><div><b>' + esc(m.nome) + '</b><small>' + (m.presto ? 'In arrivo' : esc(m.desc)) + '</small></div></a>';
   }).join('');
   alerts.sort(function (a, b) { return (a.d || '9') < (b.d || '9') ? -1 : 1; });
-  var arc = leggi('archivio'), cn = arc.cn || { scaduto: 0, urgente: 0, valido: 0, senza: 0 }, pr = arc.pross || [];
+  /* calcolo diretto dai dati dell'archivio (stesso sito), così i numeri sono sempre aggiornati */
+  var cn = { scaduto: 0, urgente: 0, valido: 0, senza: 0 }, pr = [];
+  try {
+    var D = JSON.parse(localStorage.getItem('archivio_ditta_v1')) || {}, av = (D.settings && +D.settings.avviso) || 30, t0 = new Date(); t0 = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate());
+    var lista = (D.docs || []).map(function (d) {
+      var g = null; if (d.scadenza) { var p = String(d.scadenza).split('-'); if (p.length === 3) g = Math.round((new Date(+p[0], +p[1] - 1, +p[2]) - t0) / 864e5); }
+      var s = g === null ? 'senza' : g < 0 ? 'scaduto' : g <= av ? 'urgente' : 'valido';
+      cn[s]++;
+      var gt = g === null ? '' : g < 0 ? 'scaduto da ' + (-g) + (g === -1 ? ' giorno' : ' giorni') : g === 0 ? 'scade oggi' : 'tra ' + g + (g === 1 ? ' giorno' : ' giorni');
+      return { t: (d.tipo || d.titolo || 'Documento') + (d.intestatario ? ' – ' + d.intestatario : ''), s: s, g: gt, d: d.scadenza, n: g };
+    });
+    pr = lista.filter(function (i) { return i.n !== null; }).sort(function (a, b) { return a.n - b.n; }).slice(0, 8);
+  } catch (e) { }
   var am = window.MODULI.filter(function (m) { return m.id === 'archivio'; })[0] || { url: 'archivio.html' };
   var tile = function (n, l, c) { return '<a class="stile ' + c + '" href="scadenze.html"><b>' + n + '</b><span>' + l + '</span></a>'; };
   var righe = pr.length ? pr.map(function (i) {
