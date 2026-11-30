@@ -474,6 +474,7 @@ function dialogoPdfDitta() {
   openModal('<h2>PDF dati ditta</h2><form id="frm" novalidate>' +
     '<h3 style="margin:0 0 6px">Dati ditta</h3>' + (dati.length ? tn('dt') + '<div class="checks" style="max-height:28vh;margin-bottom:14px">' + dati.map(function (x) { return chk('dt', x.id, esc(x.label) + ': <b>' + esc(x.value) + '</b>', 1); }).join('') + '</div>' : '<p class="muted small">Nessun dato compilato.</p>') +
     '<h3 style="margin:0 0 6px">Documenti e attestati (elenco con scadenze)</h3>' + (docs.length ? tn('dc') + '<div class="checks" style="max-height:28vh;margin-bottom:14px">' + docs.map(function (d) { return chk('dc', d.id, esc(d.titolo || d.tipo) + (d.intestatario ? ' · ' + esc(d.intestatario) : '') + ' <span class="muted small">' + (d.scadenza ? fmt(d.scadenza) : 'senza scadenza') + '</span>', 0); }).join('') + '</div>' : '<p class="muted small">Nessun documento in archivio.</p>') +
+    '<h3 style="margin:0 0 6px">Allegati</h3><div class="checks" style="max-height:none;margin-bottom:14px">' + chk('al', '1', 'Allega i file originali dei documenti scelti', 0) + '<label><input type="radio" name="md" value="uno" checked>Tutto in un unico PDF</label><label><input type="radio" name="md" value="sep">File separati</label></div><p class="hint">Gli allegati si aggiungono solo ai documenti scelti qui sopra. Word ed Excel non si possono unire al PDF: restano file separati.</p>' +
     '<label>E-mail del destinatario<input id="pdfmail" type="email" placeholder="nome@esempio.it" value="' + esc(em) + '"></label>' +
     '<div class="foot" style="flex-wrap:wrap"><button type="button" class="btn sec2" data-act="chiudi">Annulla</button><button class="btn sec2" type="submit" value="scarica">Scarica PDF</button><button class="btn" type="submit" value="gmail">Apri Gmail</button><button class="btn sec2" type="submit" value="mail">Altre app</button></div></form>');
   $('#frm').addEventListener('submit', function (ev) {
@@ -483,23 +484,62 @@ function dialogoPdfDitta() {
     if (!ids.length && !dd.length) { toast('Scegli almeno una voce'); return; }
     if ((azione === 'mail' || azione === 'gmail') && to) { try { localStorage.setItem('piattaforma_email', to); } catch (e) { } }
     var selD = db.ditta.filter(function (x) { return ids.indexOf(x.id) >= 0 && x.value; }), selC = db.docs.filter(function (d) { return dd.indexOf(d.id) >= 0; });
+    var allega = vals('al').length > 0, sep = !!document.querySelector('#frm input[name="md"][value="sep"]:checked');
     closeModal(); toast('Preparo il PDF…');
+    var nome = 'Dati-ditta-Crocioni-' + iso(today()) + '.pdf', oggetto = 'Edilizia Crocioni snc - dati e documenti', corpo = 'Buongiorno,\n\nin allegato i dati e i documenti richiesti.\n\nCordiali saluti\nEdilizia Crocioni snc';
     creaPdfDitta(selD, selC).then(function (pdf) {
-      var nome = 'Dati-ditta-Crocioni-' + iso(today()) + '.pdf', blob = pdf.output('blob');
-      if (azione !== 'mail' && azione !== 'gmail') { download(blob, nome); toast('PDF scaricato'); return; }
+      var base = pdf.output('blob');
+      if (!allega) return { files: [{ blob: base, name: nome }], saltati: 0 };
+      var conFile = selC.filter(function (d) { return d.file; });
+      if (sep) return Promise.all(conFile.map(function (d) { return fget(d.id).then(function (b) { return b ? { blob: b, name: d.file.name || (d.titolo + '.pdf') } : null; }); })).then(function (l) { return { files: [{ blob: base, name: nome }].concat(l.filter(Boolean)), saltati: 0 }; });
+      return unisciPdf(base, conFile).then(function (r) { return { files: [{ blob: r.blob, name: nome }], saltati: r.saltati }; });
+    }).then(function (r) {
+      if (r.saltati) toast(r.saltati + ' file non unibili (Word/Excel): allegali a parte');
+      var fl = r.files, files = fl.map(function (f) { return new File([f.blob], f.name, { type: f.blob.type || 'application/octet-stream' }); });
+      var scarica = function () { fl.forEach(function (f, k) { setTimeout(function () { download(f.blob, f.name); }, k * 400); }); };
+      if (azione !== 'mail' && azione !== 'gmail') { scarica(); toast(fl.length > 1 ? fl.length + ' file scaricati' : 'PDF scaricato'); return; }
       if (azione === 'gmail') {
-        download(blob, nome);
-        var cg = 'Buongiorno,\n\nin allegato i dati e i documenti richiesti.\n\nCordiali saluti\nEdilizia Crocioni snc';
-        window.open('https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(to) + '&su=' + encodeURIComponent('Edilizia Crocioni snc - dati e documenti') + '&body=' + encodeURIComponent(cg), '_blank');
-        toast('PDF scaricato: trascinalo o allegalo in Gmail'); return;
+        scarica();
+        window.open('https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(to) + '&su=' + encodeURIComponent(oggetto) + '&body=' + encodeURIComponent(corpo), '_blank');
+        toast('Scaricato: allega il file in Gmail'); return;
       }
-      var file = new File([blob], nome, { type: 'application/pdf' }), oggetto = 'Edilizia Crocioni snc - dati e documenti', corpo = 'Buongiorno,\n\nin allegato i dati e i documenti richiesti.\n\nCordiali saluti\nEdilizia Crocioni snc';
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        return navigator.share({ files: [file], title: oggetto, text: corpo }).catch(function (e) { if (e && e.name !== 'AbortError') toast('Condivisione non riuscita'); });
+      if (navigator.canShare && navigator.canShare({ files: files })) {
+        return navigator.share({ files: files, title: oggetto, text: corpo }).catch(function (e) { if (e && e.name !== 'AbortError') toast('Condivisione non riuscita'); });
       }
-      download(blob, nome);
-      openModal('<h2>PDF pronto</h2><p>Il PDF è stato scaricato. Da questo dispositivo l\'allegato non si aggiunge da solo: apri la e-mail e allega il file <b>' + esc(nome) + '</b> dalla cartella Download.</p><div class="foot"><button class="btn sec2" data-act="chiudi">Chiudi</button><button class="btn" data-act="apri-gmail" data-to="' + esc(to) + '" data-su="' + esc(oggetto) + '" data-body="' + esc(corpo) + '">Apri Gmail</button><button class="btn sec2" data-act="apri-posta" data-to="' + esc(to) + '" data-su="' + esc(oggetto) + '" data-body="' + esc(corpo) + '">Altra posta</button></div>');
+      scarica();
+      openModal('<h2>File pronti</h2><p>I file sono stati scaricati. Da questo dispositivo l\'allegato non si aggiunge da solo: apri la e-mail e allega quanto scaricato dalla cartella Download.</p><div class="foot"><button class="btn sec2" data-act="chiudi">Chiudi</button><button class="btn" data-act="apri-gmail" data-to="' + esc(to) + '" data-su="' + esc(oggetto) + '" data-body="' + esc(corpo) + '">Apri Gmail</button><button class="btn sec2" data-act="apri-posta" data-to="' + esc(to) + '" data-su="' + esc(oggetto) + '" data-body="' + esc(corpo) + '">Altra posta</button></div>');
     }, function () { toast('Per creare il PDF serve la connessione a internet'); });
+  });
+}
+function immaginePng(blob) {
+  return new Promise(function (ok, ko) {
+    var u = URL.createObjectURL(blob), i = new Image();
+    i.onload = function () { var c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0); URL.revokeObjectURL(u); c.toBlob(function (b) { b.arrayBuffer().then(function (x) { ok({ bytes: x, w: c.width, h: c.height }); }); }, 'image/png'); };
+    i.onerror = function () { URL.revokeObjectURL(u); ko(); }; i.src = u;
+  });
+}
+function unisciPdf(base, docs) {
+  return loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js').then(function () {
+    var PL = window.PDFLib, saltati = 0;
+    return PL.PDFDocument.create().then(function (out) {
+      var add = function (bytes) { return PL.PDFDocument.load(bytes, { ignoreEncryption: true }).then(function (src) { return out.copyPages(src, src.getPageIndices()); }).then(function (pp) { pp.forEach(function (p) { out.addPage(p); }); }); };
+      var seq = base.arrayBuffer().then(add);
+      docs.forEach(function (d) {
+        seq = seq.then(function () { return fget(d.id); }).then(function (b) {
+          if (!b) return;
+          var t = (b.type || (d.file && d.file.type) || '').toLowerCase(), nm = ((d.file && d.file.name) || '').toLowerCase();
+          if (t.indexOf('pdf') >= 0 || /\.pdf$/.test(nm)) return b.arrayBuffer().then(add).catch(function () { saltati++; });
+          if (t.indexOf('image') === 0) return immaginePng(b).then(function (im) {
+            return out.embedPng(im.bytes).then(function (img) {
+              var W = 595, H = 842, m = 28, s = Math.min((W - 2 * m) / im.w, (H - 2 * m) / im.h, 1), w = im.w * s, h = im.h * s, pg = out.addPage([W, H]);
+              pg.drawImage(img, { x: (W - w) / 2, y: (H - h) / 2, width: w, height: h });
+            });
+          }).catch(function () { saltati++; });
+          saltati++;
+        });
+      });
+      return seq.then(function () { return out.save(); }).then(function (u8) { return { blob: new Blob([u8], { type: 'application/pdf' }), saltati: saltati }; });
+    });
   });
 }
 
