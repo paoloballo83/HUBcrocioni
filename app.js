@@ -1,0 +1,495 @@
+/* Archivio Ditta – documenti, attestati e scadenze (v1)
+   I file restano sul dispositivo (IndexedDB), i dati nel browser. Backup completo in ZIP.
+   Lettura automatica dei documenti: opzionale, con la tua chiave API Anthropic. */
+(function () {
+'use strict';
+
+var KEY = 'archivio_ditta_v1', AKEY = 'archivio_ditta_apikey';
+var MODEL_DEFAULT = 'claude-sonnet-5-5';
+
+/* ---------------------------------------------------------------- categorie e tipi */
+var CATS = [
+  ['Corsi e attestati sicurezza', 'Corsi'],
+  ['Certificazioni e qualificazioni (SOA, ISO)', 'SOA e ISO'],
+  ['White list e regolarità (DURC, antimafia)', 'White list e DURC'],
+  ['Assicurazioni e polizze', 'Assicurazioni'],
+  ['Visure e iscrizioni', 'Visure'],
+  ['Idoneità sanitarie', 'Idoneità'],
+  ['Mezzi e attrezzature', 'Mezzi'],
+  ['Altro', 'Altro']
+];
+var TIPI = [ // [categoria, tipo, mesi di validità predefinita (0 = nessuna scadenza fissa)]
+  [0, 'Formazione generale lavoratori', 0], [0, 'Formazione specifica lavoratori', 60], [0, 'Aggiornamento formazione lavoratori', 60],
+  [0, 'Formazione preposto', 24], [0, 'Formazione dirigente', 60], [0, 'Formazione RLS', 12], [0, 'Formazione datore di lavoro / RSPP', 60],
+  [0, 'Addetto antincendio', 60], [0, 'Addetto primo soccorso', 36], [0, 'Lavori in quota e DPI anticaduta', 48],
+  [0, 'Montaggio e smontaggio ponteggi', 48], [0, 'Abilitazione gru, PLE, macchine movimento terra', 60],
+  [1, 'Attestazione SOA', 60], [1, 'Certificazione ISO 9001', 36], [1, 'Certificazione ISO 14001', 36], [1, 'Certificazione ISO 45001', 36], [1, 'Rating di legalità', 24],
+  [2, 'Iscrizione White List Prefettura', 12], [2, 'DURC', 4], [2, 'Comunicazione antimafia', 6],
+  [3, 'Polizza RCT/RCO', 12], [3, 'Polizza CAR', 0], [3, 'Fideiussione', 0],
+  [4, 'Visura camerale', 6], [4, 'Iscrizione Albo gestori ambientali', 60], [4, 'Iscrizione Cassa Edile', 0],
+  [5, 'Giudizio di idoneità alla mansione', 12],
+  [6, 'Revisione', 24], [6, 'Assicurazione RCA', 12], [6, 'Verifica periodica', 12]
+];
+var CAMPI_DITTA = ['Ragione sociale', 'Sede legale', 'Partita IVA', 'Codice fiscale', 'REA', 'Posizione INPS', 'Posizione INAIL', 'Cassa Edile', 'PEC', 'E-mail', 'Telefono',
+  'Legale rappresentante', 'Codice ATECO', 'CCNL applicato', 'Attestazione SOA (categorie e classifiche)', 'Certificazioni ISO', 'Iscrizione White List'];
+
+/* ---------------------------------------------------------------- utilità */
+function $(s, r) { return (r || document).querySelector(s); }
+function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function pad(n) { return (n < 10 ? '0' : '') + n; }
+function iso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+function parse(s) { if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null; var p = s.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]); return isNaN(d) ? null : d; }
+function today() { var d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+function fmt(s) { var d = parse(s); return d ? pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() : '—'; }
+function days(s) { var d = parse(s); return d ? Math.round((d - today()) / 86400000) : null; }
+function addMonths(s, m) {
+  var d = parse(s); if (!d) return '';
+  var day = d.getDate(), t = new Date(d.getFullYear(), d.getMonth() + m, 1);
+  t.setDate(Math.min(day, new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate())); return iso(t);
+}
+function monthsFor(tipo) {
+  var t = String(tipo || '').trim().toLowerCase();
+  for (var i = 0; i < TIPI.length; i++) if (TIPI[i][1].toLowerCase() === t) return TIPI[i][2];
+  return 0;
+}
+function fsize(n) { return n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+var toastT;
+function toast(m) { var t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 2800); }
+function copy(txt) {
+  var done = function () { toast('Copiato'); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, fallback); else fallback();
+  function fallback() { var t = document.createElement('textarea'); t.value = txt; t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); done(); } catch (e) { toast('Copia non riuscita'); } t.remove(); }
+}
+function loadScript(src) { return new Promise(function (ok, ko) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { ko(new Error('Rete non disponibile')); }; document.head.appendChild(s); }); }
+function download(blob, name) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500); }
+
+/* ---------------------------------------------------------------- file (IndexedDB) */
+var _db;
+function odb() {
+  if (_db) return _db;
+  _db = new Promise(function (ok, ko) {
+    var r = indexedDB.open('archivio_ditta', 1);
+    r.onupgradeneeded = function () { r.result.createObjectStore('files'); };
+    r.onsuccess = function () { ok(r.result); }; r.onerror = function () { ko(r.error); };
+  });
+  return _db;
+}
+function tx(mode, fn) { return odb().then(function (d) { return new Promise(function (ok, ko) { var t = d.transaction('files', mode), st = t.objectStore('files'), req = fn(st); t.oncomplete = function () { ok(req && req.result); }; t.onerror = function () { ko(t.error); }; t.onabort = function () { ko(t.error); }; }); }); }
+function fput(id, blob) { return tx('readwrite', function (s) { return s.put(blob, id); }); }
+function fget(id) { return tx('readonly', function (s) { return s.get(id); }); }
+function fdel(id) { return tx('readwrite', function (s) { return s.delete(id); }); }
+
+/* ---------------------------------------------------------------- dati */
+var db, ui = { tab: 'doc', cat: 'tutte', stato: null, q: '' }, queue = [], qn = 0, qtot = 0;
+function empty() { return { v: 2, docs: [], ditta: [], settings: { avviso: 60, model: MODEL_DEFAULT, lastBackup: 0 } }; }
+function normalize(d) {
+  var e = empty(); d = d || {};
+  e.docs = Array.isArray(d.docs) ? d.docs : []; e.ditta = Array.isArray(d.ditta) ? d.ditta : [];
+  var s = d.settings || {};
+  e.settings = { avviso: +s.avviso > 0 ? +s.avviso : 60, model: s.model || MODEL_DEFAULT, lastBackup: +s.lastBackup || 0 };
+  e.docs.forEach(function (x) { x.id = x.id || uid(); });
+  e.ditta.forEach(function (x) { x.id = x.id || uid(); });
+  return e;
+}
+function load() { try { db = normalize(JSON.parse(localStorage.getItem(KEY))); } catch (e) { db = empty(); } }
+function publish() {
+  /* riepilogo scadenze per la home della piattaforma */
+  try {
+    var items = db.docs.filter(function (d) { var s = stato(d); return s === 'scaduto' || s === 'urgente'; })
+      .sort(function (a, b) { return days(a.scadenza) - days(b.scadenza); })
+      .map(function (d) { return { t: d.tipo + (d.intestatario ? ' – ' + d.intestatario : ''), s: stato(d), g: giorniTxt(d), d: d.scadenza }; });
+    localStorage.setItem('piattaforma_alert_archivio', JSON.stringify({ n: db.docs.length, items: items, ts: Date.now() }));
+  } catch (e) { }
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('Memoria piena: fai un backup'); } publish(); render(); }
+function docById(id) { return db.docs.filter(function (d) { return d.id === id; })[0]; }
+function stato(d) {
+  var g = days(d.scadenza);
+  if (g === null) return 'senza';
+  if (g < 0) return 'scaduto';
+  return g <= db.settings.avviso ? 'urgente' : 'valido';
+}
+function giorniTxt(d) {
+  var g = days(d.scadenza); if (g === null) return 'nessuna scadenza';
+  if (g < 0) return 'scaduto da ' + (-g) + (g === -1 ? ' giorno' : ' giorni');
+  if (g === 0) return 'scade oggi';
+  return 'tra ' + g + (g === 1 ? ' giorno' : ' giorni');
+}
+function conteggi() { var c = { scaduto: 0, urgente: 0, valido: 0, senza: 0 }; db.docs.forEach(function (d) { c[stato(d)]++; }); return c; }
+
+/* ---------------------------------------------------------------- viste */
+var ICON = {
+  doc: '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+  ditta: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 13h18"/>',
+  altro: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'
+};
+var NAV = [['doc', 'Documenti'], ['ditta', 'Dati ditta'], ['altro', 'Altro']];
+var CLIP = '<svg class="clip" viewBox="0 0 24 24" aria-label="con file"><path d="M21 12l-8.5 8.5a5 5 0 01-7-7L14 5a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 8"/></svg>';
+
+function viewDoc() {
+  var c = conteggi(), n = db.docs.length;
+  var h = '<div class="dhead" style="align-items:center"><h1 style="flex:1">Documenti</h1><button class="btn sec2 sm" data-act="nuovo">Senza file</button><button class="btn" data-act="carica">+ Carica file</button></div>';
+  if (!n) {
+    return h + '<div class="empty"><h3>Qui metti tutti i documenti della ditta</h3><p>Attestati dei corsi, SOA, ISO, White List, DURC, polizze, visure. Carichi i file e l\'archivio legge i dati e le scadenze, poi ti avvisa prima che scadano.</p>' +
+      '<button class="btn" data-act="carica">Carica i primi file</button><button class="btn sec2" data-act="nuovo">Aggiungi senza file</button></div>';
+  }
+  var urg = c.scaduto + c.urgente;
+  if (urg) {
+    h += '<div class="banner ' + (c.scaduto ? 'red' : 'org') + '"><div class="bt">' + [c.scaduto ? c.scaduto + (c.scaduto === 1 ? ' documento scaduto' : ' documenti scaduti') : '', c.urgente ? c.urgente + ' in scadenza entro ' + db.settings.avviso + ' giorni' : ''].filter(Boolean).join(' · ') +
+      '<small>Rinnova prima della data indicata.</small></div><div class="ba"><button class="btn sm" data-act="fstato" data-v="' + (c.scaduto ? 'scaduto' : 'urgente') + '">Mostra</button><button class="btn sm sec2" data-act="ics">Aggiungi al calendario</button></div></div>';
+  }
+  var giorni = db.settings.lastBackup ? Math.floor((Date.now() - db.settings.lastBackup) / 86400000) : null;
+  if (db.docs.some(function (d) { return d.file; }) && (giorni === null || giorni > 30)) {
+    h += '<div class="banner amb"><div class="bt">' + (giorni === null ? 'Non hai ancora fatto un backup' : 'Ultimo backup ' + giorni + ' giorni fa') + '<small>I file sono su questo dispositivo: scarica una copia di sicurezza.</small></div><div class="ba"><button class="btn sm sec2" data-act="backup">Fai il backup</button></div></div>';
+  }
+  h += '<div class="tiles">' + [['scaduto', 'Scaduti'], ['urgente', 'In scadenza'], ['valido', 'Validi'], ['senza', 'Senza scadenza']].map(function (t) {
+    var cls = { scaduto: 't-scaduto', urgente: 't-urgente', valido: 't-prossimo', senza: 't-nodata' }[t[0]];
+    return '<button class="tile ' + cls + (ui.stato === t[0] ? ' on' : '') + '" data-act="fstato" data-v="' + t[0] + '"><b>' + c[t[0]] + '</b><span>' + t[1] + '</span></button>';
+  }).join('') + '</div>';
+  h += '<div class="toolbar"><input id="q" type="search" placeholder="Cerca per nome, persona, numero, ente" value="' + esc(ui.q) + '" aria-label="Cerca"></div>';
+  h += '<div class="chips"><button class="chip' + (ui.cat === 'tutte' ? ' on' : '') + '" data-act="fcat" data-v="tutte">Tutti</button>' + CATS.map(function (x, i) {
+    var k = db.docs.filter(function (d) { return d.categoria === x[0]; }).length;
+    return k ? '<button class="chip' + (ui.cat === String(i) ? ' on' : '') + '" data-act="fcat" data-v="' + i + '">' + x[1] + ' ' + k + '</button>' : '';
+  }).join('') + '</div>';
+  var q = ui.q.toLowerCase();
+  var l = db.docs.filter(function (d) {
+    if (ui.cat !== 'tutte' && d.categoria !== CATS[+ui.cat][0]) return false;
+    if (ui.stato && stato(d) !== ui.stato) return false;
+    return !q || [d.titolo, d.tipo, d.intestatario, d.numero, d.ente, d.note].join(' ').toLowerCase().indexOf(q) >= 0;
+  });
+  l.sort(function (a, b) {
+    var x = days(a.scadenza), y = days(b.scadenza);
+    if (x === null && y === null) return (a.titolo || '').localeCompare(b.titolo || '', 'it');
+    if (x === null) return 1; if (y === null) return -1; return x - y;
+  });
+  if (!l.length) return h + '<div class="empty"><h3>Nessun documento in questo filtro</h3><p>Cambia filtro o ricerca.</p></div>';
+  return h + '<div class="list">' + l.map(function (d) {
+    var st = stato(d), cls = { scaduto: 'st-scaduto', urgente: 'st-urgente', valido: 'st-ok', senza: 'st-nodata' }[st];
+    return '<div class="row ' + cls + '" data-act="apri" data-id="' + esc(d.id) + '" style="cursor:pointer"><div class="bar"></div><div class="rmain"><div class="rt">' + esc(d.titolo || d.tipo || 'Documento') + (d.file ? CLIP : '') + '</div>' +
+      '<div class="rs">' + esc([d.intestatario, d.tipo !== d.titolo ? d.tipo : ''].filter(Boolean).join(' · ') || '—') + '</div></div>' +
+      '<div class="rd"><b>' + (d.scadenza ? fmt(d.scadenza) : '—') + '</b><span>' + giorniTxt(d) + '</span></div></div>';
+  }).join('') + '</div>';
+}
+
+function viewDitta() {
+  var h = '<div class="dhead"><h1 style="flex:1">Dati ditta</h1><button class="btn" data-act="nditta">+ Dato</button></div>' +
+    '<p class="muted small" style="margin:-4px 0 14px">Tocca un dato per modificarlo, "Copia" per incollarlo dove ti serve.</p>';
+  if (!db.ditta.length) {
+    return h + '<div class="empty"><h3>Nessun dato inserito</h3><p>Partita IVA, posizioni INPS e INAIL, SOA, ISO e gli altri dati che ti chiedono di continuo.</p><button class="btn" data-act="campi">Inserisci i campi tipici</button><button class="btn sec2" data-act="importa">Importa dati</button></div>';
+  }
+  h += '<div class="bar-actions"><button class="btn sm sec2" data-act="copiatutto">Copia tutto</button><button class="btn sm sec2" data-act="campi">Aggiungi campi mancanti</button></div><div class="list">' +
+    db.ditta.map(function (x) {
+      return '<div class="kv"><div data-act="mditta" data-id="' + esc(x.id) + '"><div class="k">' + esc(x.label) + '</div><div class="v' + (x.value ? '' : ' nil') + '">' + (x.value ? esc(x.value) : 'Da inserire') + '</div></div>' +
+        (x.value ? '<button class="btn sm sec2 cp" data-act="copia" data-id="' + esc(x.id) + '">Copia</button>' : '') + '</div>';
+    }).join('') + '</div>';
+  return h;
+}
+
+function viewAltro() {
+  var key = localStorage.getItem(AKEY) || '';
+  var h = '<h1>Impostazioni</h1>';
+  h += '<div class="box"><h3>Avvisi di scadenza</h3><label>Giorni di preavviso<input id="avviso" type="number" min="1" max="365" value="' + db.settings.avviso + '"></label>' +
+    '<div class="bar-actions"><button class="btn sm" data-act="salva-avviso">Salva</button><button class="btn sm sec2" data-act="ics">Scarica scadenze per il calendario</button></div>' +
+    '<p class="hint">Il file del calendario crea un evento per ogni scadenza, con promemoria ' + db.settings.avviso + ' e 7 giorni prima. Aprilo dal telefono o dal PC per aggiungerli.</p></div>';
+  h += '<div class="box"><h3>Lettura automatica dei documenti</h3><p class="muted small">Quando carichi un file, l\'archivio può leggerlo e compilare titolo, intestatario, numero, ente e date. Serve la tua chiave API Anthropic, salvata solo su questo dispositivo. Senza chiave compili i dati a mano.</p>' +
+    '<label>Chiave API<input id="apikey" type="password" autocomplete="off" placeholder="sk-ant-…" value="' + esc(key) + '"></label>' +
+    '<label>Modello<input id="model" value="' + esc(db.settings.model) + '"></label><button class="btn sm" data-act="salva-ai">Salva</button></div>';
+  h += '<div class="box"><h3>Backup e ripristino</h3><p class="muted small">Il backup è un file ZIP con tutti i dati e i documenti. Serve anche per passare l\'archivio a un altro dispositivo.</p>' +
+    '<div class="bar-actions"><button class="btn sm" data-act="backup">Scarica il backup</button><button class="btn sm sec2" data-act="importa">Ripristina da file</button></div>' +
+    '<p class="hint">' + (db.settings.lastBackup ? 'Ultimo backup: ' + new Date(db.settings.lastBackup).toLocaleDateString('it-IT') : 'Nessun backup fatto finora') + '</p></div>';
+  h += '<div class="box"><h3>Prossimi passi</h3><ul class="road"><li><b>Sincronizzazione</b> dei documenti tra telefono e PC</li><li><b>Personale</b>: scheda per ogni lavoratore con i suoi attestati</li><li><b>Cantieri</b>: documenti richiesti per ogni cantiere</li><li><b>Fatture</b> smistate a cantiere o magazzino</li></ul></div>';
+  h += '<div class="box"><h3>Dati</h3><p class="muted small">' + db.docs.length + ' documenti · ' + db.ditta.length + ' dati ditta</p><button class="btn dng sm" data-act="reset">Cancella tutto</button></div>';
+  return h;
+}
+
+function render() {
+  var c = conteggi(), b = c.scaduto + c.urgente;
+  $('#nav').innerHTML = NAV.map(function (n) {
+    return '<button data-act="goto" data-v="' + n[0] + '" class="' + (ui.tab === n[0] ? 'on' : '') + '"' + (ui.tab === n[0] ? ' aria-current="page"' : '') + '><svg viewBox="0 0 24 24" aria-hidden="true">' + ICON[n[0]] + '</svg>' + n[1] + (n[0] === 'doc' && b ? '<span class="badge">' + b + '</span>' : '') + '</button>';
+  }).join('');
+  $('#main').innerHTML = ui.tab === 'doc' ? viewDoc() : ui.tab === 'ditta' ? viewDitta() : viewAltro();
+}
+
+/* ---------------------------------------------------------------- modali */
+function closeModal() { var m = $('#modal'); m.hidden = true; m.innerHTML = ''; }
+function openModal(html) { var m = $('#modal'); m.innerHTML = '<div class="sheet" role="dialog" aria-modal="true">' + html + '</div>'; m.hidden = false; }
+function confirmBox(msg, onYes, label) {
+  openModal('<h2>Conferma</h2><p>' + esc(msg) + '</p><div class="foot"><button class="btn sec2" data-act="chiudi">Annulla</button><button class="btn dng" id="cf-yes">' + (label || 'Conferma') + '</button></div>');
+  $('#cf-yes').addEventListener('click', function () { closeModal(); onYes(); });
+}
+function simpleForm(title, fields, vals, onSave, extra) {
+  openModal('<h2>' + esc(title) + '</h2><form id="frm" novalidate>' + fields.map(function (f) {
+    return '<label>' + f.label + (f.area ? '<textarea name="' + f.k + '">' + esc(vals[f.k] || '') + '</textarea>' : '<input name="' + f.k + '" value="' + esc(vals[f.k] || '') + '"' + (f.req ? ' required' : '') + '>') + '</label>';
+  }).join('') + '<div class="foot">' + (extra || '') + '<button type="button" class="btn sec2" data-act="chiudi">Annulla</button><button class="btn" type="submit">Salva</button></div></form>');
+  $('#frm').addEventListener('submit', function (ev) {
+    ev.preventDefault(); var o = {}, ok = true;
+    fields.forEach(function (f) { var el = $('#frm').elements[f.k]; o[f.k] = el.value.trim(); if (f.req && !o[f.k]) { ok = false; el.style.borderColor = 'var(--red)'; } });
+    if (!ok) { toast('Compila il campo obbligatorio'); return; }
+    onSave(o); closeModal();
+  });
+}
+
+/* ---------------------------------------------------------------- lettura AI */
+var PROMPT = 'Leggi questo documento di un\'impresa edile italiana (attestato di corso, certificazione, polizza, visura, DURC, SOA, ISO, ecc.). ' +
+  'Rispondi SOLO con un oggetto JSON con queste chiavi: ' +
+  '"categoria" (una tra: ' + CATS.map(function (c) { return '"' + c[0] + '"'; }).join(', ') + '), ' +
+  '"tipo" (se coincide con uno di questi usa il testo esatto: ' + TIPI.map(function (t) { return t[1]; }).join('; ') + '; altrimenti una breve descrizione), ' +
+  '"intestatario" (persona o ditta a cui è intestato), "numero" (numero del documento, attestato o polizza), "ente" (ente che lo ha emesso), ' +
+  '"data_emissione" (AAAA-MM-GG), "data_scadenza" (AAAA-MM-GG, SOLO se scritta nel documento), ' +
+  '"note" (max 120 caratteri: dati utili, per esempio categorie e classifiche SOA, ore del corso, ambito della certificazione ISO). ' +
+  'Non inventare nulla: se un dato non c\'è, usa una stringa vuota.';
+function b64(file) { return new Promise(function (ok, ko) { var r = new FileReader(); r.onload = function () { ok(String(r.result).split(',')[1]); }; r.onerror = function () { ko(new Error('File non leggibile')); }; r.readAsDataURL(file); }); }
+function leggiAI(file) {
+  var key = localStorage.getItem(AKEY);
+  if (!key) return Promise.reject(new Error('nokey'));
+  var pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name), mt = pdf ? 'application/pdf' : file.type;
+  if (!pdf && !/^image\/(jpeg|png|gif|webp)$/.test(mt)) return Promise.reject(new Error('Formato non leggibile in automatico: compila a mano'));
+  if (file.size > 10 * 1048576) return Promise.reject(new Error('File oltre 10 MB: compila a mano'));
+  return b64(file).then(function (data) {
+    var blk = { type: pdf ? 'document' : 'image', source: { type: 'base64', media_type: mt, data: data } };
+    return fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify({ model: db.settings.model || MODEL_DEFAULT, max_tokens: 800, messages: [{ role: 'user', content: [blk, { type: 'text', text: PROMPT }] }] })
+    });
+  }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error((j.error && j.error.message) || 'Errore ' + r.status); return j; }); })
+    .then(function (j) {
+      var t = (j.content || []).map(function (c) { return c.text || ''; }).join(''), m = t.match(/\{[\s\S]*\}/);
+      if (!m) throw new Error('Risposta non leggibile'); return JSON.parse(m[0]);
+    });
+}
+
+/* ---------------------------------------------------------------- scheda documento */
+function intestatari() { var s = {}; db.docs.forEach(function (d) { if (d.intestatario) s[d.intestatario] = 1; }); return Object.keys(s).sort(); }
+function docForm(doc, file, info) {
+  var v = doc || { categoria: CATS[0][0], tipo: '', titolo: '', intestatario: '', numero: '', ente: '', emissione: '', scadenza: '', note: '', calcolata: false };
+  var cur = { file: file || null, keep: doc && doc.file ? doc.file : null };
+  var title = doc ? 'Modifica documento' : (info ? 'Documento ' + info.n + ' di ' + info.tot : 'Nuovo documento');
+  var html = '<h2>' + esc(title) + '</h2><form id="frm" novalidate>';
+  html += '<div class="filebox" id="filebox">' + fileLine(cur) + '</div><div class="aistat" id="aistat" hidden></div>';
+  html += '<label>Categoria<select name="categoria">' + CATS.map(function (c) { return '<option' + (c[0] === v.categoria ? ' selected' : '') + '>' + esc(c[0]) + '</option>'; }).join('') + '</select></label>';
+  html += '<label>Tipo di documento<input name="tipo" list="dl-tipi" value="' + esc(v.tipo) + '" placeholder="Scegli o scrivi"></label><datalist id="dl-tipi"></datalist>';
+  html += '<label>Titolo<input name="titolo" value="' + esc(v.titolo) + '" placeholder="Se vuoto uso il tipo e l\'intestatario"></label>';
+  html += '<label>Intestatario (persona o ditta)<input name="intestatario" list="dl-int" value="' + esc(v.intestatario) + '"></label><datalist id="dl-int">' + intestatari().map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>';
+  html += '<div class="fgrid"><label>Numero<input name="numero" value="' + esc(v.numero) + '"></label><label>Rilasciato da<input name="ente" value="' + esc(v.ente) + '"></label></div>';
+  html += '<div class="fgrid"><label>Data emissione<input type="date" name="emissione" value="' + esc(v.emissione) + '"></label><label>Scadenza <span class="calc" id="calc" ' + (v.calcolata ? '' : 'hidden') + '>calcolata, verifica</span><input type="date" name="scadenza" value="' + esc(v.scadenza) + '"></label></div>';
+  html += '<label>Note<textarea name="note">' + esc(v.note) + '</textarea></label>';
+  html += '<div class="foot">' + (info ? '<button type="button" class="btn sec2" data-act="salta">Salta</button>' : '<button type="button" class="btn sec2" data-act="chiudi">Annulla</button>') +
+    '<button class="btn" type="submit">' + (info && info.n < info.tot ? 'Salva e prossimo' : 'Salva') + '</button></div></form>';
+  openModal(html);
+  var f = $('#frm'), manual = !!(doc && doc.scadenza && !doc.calcolata), calcolata = !!v.calcolata;
+  function fill() {
+    var ci = CATS.map(function (c) { return c[0]; }).indexOf(f.elements.categoria.value);
+    $('#dl-tipi').innerHTML = TIPI.filter(function (t) { return t[0] === ci; }).map(function (t) { return '<option value="' + esc(t[1]) + '">'; }).join('');
+  }
+  function auto() {
+    var m = monthsFor(f.elements.tipo.value), em = f.elements.emissione.value;
+    if (m && em && !manual) { f.elements.scadenza.value = addMonths(em, m); calcolata = true; $('#calc').hidden = false; }
+  }
+  fill();
+  f.elements.categoria.addEventListener('change', fill);
+  f.elements.tipo.addEventListener('input', function () {
+    var t = TIPI.filter(function (x) { return x[1].toLowerCase() === f.elements.tipo.value.trim().toLowerCase(); })[0];
+    if (t) { f.elements.categoria.value = CATS[t[0]][0]; fill(); } auto();
+  });
+  f.elements.emissione.addEventListener('input', auto);
+  f.elements.scadenza.addEventListener('input', function () { manual = true; calcolata = false; $('#calc').hidden = true; });
+  f.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var o = {}; ['categoria', 'tipo', 'titolo', 'intestatario', 'numero', 'ente', 'emissione', 'scadenza', 'note'].forEach(function (k) { o[k] = f.elements[k].value.trim(); });
+    if (!o.titolo) o.titolo = [o.tipo, o.intestatario].filter(Boolean).join(' – ') || (cur.file ? cur.file.name : '') || 'Documento';
+    o.calcolata = !!o.scadenza && calcolata && !manual;
+    var d = doc || { id: uid(), createdAt: Date.now() };
+    Object.keys(o).forEach(function (k) { d[k] = o[k]; });
+    var after = function () { if (!doc) db.docs.push(d); closeModal(); save(); toast('Salvato'); if (info) next(); };
+    if (cur.file) {
+      d.file = { name: cur.file.name, type: cur.file.type || 'application/octet-stream', size: cur.file.size };
+      fput(d.id, cur.file).then(after, function () { toast('Non riesco a salvare il file su questo dispositivo'); });
+    } else after();
+  });
+  // lettura AI
+  var st = $('#aistat');
+  function say(cls, t) { st.hidden = false; st.className = 'aistat ' + cls; st.textContent = t; }
+  if (cur.file && !doc) {
+    if (!localStorage.getItem(AKEY)) { say('', 'Lettura automatica non attiva: compila a mano o inserisci la chiave API in Altro.'); }
+    else {
+      say('', 'Leggo il documento…');
+      leggiAI(cur.file).then(function (r) {
+        if (!document.body.contains(f)) return;
+        var set = function (k, val) { var el = f.elements[k]; if (el && val && !el.value) el.value = val; };
+        var okd = function (s) { return parse(s) ? s : ''; };
+        if (r.categoria && CATS.some(function (c) { return c[0] === r.categoria; })) f.elements.categoria.value = r.categoria; fill();
+        set('tipo', r.tipo); set('intestatario', r.intestatario); set('numero', r.numero); set('ente', r.ente);
+        set('emissione', okd(r.data_emissione)); set('note', r.note);
+        if (okd(r.data_scadenza) && !f.elements.scadenza.value) { f.elements.scadenza.value = r.data_scadenza; manual = true; }
+        else if (!f.elements.scadenza.value) { manual = false; auto(); }
+        var t = TIPI.filter(function (x) { return x[1].toLowerCase() === f.elements.tipo.value.trim().toLowerCase(); })[0];
+        if (t) { f.elements.categoria.value = CATS[t[0]][0]; fill(); }
+        say('ok', 'Dati letti dal documento: controlla prima di salvare.');
+      }).catch(function (e) {
+        if (!document.body.contains(f)) return;
+        say('err', e.message === 'nokey' ? 'Chiave API mancante.' : 'Lettura non riuscita: ' + e.message + '. Compila a mano.');
+      });
+    }
+  }
+}
+function fileLine(cur) {
+  var fl = cur.file ? { name: cur.file.name, size: cur.file.size } : cur.keep;
+  return fl ? '<span>' + esc(fl.name) + ' · ' + fsize(fl.size) + '</span>' : '<span class="muted">Nessun file allegato</span>';
+}
+function next() {
+  if (!queue.length) return;
+  var f = queue.shift(); qn++; docForm(null, f, { n: qn, tot: qtot });
+}
+function startQueue(files) {
+  queue = Array.prototype.slice.call(files); qn = 0; qtot = queue.length; if (qtot) next();
+}
+
+function dettaglio(id) {
+  var d = docById(id); if (!d) return;
+  var row = function (k, val, cp) { return val ? '<dt>' + k + '</dt><dd>' + esc(val) + '</dd>' + (cp ? '<button type="button" class="btn sec2 cp" data-act="cp" data-v="' + esc(val) + '">Copia</button>' : '<span></span>') : ''; };
+  var st = stato(d), col = { scaduto: 'red', urgente: 'org', valido: 'grn', senza: '' }[st];
+  openModal('<h2>' + esc(d.titolo) + '</h2><p style="margin:-8px 0 12px"><span class="pill ' + col + '">' + (d.scadenza ? giorniTxt(d) : 'Nessuna scadenza') + '</span></p>' +
+    '<dl class="dl">' + row('Categoria', d.categoria) + row('Tipo', d.tipo, 1) + row('Intestatario', d.intestatario, 1) + row('Numero', d.numero, 1) + row('Rilasciato da', d.ente, 1) +
+    row('Emissione', d.emissione ? fmt(d.emissione) : '', 1) + (d.scadenza ? '<dt>Scadenza</dt><dd>' + fmt(d.scadenza) + (d.calcolata ? '<span class="calc">calcolata</span>' : '') + '</dd><button type="button" class="btn sec2 cp" data-act="cp" data-v="' + fmt(d.scadenza) + '">Copia</button>' : '') +
+    row('Note', d.note, 1) + (d.file ? '<dt>File</dt><dd>' + esc(d.file.name) + '<br><span class="muted small">' + fsize(d.file.size) + '</span></dd><span></span>' : '') + '</dl>' +
+    '<div class="bar-actions">' + (d.file ? '<button class="btn sm" data-act="apri-file" data-id="' + esc(id) + '">Apri file</button><button class="btn sm sec2" data-act="scarica-file" data-id="' + esc(id) + '">Scarica</button>' : '') +
+    '<button class="btn sm sec2" data-act="modifica" data-id="' + esc(id) + '">Modifica</button><button class="btn sm sec2" data-act="sostituisci" data-id="' + esc(id) + '">' + (d.file ? 'Sostituisci file' : 'Allega file') + '</button></div>' +
+    '<div class="foot" style="justify-content:space-between"><button class="btn dng sm" data-act="elimina" data-id="' + esc(id) + '">Elimina</button><button class="btn sec2" data-act="chiudi">Chiudi</button></div>');
+}
+
+/* ---------------------------------------------------------------- calendario, backup */
+function icsEsc(s) { return String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n'); }
+function ics() {
+  var l = db.docs.filter(function (d) { return parse(d.scadenza); });
+  if (!l.length) { toast('Nessuna scadenza da esportare'); return; }
+  var L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Edilizia Crocioni//Archivio Ditta//IT', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Scadenze Edilizia Crocioni'];
+  var stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  l.forEach(function (d) {
+    var a = d.scadenza.replace(/-/g, ''), b = iso(new Date(parse(d.scadenza).getTime() + 90000000)).replace(/-/g, '');
+    L.push('BEGIN:VEVENT', 'UID:' + d.id + '@archivio-ditta', 'DTSTAMP:' + stamp, 'DTSTART;VALUE=DATE:' + a, 'DTEND;VALUE=DATE:' + b,
+      'SUMMARY:' + icsEsc('Scade: ' + d.titolo + (d.intestatario && d.titolo.indexOf(d.intestatario) < 0 ? ' (' + d.intestatario + ')' : '')),
+      'DESCRIPTION:' + icsEsc([d.tipo, d.numero ? 'N. ' + d.numero : '', d.ente].filter(Boolean).join(' – ')),
+      'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc('Scadenza tra ' + db.settings.avviso + ' giorni: ' + d.titolo), 'TRIGGER:-P' + db.settings.avviso + 'D', 'END:VALARM',
+      'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc('Scadenza tra 7 giorni: ' + d.titolo), 'TRIGGER:-P7D', 'END:VALARM', 'END:VEVENT');
+  });
+  L.push('END:VCALENDAR');
+  download(new Blob([L.join('\r\n')], { type: 'text/calendar' }), 'scadenze-crocioni.ics'); toast(l.length + ' scadenze nel file del calendario');
+}
+function backup() {
+  toast('Preparo il backup…');
+  loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js').then(function () {
+    var z = new window.JSZip(); z.file('dati.json', JSON.stringify(db, null, 1));
+    return Promise.all(db.docs.filter(function (d) { return d.file; }).map(function (d) { return fget(d.id).then(function (b) { if (b) z.file('files/' + d.id, b); }); })).then(function () { return z.generateAsync({ type: 'blob' }); });
+  }).then(function (blob) {
+    download(blob, 'archivio-ditta-' + iso(today()) + '.zip'); db.settings.lastBackup = Date.now(); save(); toast('Backup scaricato');
+  }).catch(function () {
+    download(new Blob([JSON.stringify(db, null, 1)], { type: 'application/json' }), 'archivio-ditta-dati-' + iso(today()) + '.json');
+    toast('Senza rete scarico solo i dati, non i file');
+  });
+}
+function importa() {
+  var inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.zip,.json,application/zip,application/json';
+  inp.addEventListener('change', function () {
+    var f = inp.files[0]; if (!f) return;
+    var go = function (nuovo, files) {
+      var haDati = db.docs.length + db.ditta.length;
+      var fatto = function () {
+        db = nuovo; var p = Promise.resolve();
+        Object.keys(files || {}).forEach(function (id) { p = p.then(function () { return fput(id, files[id]); }); });
+        p.then(function () { save(); toast('Dati importati'); }, function () { save(); toast('Dati importati, alcuni file no'); });
+      };
+      if (haDati) confirmBox('Il ripristino sostituisce i dati presenti su questo dispositivo. Continuare?', fatto, 'Sostituisci'); else fatto();
+    };
+    var head = new FileReader();
+    head.onload = function () { if (new Uint8Array(head.result)[0] === 0x50 && new Uint8Array(head.result)[1] === 0x4B) leggiZip(); else leggiJson(); };
+    head.readAsArrayBuffer(f.slice(0, 2));
+    function leggiZip() {
+      loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js').then(function () { return window.JSZip.loadAsync(f); }).then(function (z) {
+        var j = z.file('dati.json'); if (!j) throw new Error('x');
+        return j.async('string').then(function (t) {
+          var nuovo = normalize(JSON.parse(t)), files = {};
+          return Promise.all(nuovo.docs.filter(function (d) { return d.file && z.file('files/' + d.id); }).map(function (d) {
+            return z.file('files/' + d.id).async('blob').then(function (b) { files[d.id] = new Blob([b], { type: d.file.type }); });
+          })).then(function () { go(nuovo, files); });
+        });
+      }).catch(function () { toast('File di backup non valido o rete assente'); });
+    }
+    function leggiJson() {
+      var r = new FileReader();
+      r.onload = function () { try { go(normalize(JSON.parse(r.result)), {}); } catch (e) { toast('File non valido'); } };
+      r.readAsText(f);
+    }
+  });
+  inp.click();
+}
+
+/* ---------------------------------------------------------------- eventi */
+function openFile(id, dl) {
+  var d = docById(id);
+  fget(id).then(function (b) {
+    if (!b) { toast('File non trovato su questo dispositivo: ripristina il backup'); return; }
+    var url = URL.createObjectURL(b.type ? b : new Blob([b], { type: d.file.type })), a = document.createElement('a');
+    a.href = url; if (dl) a.download = d.file.name; else a.target = '_blank';
+    document.body.appendChild(a); a.click(); setTimeout(function () { a.remove(); }, 1000);
+  }, function () { toast('Non riesco a leggere il file'); });
+}
+var ACT = {
+  goto: function (d) { ui.tab = d.v; render(); window.scrollTo(0, 0); },
+  carica: function () { $('#pick').value = ''; $('#pick').click(); },
+  nuovo: function () { docForm(null, null, null); },
+  apri: function (d) { dettaglio(d.id); },
+  modifica: function (d) { closeModal(); docForm(docById(d.id), null, null); },
+  sostituisci: function (d) {
+    var p = $('#pick'), doc = docById(d.id);
+    var h = function () {
+      p.removeEventListener('change', h); var f = p.files[0]; if (!f) return;
+      fput(doc.id, f).then(function () { doc.file = { name: f.name, type: f.type || 'application/octet-stream', size: f.size }; save(); closeModal(); toast('File aggiornato'); }, function () { toast('Salvataggio file non riuscito'); });
+    };
+    p.value = ''; p.addEventListener('change', h); p.click();
+  },
+  'apri-file': function (d) { openFile(d.id, false); }, 'scarica-file': function (d) { openFile(d.id, true); },
+  elimina: function (d) { var x = docById(d.id); confirmBox('Eliminare «' + x.titolo + '» e il suo file? Non si può annullare.', function () { db.docs = db.docs.filter(function (z) { return z.id !== d.id; }); fdel(d.id).catch(function () { }); save(); toast('Eliminato'); }, 'Elimina'); },
+  salta: function () { closeModal(); if (queue.length) next(); },
+  fstato: function (d) { ui.stato = ui.stato === d.v ? null : d.v; render(); },
+  fcat: function (d) { ui.cat = d.v; render(); },
+  cp: function (d) { copy(d.v); },
+  chiudi: closeModal,
+  nditta: function () { simpleForm('Nuovo dato', [{ k: 'label', label: 'Nome del dato', req: true }, { k: 'value', label: 'Valore', area: true }], {}, function (o) { db.ditta.push({ id: uid(), label: o.label, value: o.value }); save(); }); },
+  mditta: function (d) {
+    var x = db.ditta.filter(function (z) { return z.id === d.id; })[0];
+    simpleForm('Modifica dato', [{ k: 'label', label: 'Nome del dato', req: true }, { k: 'value', label: 'Valore', area: true }], x, function (o) { x.label = o.label; x.value = o.value; save(); },
+      '<button type="button" class="btn dng" data-act="eliminad" data-id="' + esc(x.id) + '" style="margin-right:auto">Elimina</button>');
+  },
+  eliminad: function (d) { db.ditta = db.ditta.filter(function (z) { return z.id !== d.id; }); closeModal(); save(); toast('Eliminato'); },
+  copia: function (d) { var x = db.ditta.filter(function (z) { return z.id === d.id; })[0]; if (x) copy(x.value); },
+  copiatutto: function () { copy(db.ditta.filter(function (x) { return x.value; }).map(function (x) { return x.label + ': ' + x.value; }).join('\n')); },
+  campi: function () {
+    var have = db.ditta.map(function (x) { return x.label.toLowerCase(); }), n = 0;
+    CAMPI_DITTA.forEach(function (c) { if (have.indexOf(c.toLowerCase()) < 0) { db.ditta.push({ id: uid(), label: c, value: '' }); n++; } });
+    save(); toast(n ? n + ' campi aggiunti' : 'Hai già tutti i campi');
+  },
+  ics: ics, backup: backup, importa: importa,
+  'salva-avviso': function () { var v = parseInt($('#avviso').value, 10); if (!(v > 0)) { toast('Inserisci un numero di giorni'); return; } db.settings.avviso = v; save(); toast('Salvato'); },
+  'salva-ai': function () { var k = $('#apikey').value.trim(); try { if (k) localStorage.setItem(AKEY, k); else localStorage.removeItem(AKEY); } catch (e) { } db.settings.model = $('#model').value.trim() || MODEL_DEFAULT; save(); toast('Salvato'); },
+  reset: function () { confirmBox('Cancellare tutti i documenti, i file e i dati ditta da questo dispositivo?', function () { var ids = db.docs.map(function (d) { return d.id; }); db = empty(); Promise.all(ids.map(function (i) { return fdel(i).catch(function () { }); })).then(function () { save(); toast('Dati cancellati'); }); }, 'Cancella tutto'); }
+};
+document.addEventListener('click', function (ev) {
+  var t = ev.target.closest('[data-act]'); if (!t) { if (ev.target.id === 'modal') closeModal(); return; }
+  var a = ACT[t.getAttribute('data-act')]; if (!a) return;
+  if (t.tagName !== 'INPUT') ev.preventDefault();
+  a({ v: t.getAttribute('data-v'), id: t.getAttribute('data-id') });
+});
+document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !$('#modal').hidden) closeModal(); });
+document.addEventListener('input', function (ev) {
+  if (ev.target.id === 'q') { ui.q = ev.target.value; var pos = ev.target.selectionStart; render(); var q = $('#q'); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (e) { } } }
+});
+$('#pick').addEventListener('change', function (ev) { if (!ev.target.dataset.skip && ev.target.files.length && !$('#modal').innerHTML) startQueue(ev.target.files); });
+
+/* ---------------------------------------------------------------- avvio */
+load(); publish(); render();
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { }
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(function () { });
+})();
