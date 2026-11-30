@@ -155,7 +155,7 @@ function viewDoc() {
   var h = '<div class="dhead" style="align-items:center"><h1 style="flex:1">Documenti</h1><button class="btn sec2 sm" data-act="nuovo">Senza file</button><button class="btn" data-act="carica">+ Carica file</button></div>';
   if (ui.int) h += '<div class="banner org"><div class="bt">Stai caricando attestati per ' + esc(ui.int) + '<small>Il nome viene inserito da solo in ogni documento nuovo.</small></div><div class="ba"><button class="btn sm sec2" data-act="noint">Smetti</button></div></div>';
   if (!n) {
-    return h + '<div class="empty"><h3>Qui metti tutti i documenti della ditta</h3><p>Attestati dei corsi, SOA, ISO, White List, DURC, polizze, visure. Carichi i file e l\'archivio legge i dati e le scadenze, poi ti avvisa prima che scadano.</p>' +
+    h += '<div class="empty"><h3>Qui metti tutti i documenti della ditta</h3><p>Attestati dei corsi, SOA, ISO, White List, DURC, polizze, visure. Carichi i file e l\'archivio legge i dati e le scadenze, poi ti avvisa prima che scadano.</p>' +
       '<button class="btn" data-act="carica">Carica i primi file</button><button class="btn sec2" data-act="nuovo">Aggiungi senza file</button></div>';
   }
   var urg = c.scaduto + c.urgente;
@@ -252,6 +252,15 @@ function boxSoci() {
   if (altri.length) h += '<h3 style="margin:14px 0 8px;font-size:16px">Altri intestatari</h3><div class="list">' + altri.map(function (d) { return '<div class="kv"><div data-act="apri" data-id="' + esc(d.id) + '"><div class="k">' + esc(d.tipo || d.titolo) + '</div><div class="v">' + esc(d.intestatario || 'senza intestatario') + (d.scadenza ? ' · scade il ' + fmt(d.scadenza) : '') + '</div></div></div>'; }).join('') + '</div>';
   return h + '</div>';
 }
+function passForm(cambia) {
+  var campi = (cambia ? [{ k: 'old', label: 'Password attuale', req: true, type: 'password' }] : []).concat([{ k: 'p1', label: 'Nuova password', req: true, type: 'password' }, { k: 'p2', label: 'Ripeti la nuova password', req: true, type: 'password' }]);
+  simpleForm(cambia ? 'Cambia password' : 'Imposta password', campi, {}, function (o) {
+    if (o.p1 !== o.p2) { toast('Le due password non coincidono'); return; }
+    if (o.p1.length < 4) { toast('Almeno 4 caratteri'); return; }
+    var fatto = function () { passHash(o.p1).then(function (h) { try { localStorage.setItem('piattaforma_delpass', h); } catch (e) { } render(); toast('Password salvata. Segnatela: non si può recuperare.'); }); };
+    if (cambia) passHash(o.old).then(function (h) { if (h !== delPass()) toast('Password attuale errata'); else fatto(); }); else fatto();
+  });
+}
 function viewAltro() {
   var key = localStorage.getItem(AKEY) || '';
   var h = '<h1>Impostazioni</h1>';
@@ -261,6 +270,8 @@ function viewAltro() {
   h += '<div class="box"><h3>Lettura automatica dei documenti</h3><p class="muted small">Quando carichi un file, l\'archivio può leggerlo e compilare titolo, intestatario, numero, ente e date. Serve la tua chiave API Anthropic, salvata solo su questo dispositivo. Senza chiave compili i dati a mano.</p>' +
     '<label>Chiave API<input id="apikey" type="password" autocomplete="off" placeholder="sk-ant-…" value="' + esc(key) + '"></label>' +
     '<label>Modello<input id="model" value="' + esc(db.settings.model) + '"></label><button class="btn sm" data-act="salva-ai">Salva</button></div>';
+  h += '<div class="box"><h3>Password per cancellare</h3><p class="muted small">Con la password impostata, prima di cancellare qualsiasi cosa (documenti, categorie, dati, schede del personale, POS) il programma ti chiede conferma e la password. Vale per tutta la piattaforma, su questo dispositivo.</p>' +
+    (delPass() ? '<p class="small">Password attiva.</p><div class="bar-actions"><button class="btn sm sec2" data-act="pass-cambia">Cambia password</button><button class="btn sm dng" data-act="pass-togli">Togli password</button></div>' : '<div class="bar-actions"><button class="btn sm" data-act="pass-imposta">Imposta password</button></div><p class="hint">Senza password ti chiede comunque conferma.</p>') + '</div>';
   var fr = +localStorage.getItem('archivio_auto_freq') || 7, last = +localStorage.getItem('archivio_auto_last') || 0;
   h += '<div class="box"><h3>Backup automatico</h3>' + (!FSA ?
     '<p class="muted small">Da questo dispositivo non si può scegliere una cartella. Qui usa "Scarica il backup". Il salvataggio automatico si attiva dal PC, con Chrome o Edge.</p>' :
@@ -288,10 +299,23 @@ function render() {
 /* ---------------------------------------------------------------- modali */
 function closeModal() { var m = $('#modal'); m.hidden = true; m.innerHTML = ''; }
 function openModal(html) { var m = $('#modal'); m.innerHTML = '<div class="sheet" role="dialog" aria-modal="true">' + html + '</div>'; m.hidden = false; }
-function confirmBox(msg, onYes, label) {
-  openModal('<h2>Conferma</h2><p>' + esc(msg) + '</p><div class="foot"><button class="btn sec2" data-act="chiudi">Annulla</button><button class="btn dng" id="cf-yes">' + (label || 'Conferma') + '</button></div>');
-  $('#cf-yes').addEventListener('click', function () { closeModal(); onYes(); });
+
+/* ---- conferma di cancellazione, con password facoltativa (impostata in Archivio → Altro) */
+function passHash(s) {
+  s = 'crocioni|' + s;
+  if (window.crypto && crypto.subtle && window.TextEncoder) return crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)).then(function (b) { return Array.prototype.map.call(new Uint8Array(b), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); });
+  var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return Promise.resolve('f' + h);
 }
+function delPass() { try { return localStorage.getItem('piattaforma_delpass') || ''; } catch (e) { return ''; } }
+function confermaElimina(msg, onYes, label) {
+  var hp = delPass();
+  openModal('<h2>Conferma cancellazione</h2><p>' + esc(msg) + '</p>' + (hp ? '<label>Password di cancellazione<input type="password" id="dp" autocomplete="off"></label><div id="dperr" class="small" style="color:#ff8f8f;min-height:18px"></div>' : '') +
+    '<div class="foot"><button class="btn sec2" data-act="chiudi">Annulla</button><button class="btn dng" id="cf-yes">' + (label || 'Elimina') + '</button></div>');
+  var vai = function () { if (!hp) { closeModal(); onYes(); return; } passHash($('#dp').value).then(function (h) { if (h === hp) { closeModal(); onYes(); } else { $('#dperr').textContent = 'Password errata'; } }); };
+  $('#cf-yes').addEventListener('click', vai);
+  if (hp) { $('#dp').focus(); $('#dp').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); vai(); } }); }
+}
+function confirmBox(msg, onYes, label) { confermaElimina(msg, onYes, label || 'Conferma'); }
 function simpleForm(title, fields, vals, onSave, extra) {
   openModal('<h2>' + esc(title) + '</h2><form id="frm" novalidate>' + fields.map(function (f) {
     return '<label>' + f.label + (f.area ? '<textarea name="' + f.k + '">' + esc(vals[f.k] || '') + '</textarea>' : '<input name="' + f.k + '"' + (f.type ? ' type="' + f.type + '"' : '') + ' value="' + esc(vals[f.k] || '') + '"' + (f.req ? ' required' : '') + '>') + '</label>';
@@ -729,16 +753,11 @@ var ACT = {
     }, '<button type="button" class="btn dng sm" data-act="delcat" data-v="' + d.v + '">Elimina</button>');
   },
   delcat: function (d) {
-    var vecchio = CATS[+d.v][0], base = CATS_BASE.some(function (c) { return c[0] === vecchio; }), k = 0;
-    var snap = JSON.stringify({ docs: db.docs.map(function (x) { return x.id + '|' + x.categoria; }), cats: db.cats, nascoste: db.nascoste });
-    var prima = db.docs.filter(function (x) { return x.categoria === vecchio; }).map(function (x) { return x.id; });
-    db.docs.forEach(function (x) { if (x.categoria === vecchio) { x.categoria = 'Altro'; k++; } });
-    var catsPrima = db.cats.slice(), nascPrima = db.nascoste.slice();
-    if (base) { if (db.nascoste.indexOf(vecchio) < 0) db.nascoste.push(vecchio); } else db.cats = db.cats.filter(function (n) { return n !== vecchio; });
-    rebuildCats(db.cats, db.nascoste); closeModal(); save();
-    undoToast('Categoria eliminata' + (k ? ' (' + k + ' documenti in Altro)' : ''), function () {
-      db.cats = catsPrima; db.nascoste = nascPrima; db.docs.forEach(function (x) { if (prima.indexOf(x.id) >= 0) x.categoria = vecchio; });
-      rebuildCats(db.cats, db.nascoste); save(); toast('Categoria ripristinata');
+    var vecchio = CATS[+d.v][0], base = CATS_BASE.some(function (c) { return c[0] === vecchio; }), k = db.docs.filter(function (x) { return x.categoria === vecchio; }).length;
+    confermaElimina('Eliminare la categoria «' + vecchio + '»?' + (k ? ' I ' + k + ' documenti passano nella categoria Altro.' : ''), function () {
+      db.docs.forEach(function (x) { if (x.categoria === vecchio) x.categoria = 'Altro'; });
+      if (base) { if (db.nascoste.indexOf(vecchio) < 0) db.nascoste.push(vecchio); } else db.cats = db.cats.filter(function (n) { return n !== vecchio; });
+      rebuildCats(db.cats, db.nascoste); save(); toast('Categoria eliminata');
     });
   },
   annulla: function () { var f = ui.undo; ui.undo = null; $('#toast').hidden = true; if (f) f(); },
@@ -752,7 +771,7 @@ var ACT = {
     simpleForm('Modifica dato', [{ k: 'label', label: 'Nome del dato', req: true }, { k: 'value', label: 'Valore', area: true }], x, function (o) { x.label = o.label; x.value = o.value; save(); },
       '<button type="button" class="btn dng" data-act="eliminad" data-id="' + esc(x.id) + '" style="margin-right:auto">Elimina</button>');
   },
-  eliminad: function (d) { db.ditta = db.ditta.filter(function (z) { return z.id !== d.id; }); closeModal(); save(); toast('Eliminato'); },
+  eliminad: function (d) { var x = db.ditta.filter(function (z) { return z.id === d.id; })[0]; confermaElimina('Eliminare il dato «' + (x ? x.label : '') + '»?', function () { db.ditta = db.ditta.filter(function (z) { return z.id !== d.id; }); save(); toast('Eliminato'); }); },
   copia: function (d) { var x = db.ditta.filter(function (z) { return z.id === d.id; })[0]; if (x) copy(x.value); },
   copiatutto: function () { copy(db.ditta.filter(function (x) { return x.value; }).map(function (x) { return x.label + ': ' + x.value; }).concat(legaleVoci().map(function (x) { return x[0] + ': ' + x[1]; })).concat(ibanVoci().map(function (x) { return x[0] + ': ' + x[1]; })).join('\n')); },
   niban: function () { var n = { id: uid(), banca: '', iban: '' }; db.iban.push(n); ACT.modiban({ id: n.id }); },
@@ -761,7 +780,7 @@ var ACT = {
     simpleForm('IBAN', [{ k: 'banca', label: 'Banca o descrizione (es. Intesa, conto cantieri)' }, { k: 'iban', label: 'IBAN' }], x, function (o) { x.banca = o.banca; x.iban = o.iban.replace(/\s+/g, '').toUpperCase(); save(); toast('Salvato'); },
       db.iban.length > 4 ? '<button type="button" class="btn dng sm" data-act="deliban" data-id="' + esc(x.id) + '">Elimina</button>' : '');
   },
-  deliban: function (d) { db.iban = db.iban.filter(function (y) { return y.id !== d.id; }); closeModal(); save(); },
+  deliban: function (d) { confermaElimina('Eliminare questo IBAN?', function () { db.iban = db.iban.filter(function (y) { return y.id !== d.id; }); save(); toast('Eliminato'); }); },
   sceglileg: function (d) { db.legali.sel = d.id; save(); },
   copiaval: function (d) { copy(d.v); },
   copialeg: function () { copy(legaleVoci().map(function (x) { return x[0] + ': ' + x[1]; }).join('\n')); },
@@ -775,6 +794,13 @@ var ACT = {
   selg: function (d) { var g = d.v.split(':'); Array.prototype.forEach.call(document.querySelectorAll('#frm input[name="' + g[0] + '"]'), function (i) { i.checked = g[1] === '1'; }); },
   'apri-gmail': function (d) { window.open('https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(d.to || '') + '&su=' + encodeURIComponent(d.su) + '&body=' + encodeURIComponent(d.body), '_blank'); },
   'apri-posta': function (d) { location.href = 'mailto:' + (d.to || '') + '?subject=' + encodeURIComponent(d.su) + '&body=' + encodeURIComponent(d.body); },
+  'pass-imposta': function () { passForm(false); },
+  'pass-cambia': function () { passForm(true); },
+  'pass-togli': function () {
+    simpleForm('Togli la password', [{ k: 'old', label: 'Password attuale', req: true, type: 'password' }], {}, function (o) {
+      passHash(o.old).then(function (h) { if (h !== delPass()) { toast('Password errata'); return; } try { localStorage.removeItem('piattaforma_delpass'); } catch (e) { } render(); toast('Password tolta'); });
+    });
+  },
   'scegli-cartella': function () {
     window.showDirectoryPicker({ mode: 'readwrite' }).then(function (h) {
       return mtx('readwrite', function (s) { return s.put(h, 'cartella'); }).then(function () { AUTO.handle = h; AUTO.name = h.name || 'cartella scelta'; AUTO.perm = 'granted'; autoRun(true); render(); });

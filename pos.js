@@ -24,6 +24,22 @@ function iso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + p
 var toastT;
 function toast(m) { var t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 3200); }
 function openModal(html) { var m = $('#modal'); m.innerHTML = '<div class="sheet" role="dialog" aria-modal="true">' + html + '</div>'; m.hidden = false; }
+
+/* ---- conferma di cancellazione, con password facoltativa (impostata in Archivio → Altro) */
+function passHash(s) {
+  s = 'crocioni|' + s;
+  if (window.crypto && crypto.subtle && window.TextEncoder) return crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)).then(function (b) { return Array.prototype.map.call(new Uint8Array(b), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); });
+  var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return Promise.resolve('f' + h);
+}
+function delPass() { try { return localStorage.getItem('piattaforma_delpass') || ''; } catch (e) { return ''; } }
+function confermaElimina(msg, onYes, label) {
+  var hp = delPass();
+  openModal('<h2>Conferma cancellazione</h2><p>' + esc(msg) + '</p>' + (hp ? '<label>Password di cancellazione<input type="password" id="dp" autocomplete="off"></label><div id="dperr" class="small" style="color:#ff8f8f;min-height:18px"></div>' : '') +
+    '<div class="foot"><button class="btn sec2" data-act="chiudi">Annulla</button><button class="btn dng" id="cf-yes">' + (label || 'Elimina') + '</button></div>');
+  var vai = function () { if (!hp) { closeModal(); onYes(); return; } passHash($('#dp').value).then(function (h) { if (h === hp) { closeModal(); onYes(); } else { $('#dperr').textContent = 'Password errata'; } }); };
+  $('#cf-yes').addEventListener('click', vai);
+  if (hp) { $('#dp').focus(); $('#dp').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); vai(); } }); }
+}
 function closeModal() { var m = $('#modal'); m.hidden = true; m.innerHTML = ''; }
 function download(blob, name) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500); }
 function b64(file) { return new Promise(function (ok, ko) { var r = new FileReader(); r.onload = function () { ok(String(r.result).split(',')[1]); }; r.onerror = function () { ko(new Error('File non leggibile')); }; r.readAsDataURL(file); }); }
@@ -337,9 +353,9 @@ var ACT = {
   'mod-f': function () { var p = cur(); formCampi('Figure del cantiere', CAMPI_F.map(function (c) { return [c[0], c[1], 60]; }), p.f, function (r) { p.f = r; save(); }); },
   sceglileg: function (d) { cur().legale = d.id; save(); },
   'mod-l': function (d) { formLav(+d.id); }, 'nuova-l': function () { formLav(null); },
-  'del-l': function (d) { var p = cur(); p.lav.splice(+d.id, 1); closeModal(); save(); },
+  'del-l': function (d) { var p = cur(); confermaElimina('Eliminare questa lavorazione?', function () { p.lav.splice(+d.id, 1); save(); }); },
   'lav-pers': function (d, t) { var p = cur(), i = p.lavoratori.indexOf(d.id); if (t.checked && i < 0) p.lavoratori.push(d.id); if (!t.checked && i >= 0) p.lavoratori.splice(i, 1); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } },
-  elimina: function () { var p = cur(); openModal('<h2>Conferma</h2><p>Eliminare questo POS?</p><div class="foot"><button class="btn sec2" data-act="chiudi">Annulla</button><button class="btn dng" id="y">Elimina</button></div>'); $('#y').addEventListener('click', function () { S.pos = S.pos.filter(function (x) { return x.id !== p.id; }); ui = { v: 'list', id: null }; closeModal(); save(); }); },
+  elimina: function () { var p = cur(); confermaElimina('Eliminare questo POS?', function () { S.pos = S.pos.filter(function (x) { return x.id !== p.id; }); ui = { v: 'list', id: null }; save(); toast('POS eliminato'); }); },
   docx: function () { var p = cur(); toast('Preparo il file Word…'); creaDocx(p).then(function (b) { download(b, 'POS-' + slug(p.c.denominazione || p.c.indirizzo || p.nome) + '.docx'); toast('Word scaricato: lo apri e lo modifichi'); }, function (e) { console.error(e); toast('Non riesco a creare il file Word'); }); },
   pdf: function () { var p = cur(); toast('Preparo il PDF…'); creaPdf(p).then(function (pdf) { pdf.save('POS-' + slug(p.c.denominazione || p.c.indirizzo || p.nome) + '.pdf'); toast('PDF scaricato'); }, function () { toast('Per creare il PDF serve la connessione a internet'); }); }
 };

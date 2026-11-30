@@ -85,6 +85,22 @@ function render() {
 }
 
 function openModal(html) { var m = $('#modal'); m.innerHTML = '<div class="sheet" role="dialog" aria-modal="true">' + html + '</div>'; m.hidden = false; }
+
+/* ---- conferma di cancellazione, con password facoltativa (impostata in Archivio → Altro) */
+function passHash(s) {
+  s = 'crocioni|' + s;
+  if (window.crypto && crypto.subtle && window.TextEncoder) return crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)).then(function (b) { return Array.prototype.map.call(new Uint8Array(b), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); });
+  var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return Promise.resolve('f' + h);
+}
+function delPass() { try { return localStorage.getItem('piattaforma_delpass') || ''; } catch (e) { return ''; } }
+function confermaElimina(msg, onYes, label) {
+  var hp = delPass();
+  openModal('<h2>Conferma cancellazione</h2><p>' + esc(msg) + '</p>' + (hp ? '<label>Password di cancellazione<input type="password" id="dp" autocomplete="off"></label><div id="dperr" class="small" style="color:#ff8f8f;min-height:18px"></div>' : '') +
+    '<div class="foot"><button class="btn sec2" data-act="chiudi">Annulla</button><button class="btn dng" id="cf-yes">' + (label || 'Elimina') + '</button></div>');
+  var vai = function () { if (!hp) { closeModal(); onYes(); return; } passHash($('#dp').value).then(function (h) { if (h === hp) { closeModal(); onYes(); } else { $('#dperr').textContent = 'Password errata'; } }); };
+  $('#cf-yes').addEventListener('click', vai);
+  if (hp) { $('#dp').focus(); $('#dp').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); vai(); } }); }
+}
 function closeModal() { var m = $('#modal'); m.hidden = true; m.innerHTML = ''; }
 function form(p) {
   var v = p || {};
@@ -237,8 +253,7 @@ var ACT = {
   agg: function (d) { P.persone.push({ id: uid(), nome: d.v }); save(); toast('Aggiunto'); },
   del: function (d) {
     var p = P.persone.filter(function (x) { return x.id === d.id; })[0];
-    openModal('<h2>Conferma</h2><p>Eliminare la scheda di ' + esc(p.nome) + '? Gli attestati nell\'Archivio non vengono toccati.</p><div class="foot"><button class="btn sec2" data-act="chiudi">Annulla</button><button class="btn dng" id="y">Elimina</button></div>');
-    $('#y').addEventListener('click', function () { P.persone = P.persone.filter(function (x) { return x.id !== d.id; }); closeModal(); save(); toast('Eliminata'); });
+    confermaElimina('Eliminare la scheda di ' + p.nome + '? Gli attestati nell\'Archivio non vengono toccati.', function () { P.persone = P.persone.filter(function (x) { return x.id !== d.id; }); save(); toast('Eliminata'); });
   },
   pdf: function (d) { dialogoPdf([d.id]); },
   pdftutti: function () { if (P.persone.length) dialogoPdf(P.persone.map(function (x) { return x.id; })); },
