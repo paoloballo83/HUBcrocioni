@@ -475,18 +475,24 @@ function dialogoPdfDitta() {
     '<h3 style="margin:0 0 6px">Dati ditta</h3>' + (dati.length ? tn('dt') + '<div class="checks" style="max-height:28vh;margin-bottom:14px">' + dati.map(function (x) { return chk('dt', x.id, esc(x.label) + ': <b>' + esc(x.value) + '</b>', 1); }).join('') + '</div>' : '<p class="muted small">Nessun dato compilato.</p>') +
     '<h3 style="margin:0 0 6px">Documenti e attestati (elenco con scadenze)</h3>' + (docs.length ? tn('dc') + '<div class="checks" style="max-height:28vh;margin-bottom:14px">' + docs.map(function (d) { return chk('dc', d.id, esc(d.titolo || d.tipo) + (d.intestatario ? ' · ' + esc(d.intestatario) : '') + ' <span class="muted small">' + (d.scadenza ? fmt(d.scadenza) : 'senza scadenza') + '</span>', 0); }).join('') + '</div>' : '<p class="muted small">Nessun documento in archivio.</p>') +
     '<label>E-mail del destinatario<input id="pdfmail" type="email" placeholder="nome@esempio.it" value="' + esc(em) + '"></label>' +
-    '<div class="foot" style="flex-wrap:wrap"><button type="button" class="btn sec2" data-act="chiudi">Annulla</button><button class="btn sec2" type="submit" value="scarica">Scarica PDF</button><button class="btn" type="submit" value="mail">Invia per e-mail</button></div></form>');
+    '<div class="foot" style="flex-wrap:wrap"><button type="button" class="btn sec2" data-act="chiudi">Annulla</button><button class="btn sec2" type="submit" value="scarica">Scarica PDF</button><button class="btn" type="submit" value="gmail">Apri Gmail</button><button class="btn sec2" type="submit" value="mail">Altre app</button></div></form>');
   $('#frm').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var vals = function (nm) { return Array.prototype.slice.call(document.querySelectorAll('#frm input[name="' + nm + '"]:checked')).map(function (i) { return i.value; }); };
     var ids = vals('dt'), dd = vals('dc'), azione = ev.submitter && ev.submitter.value, to = $('#pdfmail').value.trim();
     if (!ids.length && !dd.length) { toast('Scegli almeno una voce'); return; }
-    if (azione === 'mail' && to) { try { localStorage.setItem('piattaforma_email', to); } catch (e) { } }
+    if ((azione === 'mail' || azione === 'gmail') && to) { try { localStorage.setItem('piattaforma_email', to); } catch (e) { } }
     var selD = db.ditta.filter(function (x) { return ids.indexOf(x.id) >= 0 && x.value; }), selC = db.docs.filter(function (d) { return dd.indexOf(d.id) >= 0; });
     closeModal(); toast('Preparo il PDF…');
     creaPdfDitta(selD, selC).then(function (pdf) {
       var nome = 'Dati-ditta-Crocioni-' + iso(today()) + '.pdf', blob = pdf.output('blob');
-      if (azione !== 'mail') { download(blob, nome); toast('PDF scaricato'); return; }
+      if (azione !== 'mail' && azione !== 'gmail') { download(blob, nome); toast('PDF scaricato'); return; }
+      if (azione === 'gmail') {
+        download(blob, nome);
+        var cg = 'Buongiorno,\n\nin allegato i dati e i documenti richiesti.\n\nCordiali saluti\nEdilizia Crocioni snc';
+        window.open('https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(to) + '&su=' + encodeURIComponent('Edilizia Crocioni snc - dati e documenti') + '&body=' + encodeURIComponent(cg), '_blank');
+        toast('PDF scaricato: trascinalo o allegalo in Gmail'); return;
+      }
       var file = new File([blob], nome, { type: 'application/pdf' }), oggetto = 'Edilizia Crocioni snc - dati e documenti', corpo = 'Buongiorno,\n\nin allegato i dati e i documenti richiesti.\n\nCordiali saluti\nEdilizia Crocioni snc';
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         return navigator.share({ files: [file], title: oggetto, text: corpo }).catch(function (e) { if (e && e.name !== 'AbortError') toast('Condivisione non riuscita'); });
