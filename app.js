@@ -63,6 +63,7 @@ function monthsFor(tipo) {
 }
 function fsize(n) { return n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
 var toastT;
+function undoToast(m, fn) { var t = $('#toast'); ui.undo = fn; t.innerHTML = esc(m) + ' <button class="btn sm" data-act="annulla" style="margin-left:8px">Annulla</button>'; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; ui.undo = null; }, 9000); }
 function toast(m) { var t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 2800); }
 function copy(txt) {
   var done = function () { toast('Copiato'); };
@@ -728,13 +729,19 @@ var ACT = {
     }, '<button type="button" class="btn dng sm" data-act="delcat" data-v="' + d.v + '">Elimina</button>');
   },
   delcat: function (d) {
-    var vecchio = CATS[+d.v][0], k = db.docs.filter(function (x) { return x.categoria === vecchio; }).length, base = CATS_BASE.some(function (c) { return c[0] === vecchio; });
-    confirmBox('Eliminare la categoria "' + vecchio + '"?' + (k ? ' I ' + k + ' documenti passano nella categoria Altro.' : ' Non contiene documenti.'), function () {
-      db.docs.forEach(function (x) { if (x.categoria === vecchio) x.categoria = 'Altro'; });
-      if (base) { if (db.nascoste.indexOf(vecchio) < 0) db.nascoste.push(vecchio); } else db.cats = db.cats.filter(function (n) { return n !== vecchio; });
-      rebuildCats(db.cats, db.nascoste); closeModal(); save(); toast('Categoria eliminata');
-    }, 'Elimina');
+    var vecchio = CATS[+d.v][0], base = CATS_BASE.some(function (c) { return c[0] === vecchio; }), k = 0;
+    var snap = JSON.stringify({ docs: db.docs.map(function (x) { return x.id + '|' + x.categoria; }), cats: db.cats, nascoste: db.nascoste });
+    var prima = db.docs.filter(function (x) { return x.categoria === vecchio; }).map(function (x) { return x.id; });
+    db.docs.forEach(function (x) { if (x.categoria === vecchio) { x.categoria = 'Altro'; k++; } });
+    var catsPrima = db.cats.slice(), nascPrima = db.nascoste.slice();
+    if (base) { if (db.nascoste.indexOf(vecchio) < 0) db.nascoste.push(vecchio); } else db.cats = db.cats.filter(function (n) { return n !== vecchio; });
+    rebuildCats(db.cats, db.nascoste); closeModal(); save();
+    undoToast('Categoria eliminata' + (k ? ' (' + k + ' documenti in Altro)' : ''), function () {
+      db.cats = catsPrima; db.nascoste = nascPrima; db.docs.forEach(function (x) { if (prima.indexOf(x.id) >= 0) x.categoria = vecchio; });
+      rebuildCats(db.cats, db.nascoste); save(); toast('Categoria ripristinata');
+    });
   },
+  annulla: function () { var f = ui.undo; ui.undo = null; $('#toast').hidden = true; if (f) f(); },
   ripristinacat: function () { db.nascoste = []; rebuildCats(db.cats, db.nascoste); save(); toast('Categorie standard ripristinate'); },
   fcat: function (d) { ui.cat = d.v; render(); },
   cp: function (d) { copy(d.v); },
