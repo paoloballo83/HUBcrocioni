@@ -17,6 +17,7 @@ var CATS_BASE = [
   ['Idoneità sanitarie', 'Idoneità'],
   ['Mezzi e attrezzature', 'Mezzi'],
   ['Documenti personali soci', 'Soci'],
+  ['Scadenze manuali', 'Manuali'],
   ['Altro', 'Altro']
 ];
 var CATS = CATS_BASE.slice();

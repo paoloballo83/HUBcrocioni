@@ -25,7 +25,7 @@ function lista() {
   var A = dati();
   var l = A.docs.filter(function (d) { return parse(d.scadenza); }).map(function (d) {
     var g = days(d.scadenza);
-    return { d: d, g: g, st: g < 0 ? 'scaduto' : g <= A.avviso ? 'urgente' : 'valido', t: (d.tipo || d.titolo || 'Documento') + (d.intestatario ? ' - ' + d.intestatario : '') };
+    return { d: d, g: g, st: g < 0 ? 'scaduto' : g <= A.avviso ? 'urgente' : 'valido', t: d.manuale ? d.titolo + (d.intestatario ? ' - ' + d.intestatario : '') : (d.tipo || d.titolo || 'Documento') + (d.intestatario ? ' - ' + d.intestatario : '') };
   }).sort(function (a, b) { return a.g - b.g; });
   var f = ui.f;
   l = l.filter(function (x) {
@@ -48,12 +48,13 @@ function testo(L) {
 }
 function render() {
   var L = lista(), em = ''; try { em = localStorage.getItem(EK) || ''; } catch (e) { }
-  var h = '<div class="dhead" style="align-items:center"><h1 style="flex:1">Scadenze</h1></div>';
+  var h = '<div class="dhead" style="align-items:center"><h1 style="flex:1">Scadenze</h1><button class="btn" data-act="nuova">+ Scadenza</button></div>';
   h += '<div class="chips">' + FILTRI.map(function (f) { return '<button class="chip' + (ui.f === f[0] ? ' on' : '') + '" data-act="f" data-v="' + f[0] + '">' + f[1] + '</button>'; }).join('') + '</div>';
-  if (!L.tot) h += '<div class="empty"><h3>Nessun documento in archivio</h3><p>Carica gli attestati nell\'Archivio Ditta: le scadenze compaiono qui.</p><a class="btn" href="archivio.html">Vai all\'Archivio</a></div>';
+  if (!L.tot) h += '<div class="empty"><h3>Nessuna scadenza</h3><p>Premi "+ Scadenza" per inserirne una a mano, oppure carica gli attestati nell\'Archivio Ditta: compaiono qui da soli.</p><button class="btn" data-act="nuova">+ Scadenza</button><a class="btn sec2" href="archivio.html">Vai all\'Archivio</a></div>';
   else if (!L.items.length) h += '<div class="empty"><h3>Nessuna scadenza in questo elenco</h3><p>Prova un altro filtro in alto.</p></div>';
   else h += '<div class="list">' + L.items.map(function (x) {
     var cls = { scaduto: 'st-scaduto', urgente: 'st-urgente', valido: 'st-ok' }[x.st];
+    if (x.d.manuale) return '<div class="row ' + cls + '" data-act="apri-m" data-id="' + esc(x.d.id) + '" style="cursor:pointer"><div class="bar"></div><div class="rmain"><div class="rt">' + esc(x.d.titolo) + '</div><div class="rs">' + esc([x.d.intestatario, x.d.ricorrenza ? 'si ripete ' + RIC[x.d.ricorrenza][0] : 'scadenza manuale'].filter(Boolean).join(' - ')) + '</div></div><div class="rd"><b>' + fmt(x.d.scadenza) + '</b><span>' + giorniTxt(x.g) + '</span></div></div>';
     return '<a class="row ' + cls + '" href="archivio.html" style="color:inherit"><div class="bar"></div><div class="rmain"><div class="rt">' + esc(x.t) + '</div><div class="rs">' + esc([x.d.numero ? 'N. ' + x.d.numero : '', x.d.ente].filter(Boolean).join(' - ') || esc(x.d.categoria || '')) + '</div></div><div class="rd"><b>' + fmt(x.d.scadenza) + '</b><span>' + giorniTxt(x.g) + '</span></div></a>';
   }).join('') + '</div>';
   if (L.senza) h += '<p class="muted small" style="margin-top:10px">' + L.senza + (L.senza === 1 ? ' documento senza scadenza non compare' : ' documenti senza scadenza non compaiono') + ' in questo elenco.</p>';
@@ -86,8 +87,81 @@ function ics() {
   var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([L.join('\r\n')], { type: 'text/calendar' })); a.download = 'scadenze-crocioni.ics';
   document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500); toast(l.length + ' scadenze nel calendario');
 }
+
+/* ---- scadenze inserite a mano: salvate nell'archivio come documenti della categoria "Scadenze manuali" */
+var RIC = { '1': ['ogni mese', 1], '3': ['ogni 3 mesi', 3], '6': ['ogni 6 mesi', 6], '12': ['ogni anno', 12], '24': ['ogni 2 anni', 24] };
+var CATM = 'Scadenze manuali';
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function openModal(html) { var m = $('#modal'); m.innerHTML = '<div class="sheet" role="dialog" aria-modal="true">' + html + '</div>'; m.hidden = false; }
+function closeModal() { var m = $('#modal'); m.hidden = true; m.innerHTML = ''; }
+function scrivi(fn) {
+  var a; try { a = JSON.parse(localStorage.getItem(AK)) || {}; } catch (e) { a = {}; }
+  a.docs = Array.isArray(a.docs) ? a.docs : []; fn(a);
+  try { localStorage.setItem(AK, JSON.stringify(a)); } catch (e) { toast('Memoria piena'); }
+  /* aggiorna il riepilogo per la home */
+  try {
+    var A = dati(), items = A.docs.filter(function (d) { var g = days(d.scadenza); return g !== null && g <= A.avviso; }).sort(function (x, y) { return days(x.scadenza) - days(y.scadenza); })
+      .map(function (d) { var g = days(d.scadenza); return { t: (d.manuale ? d.titolo : d.tipo + (d.intestatario ? ' – ' + d.intestatario : '')), s: g < 0 ? 'scaduto' : 'urgente', g: giorniTxt(g), d: d.scadenza }; });
+    localStorage.setItem('piattaforma_alert_archivio', JSON.stringify({ n: A.docs.length, items: items, ts: Date.now() }));
+  } catch (e) { }
+  render();
+}
+function aggiungiMesi(s, m) { var d = parse(s), g = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + m); var ult = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); d.setDate(Math.min(g, ult)); return iso(d); }
+function formScad(d) {
+  var v = d || { titolo: '', scadenza: '', intestatario: '', ricorrenza: '', note: '' };
+  openModal('<h2>' + (d ? 'Modifica scadenza' : 'Nuova scadenza') + '</h2><form id="frm" novalidate>' +
+    '<label>Che cosa scade<input name="titolo" value="' + esc(v.titolo) + '" placeholder="Es. Revisione furgone, bollo, abbonamento"></label>' +
+    '<label>Data di scadenza<input name="scadenza" type="date" value="' + esc(v.scadenza) + '"></label>' +
+    '<label>Riferita a (facoltativo)<input name="intestatario" value="' + esc(v.intestatario || '') + '" placeholder="Persona, mezzo o cantiere"></label>' +
+    '<label>Si ripete<select name="ricorrenza"><option value="">No, una volta sola</option>' + Object.keys(RIC).map(function (k) { return '<option value="' + k + '"' + (String(v.ricorrenza) === k ? ' selected' : '') + '>' + RIC[k][0] + '</option>'; }).join('') + '</select></label>' +
+    '<label>Note<textarea name="note">' + esc(v.note || '') + '</textarea></label>' +
+    '<div class="foot"><button type="button" class="btn sec2" data-act="chiudi">Annulla</button><button class="btn" type="submit">Salva</button></div></form>');
+  $('#frm').addEventListener('submit', function (ev) {
+    ev.preventDefault(); var f = $('#frm').elements, o = { titolo: f.titolo.value.trim(), scadenza: f.scadenza.value, intestatario: f.intestatario.value.trim(), ricorrenza: f.ricorrenza.value, note: f.note.value.trim() };
+    if (!o.titolo || !parse(o.scadenza)) { toast('Scrivi che cosa scade e la data'); return; }
+    closeModal();
+    scrivi(function (a) {
+      if (d) { var x = a.docs.filter(function (z) { return z.id === d.id; })[0]; if (x) Object.assign(x, o, { tipo: 'Scadenza manuale' }); }
+      else a.docs.push({ id: uid(), categoria: CATM, tipo: 'Scadenza manuale', manuale: true, titolo: o.titolo, intestatario: o.intestatario, numero: '', ente: '', emissione: '', scadenza: o.scadenza, note: o.note, ricorrenza: o.ricorrenza, calcolata: false });
+    }); toast('Salvato');
+  });
+}
+function doc(id) { return dati().docs.filter(function (z) { return z.id === id; })[0]; }
+function passHash(t) {
+  t = 'crocioni|' + t;
+  if (window.crypto && crypto.subtle && window.TextEncoder) return crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)).then(function (b) { return Array.prototype.map.call(new Uint8Array(b), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); });
+  var h = 5381; for (var i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return Promise.resolve('f' + h);
+}
+function delPass() { try { return localStorage.getItem('piattaforma_delpass') || ''; } catch (e) { return ''; } }
+function confermaElimina(msg, onYes, label) {
+  var hp = delPass();
+  openModal('<h2>Conferma cancellazione</h2><p>' + esc(msg) + '</p>' + (hp ? '<label>Password di cancellazione<input type="password" id="dp" autocomplete="off"></label><div id="dperr" class="small" style="color:#ff8f8f;min-height:18px"></div>' : '') +
+    '<div class="foot"><button class="btn sec2" data-act="chiudi">Annulla</button><button class="btn dng" id="cf-yes">' + (label || 'Elimina') + '</button></div>');
+  var vai = function () { if (!hp) { closeModal(); onYes(); return; } passHash($('#dp').value).then(function (h) { if (h === hp) { closeModal(); onYes(); } else { $('#dperr').textContent = 'Password errata'; } }); };
+  $('#cf-yes').addEventListener('click', vai);
+  if (hp) { $('#dp').focus(); $('#dp').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); vai(); } }); }
+}
+function dettaglioM(id) {
+  var d = doc(id); if (!d) return; var g = days(d.scadenza);
+  openModal('<h2>' + esc(d.titolo) + '</h2><p style="margin:-8px 0 12px"><span class="pill ' + (g < 0 ? 'red' : 'org') + '">' + giorniTxt(g) + '</span></p>' +
+    '<dl class="dl"><dt>Scadenza</dt><dd>' + fmt(d.scadenza) + '</dd><span></span>' + (d.intestatario ? '<dt>Riferita a</dt><dd>' + esc(d.intestatario) + '</dd><span></span>' : '') + (d.ricorrenza ? '<dt>Si ripete</dt><dd>' + RIC[d.ricorrenza][0] + '</dd><span></span>' : '') + (d.note ? '<dt>Note</dt><dd>' + esc(d.note) + '</dd><span></span>' : '') + '</dl>' +
+    '<div class="bar-actions"><button class="btn sm" data-act="fatta" data-id="' + esc(id) + '">' + (d.ricorrenza ? 'Fatta: rinnova la scadenza' : 'Fatta: togli dall\'elenco') + '</button><button class="btn sm sec2" data-act="mod-m" data-id="' + esc(id) + '">Modifica</button></div>' +
+    '<div class="foot" style="justify-content:space-between"><button class="btn dng sm" data-act="del-m" data-id="' + esc(id) + '">Elimina</button><button class="btn sec2" data-act="chiudi">Chiudi</button></div>');
+}
+
 var ACT = {
   f: function (d) { ui.f = d.v; render(); },
+  nuova: function () { formScad(null); },
+  'apri-m': function (d) { dettaglioM(d.id); },
+  'mod-m': function (d) { var x = doc(d.id); closeModal(); formScad(x); },
+  'del-m': function (d) { confermaElimina('Eliminare questa scadenza?', function () { scrivi(function (a) { a.docs = a.docs.filter(function (z) { return z.id !== d.id; }); }); toast('Eliminata'); }); },
+  fatta: function (d) {
+    var x = doc(d.id); if (!x) return;
+    if (x.ricorrenza) { closeModal(); scrivi(function (a) { var y = a.docs.filter(function (z) { return z.id === d.id; })[0]; var n = aggiungiMesi(y.scadenza, RIC[y.ricorrenza][1]); while (days(n) < 0) n = aggiungiMesi(n, RIC[y.ricorrenza][1]); y.scadenza = n; }); toast('Rinnovata'); }
+    else confermaElimina('Segnare come fatta e togliere questa scadenza dall\'elenco?', function () { scrivi(function (a) { a.docs = a.docs.filter(function (z) { return z.id !== d.id; }); }); toast('Tolta dall\'elenco'); }, 'Fatta');
+  },
+  chiudi: closeModal,
+
   gmail: function () { var e = email(), t = corto(testo(lista())); window.open('https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(e) + '&su=' + encodeURIComponent(oggetto()) + '&body=' + encodeURIComponent(t), '_blank'); },
   posta: function () { var e = email(), t = corto(testo(lista())); location.href = 'mailto:' + encodeURIComponent(e).replace(/%40/g, '@') + '?subject=' + encodeURIComponent(oggetto()) + '&body=' + encodeURIComponent(t); },
   copia: function () {
@@ -98,7 +172,7 @@ var ACT = {
 };
 document.addEventListener('click', function (ev) {
   var t = ev.target.closest('[data-act]'); if (!t) return;
-  var a = ACT[t.getAttribute('data-act')]; if (!a) return; ev.preventDefault(); a({ v: t.getAttribute('data-v') });
+  var a = ACT[t.getAttribute('data-act')]; if (!a) return; ev.preventDefault(); a({ v: t.getAttribute('data-v'), id: t.getAttribute('data-id') });
 });
 document.addEventListener('change', function (ev) { if (ev.target.id === 'em') email(); });
 render();
