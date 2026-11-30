@@ -8,7 +8,5 @@ window.MODULI = [
   { id: 'scadenze', nome: 'Scadenze', desc: 'Elenco di tutte le scadenze, invio e-mail', url: 'scadenze.html',
     icon: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M8 3v4M16 3v4M3.5 10h17M8 14h3M13 14h3M8 17h3"/>' },
   { id: 'personale', nome: 'Personale', desc: 'Schede operai e attestati', url: 'personale.html',
-    icon: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5.5a3 3 0 010 5.7M18 14.5c1.7.7 3 2.5 3 5.5"/>' },
-  { id: 'cantieri', nome: 'Cantieri', desc: 'Documenti e dati per cantiere', url: null, presto: true,
-    icon: '<path d="M3 21h18M5 21V9l7-5 7 5v12M10 21v-6h4v6"/>' }
+    icon: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5.5a3 3 0 010 5.7M18 14.5c1.7.7 3 2.5 3 5.5"/>' }
 ];
