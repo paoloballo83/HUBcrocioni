@@ -183,7 +183,7 @@ function viewDitta() {
   if (!db.ditta.length) {
     return h + '<div class="empty"><h3>Nessun dato inserito</h3><p>Partita IVA, posizioni INPS e INAIL, SOA, ISO e gli altri dati che ti chiedono di continuo.</p><button class="btn" data-act="campi">Inserisci i campi tipici</button><button class="btn sec2" data-act="importa">Importa dati</button></div>';
   }
-  h += '<div class="bar-actions"><button class="btn sm sec2" data-act="copiatutto">Copia tutto</button><button class="btn sm sec2" data-act="campi">Aggiungi campi mancanti</button></div><div class="list">' +
+  h += '<div class="bar-actions"><button class="btn sm" data-act="pdfditta">PDF / Invia per e-mail</button><button class="btn sm sec2" data-act="copiatutto">Copia tutto</button><button class="btn sm sec2" data-act="campi">Aggiungi campi mancanti</button></div><div class="list">' +
     db.ditta.map(function (x) {
       return '<div class="kv"><div data-act="mditta" data-id="' + esc(x.id) + '"><div class="k">' + esc(x.label) + '</div><div class="v' + (x.value ? '' : ' nil') + '">' + (x.value ? esc(x.value) : 'Da inserire') + '</div></div>' +
         (x.value ? '<button class="btn sm sec2 cp" data-act="copia" data-id="' + esc(x.id) + '">Copia</button>' : '') + '</div>';
@@ -410,6 +410,93 @@ function backup() {
   });
 }
 
+
+/* ---- PDF dei dati ditta (scelta con spunte) + condivisione */
+var PDF_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+function logoData() {
+  return new Promise(function (ok) {
+    var i = new Image();
+    i.onload = function () { var c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0); ok({ d: c.toDataURL('image/png'), w: i.naturalWidth, h: i.naturalHeight }); };
+    i.onerror = function () { ok(null); }; i.src = 'logo.png';
+  });
+}
+function creaPdfDitta(dati, docs) {
+  return Promise.all([window.jspdf ? 0 : loadScript(PDF_CDN), logoData()]).then(function (v) {
+    var logo = v[1], pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), BLU = [26, 44, 128], L = 15, R = 195, y = 14;
+    if (logo) { var lh = 30, lw = lh * logo.w / logo.h; pdf.addImage(logo.d, 'PNG', L, y, lw, lh); }
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(15); pdf.setTextColor(BLU[0], BLU[1], BLU[2]); pdf.text('EDILIZIA CROCIONI snc', R, y + 12, { align: 'right' });
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(90, 100, 120); pdf.text('Dati e documenti dell\'impresa', R, y + 19, { align: 'right' });
+    y = 52; pdf.setDrawColor(BLU[0], BLU[1], BLU[2]); pdf.setLineWidth(0.6); pdf.line(L, y - 4, R, y - 4);
+    function nuova(h) { if (y + h > 275) { pdf.addPage(); y = 20; } }
+    function titolo(t) { nuova(20); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(12); pdf.setTextColor(BLU[0], BLU[1], BLU[2]); pdf.text(t.toUpperCase(), L, y); pdf.setDrawColor(200, 205, 220); pdf.setLineWidth(0.3); pdf.line(L, y + 2, R, y + 2); y += 9; }
+    if (dati.length) {
+      titolo('Dati ditta');
+      dati.forEach(function (x) {
+        var tt = pdf.splitTextToSize(String(x.value), 120); nuova(tt.length * 5.5 + 2);
+        pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(110, 118, 140); pdf.text(x.label, L, y);
+        pdf.setFont('helvetica', 'bold'); pdf.setTextColor(20, 25, 45); pdf.text(tt, 62, y); y += tt.length * 5.5 + 1.5;
+      });
+      y += 6;
+    }
+    if (docs.length) {
+      titolo('Documenti e attestati');
+      var cols = [[L, 'Documento'], [88, 'Numero'], [118, 'Emissione'], [142, 'Scadenza'], [166, 'Stato']];
+      var head = function () { pdf.setFillColor(BLU[0], BLU[1], BLU[2]); pdf.rect(L, y - 5, R - L, 7.5, 'F'); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(255, 255, 255); cols.forEach(function (c) { pdf.text(c[1], c[0] + 1.5, y); }); y += 6; };
+      head();
+      docs.forEach(function (d, i) {
+        var st = stato(d), col = st === 'scaduto' ? [200, 30, 30] : st === 'urgente' ? [210, 110, 0] : st === 'valido' ? [20, 130, 60] : [110, 118, 140];
+        var nome = pdf.splitTextToSize(String(d.titolo || d.tipo || 'Documento') + (d.intestatario ? ' - ' + d.intestatario : ''), 68), num = pdf.splitTextToSize(String(d.numero || '-'), 28);
+        var stt = pdf.splitTextToSize(st === 'senza' ? 'Senza scadenza' : giorniTxt(d), 28);
+        var n = Math.max(nome.length, num.length, stt.length), h = n * 4.6 + 3;
+        if (y + h > 275) { pdf.addPage(); y = 20; head(); }
+        if (i % 2 === 0) { pdf.setFillColor(242, 244, 250); pdf.rect(L, y - 4.2, R - L, h, 'F'); }
+        pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(20, 25, 45); pdf.text(nome, cols[0][0] + 1.5, y);
+        pdf.setFont('helvetica', 'normal'); pdf.text(num, cols[1][0] + 1.5, y);
+        pdf.text(d.emissione ? fmt(d.emissione) : '-', cols[2][0] + 1.5, y); pdf.text(d.scadenza ? fmt(d.scadenza) : '-', cols[3][0] + 1.5, y);
+        pdf.setFont('helvetica', 'bold'); pdf.setTextColor(col[0], col[1], col[2]); pdf.text(stt, cols[4][0] + 1.5, y);
+        y += h;
+      });
+    }
+    var tot = pdf.getNumberOfPages(), o = new Date(), data = pad(o.getDate()) + '/' + pad(o.getMonth() + 1) + '/' + o.getFullYear();
+    for (var k = 1; k <= tot; k++) {
+      pdf.setPage(k); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor(130, 135, 150);
+      pdf.setDrawColor(200, 205, 220); pdf.setLineWidth(0.3); pdf.line(15, 284, 195, 284);
+      pdf.text('Edilizia Crocioni snc - Generato il ' + data, 15, 289); pdf.text('Pagina ' + k + ' di ' + tot, 195, 289, { align: 'right' });
+    }
+    return pdf;
+  });
+}
+function dialogoPdfDitta() {
+  var dati = db.ditta.filter(function (x) { return x.value; }), docs = db.docs.slice().sort(function (a, b) { return String(a.tipo || '').localeCompare(String(b.tipo || ''), 'it'); });
+  var chk = function (nm, val, lab, on) { return '<label><input type="checkbox" name="' + nm + '" value="' + esc(val) + '"' + (on ? ' checked' : '') + '>' + lab + '</label>'; };
+  var tn = function (g) { return '<div class="bar-actions" style="margin:0 0 6px"><button type="button" class="btn sm sec2" data-act="selg" data-v="' + g + ':1">Seleziona tutti</button><button type="button" class="btn sm sec2" data-act="selg" data-v="' + g + ':0">Nessuno</button></div>'; };
+  var em = ''; try { em = localStorage.getItem('piattaforma_email') || ''; } catch (e) { }
+  openModal('<h2>PDF dati ditta</h2><form id="frm" novalidate>' +
+    '<h3 style="margin:0 0 6px">Dati ditta</h3>' + (dati.length ? tn('dt') + '<div class="checks" style="max-height:28vh;margin-bottom:14px">' + dati.map(function (x) { return chk('dt', x.id, esc(x.label) + ': <b>' + esc(x.value) + '</b>', 1); }).join('') + '</div>' : '<p class="muted small">Nessun dato compilato.</p>') +
+    '<h3 style="margin:0 0 6px">Documenti e attestati (elenco con scadenze)</h3>' + (docs.length ? tn('dc') + '<div class="checks" style="max-height:28vh;margin-bottom:14px">' + docs.map(function (d) { return chk('dc', d.id, esc(d.titolo || d.tipo) + (d.intestatario ? ' · ' + esc(d.intestatario) : '') + ' <span class="muted small">' + (d.scadenza ? fmt(d.scadenza) : 'senza scadenza') + '</span>', 0); }).join('') + '</div>' : '<p class="muted small">Nessun documento in archivio.</p>') +
+    '<label>E-mail del destinatario<input id="pdfmail" type="email" placeholder="nome@esempio.it" value="' + esc(em) + '"></label>' +
+    '<div class="foot" style="flex-wrap:wrap"><button type="button" class="btn sec2" data-act="chiudi">Annulla</button><button class="btn sec2" type="submit" value="scarica">Scarica PDF</button><button class="btn" type="submit" value="mail">Invia per e-mail</button></div></form>');
+  $('#frm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var vals = function (nm) { return Array.prototype.slice.call(document.querySelectorAll('#frm input[name="' + nm + '"]:checked')).map(function (i) { return i.value; }); };
+    var ids = vals('dt'), dd = vals('dc'), azione = ev.submitter && ev.submitter.value, to = $('#pdfmail').value.trim();
+    if (!ids.length && !dd.length) { toast('Scegli almeno una voce'); return; }
+    if (azione === 'mail' && to) { try { localStorage.setItem('piattaforma_email', to); } catch (e) { } }
+    var selD = db.ditta.filter(function (x) { return ids.indexOf(x.id) >= 0 && x.value; }), selC = db.docs.filter(function (d) { return dd.indexOf(d.id) >= 0; });
+    closeModal(); toast('Preparo il PDF…');
+    creaPdfDitta(selD, selC).then(function (pdf) {
+      var nome = 'Dati-ditta-Crocioni-' + iso(today()) + '.pdf', blob = pdf.output('blob');
+      if (azione !== 'mail') { download(blob, nome); toast('PDF scaricato'); return; }
+      var file = new File([blob], nome, { type: 'application/pdf' }), oggetto = 'Edilizia Crocioni snc - dati e documenti', corpo = 'Buongiorno,\n\nin allegato i dati e i documenti richiesti.\n\nCordiali saluti\nEdilizia Crocioni snc';
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        return navigator.share({ files: [file], title: oggetto, text: corpo }).catch(function (e) { if (e && e.name !== 'AbortError') toast('Condivisione non riuscita'); });
+      }
+      download(blob, nome);
+      openModal('<h2>PDF pronto</h2><p>Il PDF è stato scaricato. Da questo dispositivo l\'allegato non si aggiunge da solo: apri la e-mail e allega il file <b>' + esc(nome) + '</b> dalla cartella Download.</p><div class="foot"><button class="btn sec2" data-act="chiudi">Chiudi</button><button class="btn" data-act="apri-gmail" data-to="' + esc(to) + '" data-su="' + esc(oggetto) + '" data-body="' + esc(corpo) + '">Apri Gmail</button><button class="btn sec2" data-act="apri-posta" data-to="' + esc(to) + '" data-su="' + esc(oggetto) + '" data-body="' + esc(corpo) + '">Altra posta</button></div>');
+    }, function () { toast('Per creare il PDF serve la connessione a internet'); });
+  });
+}
+
 /* ---- backup automatico in una cartella (Chrome/Edge da PC) */
 var FSA = !!window.showDirectoryPicker, AUTO = { handle: null, name: '', perm: '' };
 function autoDue() { var last = +localStorage.getItem('archivio_auto_last') || 0, f = +localStorage.getItem('archivio_auto_freq') || 7; return Date.now() - last > f * 86400000 - 3600000; }
@@ -518,6 +605,10 @@ var ACT = {
     CAMPI_DITTA.forEach(function (c) { if (have.indexOf(c.toLowerCase()) < 0) { db.ditta.push({ id: uid(), label: c, value: '' }); n++; } });
     save(); toast(n ? n + ' campi aggiunti' : 'Hai già tutti i campi');
   },
+  pdfditta: function () { dialogoPdfDitta(); },
+  selg: function (d) { var g = d.v.split(':'); Array.prototype.forEach.call(document.querySelectorAll('#frm input[name="' + g[0] + '"]'), function (i) { i.checked = g[1] === '1'; }); },
+  'apri-gmail': function (d) { window.open('https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(d.to || '') + '&su=' + encodeURIComponent(d.su) + '&body=' + encodeURIComponent(d.body), '_blank'); },
+  'apri-posta': function (d) { location.href = 'mailto:' + (d.to || '') + '?subject=' + encodeURIComponent(d.su) + '&body=' + encodeURIComponent(d.body); },
   'scegli-cartella': function () {
     window.showDirectoryPicker({ mode: 'readwrite' }).then(function (h) {
       return mtx('readwrite', function (s) { return s.put(h, 'cartella'); }).then(function () { AUTO.handle = h; AUTO.name = h.name || 'cartella scelta'; AUTO.perm = 'granted'; autoRun(true); render(); });
@@ -535,7 +626,7 @@ document.addEventListener('click', function (ev) {
   var t = ev.target.closest('[data-act]'); if (!t) { if (ev.target.id === 'modal') closeModal(); return; }
   var a = ACT[t.getAttribute('data-act')]; if (!a) return;
   if (t.tagName !== 'INPUT') ev.preventDefault();
-  a({ v: t.getAttribute('data-v'), id: t.getAttribute('data-id') });
+  a({ v: t.getAttribute('data-v'), id: t.getAttribute('data-id'), to: t.getAttribute('data-to'), su: t.getAttribute('data-su'), body: t.getAttribute('data-body') });
 });
 document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !$('#modal').hidden) closeModal(); });
 document.addEventListener('change', function (ev) { if (ev.target.id === 'freq') { try { localStorage.setItem('archivio_auto_freq', ev.target.value); } catch (e) { } toast('Salvato'); } });
