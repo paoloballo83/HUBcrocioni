@@ -159,4 +159,16 @@ label{display:block;font-size:13px;color:var(--mut);margin-bottom:11px}
 .mod svg{width:30px;height:30px;fill:none;stroke:var(--acc);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .mod b{font:700 19px/1.1 "Barlow Condensed",sans-serif}
 .mod b,.mod small{display:block}
-.mod small{color:var(--mut);font-size:12.5px;line-
+.mod small{color:var(--mut);font-size:12.5px;line-height:1.3}
+.mod .badge{position:absolute;top:10px;right:10px;min-width:22px;height:22px;border-radius:11px;background:var(--red);color:#fff;font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center;padding:0 6px}
+.mod.soon{opacity:.55;border-style:dashed;pointer-events:none}
+.alert{display:flex;gap:10px;align-items:center;padding:10px 12px 10px 16px;margin-bottom:8px;background:var(--card);border:1px solid var(--line);border-left:5px solid var(--amb);border-radius:var(--r);color:var(--tx)}
+.alert.scaduto{border-left-color:var(--red)}.alert.urgente{border-left-color:var(--org)}
+.alert .am{flex:1;min-width:0}.alert .at{font-weight:600;line-height:1.25}.alert .as{font-size:13px;color:var(--mut)}
+.alert .pill{flex:none}
+
+.mod svg{stroke:var(--acc2)}
+.hero{display:flex;align-items:center;gap:16px;margin:4px 0 18px}
+.hero img{width:104px;height:auto;border-radius:12px;background:#fff;padding:6px;flex:none}
+.hero h1{font-size:28px}
+@media(max-width:520px){.dhead h1{font-size:24px}.dhead .btn{padding:8px 12px}}
