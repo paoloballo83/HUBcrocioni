@@ -1,0 +1,29 @@
+name: Avviso scadenze
+on:
+  schedule:
+    - cron: '0 6 * * *'   # ogni giorno alle 6:00 UTC (7:00 o 8:00 in Italia)
+  workflow_dispatch:
+    inputs:
+      forza:
+        description: 'Invia comunque la e-mail (prova)'
+        type: boolean
+        default: false
+jobs:
+  alert:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Installa
+        working-directory: scripts
+        run: npm install --no-audit --no-fund
+      - name: Controlla le scadenze e invia la e-mail
+        working-directory: scripts
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          ALERT_TO: ${{ secrets.ALERT_TO }}
+        run: node alert.js ${{ github.event.inputs.forza == 'true' && '--forza' || '' }}
