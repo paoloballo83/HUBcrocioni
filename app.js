@@ -519,6 +519,13 @@ function creaPdfDitta(dati, docs) {
   });
 }
 function datiPdf() { return db.ditta.filter(function (x) { return x.value; }).concat(ibanVoci().map(function (x, i) { return { id: 'ib' + i, label: x[0], value: x[1] }; })); }
+function gruppoDoc(nm, lista, vuoto, tn) {
+  if (!lista.length) return '<p class="muted small">' + vuoto + '</p>';
+  return tn(nm) + '<div class="checks" style="max-height:26vh;margin-bottom:14px">' + lista.map(function (d) {
+    var tit = d.titolo || d.tipo || 'Documento', nome = d.intestatario && String(tit).toLowerCase().indexOf(String(d.intestatario).toLowerCase()) < 0 ? ' · ' + esc(d.intestatario) : '';
+    return '<label><input type="checkbox" name="' + nm + '" value="' + esc(d.id) + '">' + esc(tit) + nome + ' <span class="muted small">' + (d.scadenza ? fmt(d.scadenza) : 'senza scadenza') + '</span> ' + (d.file ? '<span class="pill ok">📎 file</span>' : '<span class="pill">nessun file caricato</span>') + '</label>';
+  }).join('') + '</div>';
+}
 function dialogoPdfDitta() {
   var dati = datiPdf(), docs = db.docs.slice().sort(function (a, b) { return String(a.tipo || '').localeCompare(String(b.tipo || ''), 'it'); });
   var chk = function (nm, val, lab, on) { return '<label><input type="checkbox" name="' + nm + '" value="' + esc(val) + '"' + (on ? ' checked' : '') + '>' + lab + '</label>'; };
@@ -527,14 +534,15 @@ function dialogoPdfDitta() {
   openModal('<h2>PDF dati ditta</h2><form id="frm" novalidate>' +
     '<h3 style="margin:0 0 6px">Dati ditta</h3>' + (dati.length ? tn('dt') + '<div class="checks" style="max-height:28vh;margin-bottom:14px">' + dati.map(function (x) { return chk('dt', x.id, esc(x.label) + ': <b>' + esc(x.value) + '</b>', 1); }).join('') + '</div>' : '<p class="muted small">Nessun dato compilato.</p>') +
     '<h3 style="margin:0 0 6px">Legale rappresentante</h3><div class="checks" style="max-height:none;margin-bottom:14px"><label><input type="radio" name="lg" value="">Non inserire</label>' + db.legali.persone.map(function (s) { return '<label><input type="radio" name="lg" value="' + esc(s.id) + '"' + (s.id === db.legali.sel ? ' checked' : '') + '>' + esc(s.nome) + '</label>'; }).join('') + '</div>' +
-    '<h3 style="margin:0 0 6px">Documenti e attestati (elenco con scadenze)</h3>' + (docs.length ? tn('dc') + '<div class="checks" style="max-height:28vh;margin-bottom:14px">' + docs.map(function (d) { return chk('dc', d.id, esc(d.titolo || d.tipo) + (d.intestatario ? ' · ' + esc(d.intestatario) : '') + ' <span class="muted small">' + (d.scadenza ? fmt(d.scadenza) : 'senza scadenza') + '</span> ' + (d.file ? '<span class="pill ok">📎 file</span>' : '<span class="pill">nessun file caricato</span>'), 0); }).join('') + '</div>' : '<p class="muted small">Nessun documento in archivio.</p>') +
+    '<h3 style="margin:0 0 6px">Attestati e documenti della ditta</h3>' + gruppoDoc('dc', docs.filter(function (d) { return !isSocio(d); }), 'Nessun documento in archivio.', tn) +
+    '<h3 style="margin:0 0 6px">Documenti personali dei soci</h3>' + gruppoDoc('ds', docs.filter(isSocio), 'Nessun documento dei soci.', tn) +
     '<h3 style="margin:0 0 6px">Allegati</h3><div class="checks" style="max-height:none;margin-bottom:14px">' + chk('al', '1', 'Allega i file originali dei documenti scelti', 0) + '<label><input type="radio" name="md" value="uno" checked>Tutto in un unico PDF</label><label><input type="radio" name="md" value="sep">File separati</label></div><p class="hint">Gli allegati si aggiungono solo ai documenti scelti qui sopra. Word ed Excel non si possono unire al PDF: restano file separati.</p>' +
     '<label>E-mail del destinatario<input id="pdfmail" type="email" placeholder="nome@esempio.it" value="' + esc(em) + '"></label>' +
     '<div class="foot" style="flex-wrap:wrap"><button type="button" class="btn sec2" data-act="chiudi">Annulla</button><button class="btn sec2" type="submit" value="scarica">Scarica PDF</button><button class="btn" type="submit" value="gmail">Apri Gmail</button><button class="btn sec2" type="submit" value="mail">Altre app</button></div></form>');
   $('#frm').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var vals = function (nm) { return Array.prototype.slice.call(document.querySelectorAll('#frm input[name="' + nm + '"]:checked')).map(function (i) { return i.value; }); };
-    var ids = vals('dt'), dd = vals('dc'), azione = ev.submitter && ev.submitter.value, to = $('#pdfmail').value.trim();
+    var ids = vals('dt'), dd = vals('dc').concat(vals('ds')), azione = ev.submitter && ev.submitter.value, to = $('#pdfmail').value.trim();
     var lgSel = document.querySelector('#frm input[name="lg"]:checked'), lgId = lgSel ? lgSel.value : '';
     if (!ids.length && !dd.length && !lgId) { toast('Scegli almeno una voce'); return; }
     if ((azione === 'mail' || azione === 'gmail') && to) { try { localStorage.setItem('piattaforma_email', to); } catch (e) { } }
