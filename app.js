@@ -16,8 +16,11 @@ var CATS = [
   ['Visure e iscrizioni', 'Visure'],
   ['Idoneità sanitarie', 'Idoneità'],
   ['Mezzi e attrezzature', 'Mezzi'],
+  ['Documenti personali soci', 'Soci'],
   ['Altro', 'Altro']
 ];
+var CAT_SOCI = 'Documenti personali soci';
+function isSocio(d) { return d.categoria === CAT_SOCI || /identit|patente|tessera sanitaria|passaporto|documento personale/i.test(d.tipo || ''); }
 var TIPI = [ // [categoria, tipo, mesi di validità predefinita (0 = nessuna scadenza fissa)]
   [0, 'Formazione generale lavoratori', 0], [0, 'Formazione specifica lavoratori', 60], [0, 'Aggiornamento formazione lavoratori', 60],
   [0, 'Formazione preposto', 24], [0, 'Formazione dirigente', 60], [0, 'Formazione RLS', 12], [0, 'Formazione datore di lavoro / RSPP', 60],
@@ -28,7 +31,8 @@ var TIPI = [ // [categoria, tipo, mesi di validità predefinita (0 = nessuna sca
   [3, 'Polizza RCT/RCO', 12], [3, 'Polizza CAR', 0], [3, 'Fideiussione', 0],
   [4, 'Visura camerale', 6], [4, 'Iscrizione Albo gestori ambientali', 60], [4, 'Iscrizione Cassa Edile', 0],
   [5, 'Giudizio di idoneità alla mansione', 12],
-  [6, 'Revisione', 24], [6, 'Assicurazione RCA', 12], [6, 'Verifica periodica', 12]
+  [6, 'Revisione', 24], [6, 'Assicurazione RCA', 12], [6, 'Verifica periodica', 12],
+  [7, 'Carta d\'identità', 0], [7, 'Patente di guida', 0], [7, 'Tessera sanitaria / codice fiscale', 0], [7, 'Passaporto', 0], [7, 'Altro documento personale', 0]
 ];
 var CAMPI_DITTA = ['Ragione sociale', 'Sede legale', 'Partita IVA', 'Codice fiscale', 'REA', 'Posizione INPS', 'Posizione INAIL', 'Cassa Edile', 'PEC', 'E-mail', 'Telefono',
   'Legale rappresentante', 'Codice ATECO', 'CCNL applicato', 'Attestazione SOA (categorie e classifiche)', 'Certificazioni ISO', 'Iscrizione White List'];
@@ -127,7 +131,7 @@ function giorniTxt(d) {
   if (g === 0) return 'scade oggi';
   return 'tra ' + g + (g === 1 ? ' giorno' : ' giorni');
 }
-function conteggi() { var c = { scaduto: 0, urgente: 0, valido: 0, senza: 0 }; db.docs.forEach(function (d) { c[stato(d)]++; }); return c; }
+function conteggi() { var c = { scaduto: 0, urgente: 0, valido: 0, senza: 0 }; db.docs.filter(function (d) { return !isSocio(d); }).forEach(function (d) { c[stato(d)]++; }); return c; }
 
 /* ---------------------------------------------------------------- viste */
 var ICON = {
@@ -139,7 +143,7 @@ var NAV = [['doc', 'Documenti'], ['ditta', 'Dati ditta'], ['altro', 'Altro']];
 var CLIP = '<svg class="clip" viewBox="0 0 24 24" aria-label="con file"><path d="M21 12l-8.5 8.5a5 5 0 01-7-7L14 5a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 8"/></svg>';
 
 function viewDoc() {
-  var c = conteggi(), n = db.docs.length;
+  var c = conteggi(), n = db.docs.filter(function (d) { return !isSocio(d); }).length;
   var h = '<div class="dhead" style="align-items:center"><h1 style="flex:1">Documenti</h1><button class="btn sec2 sm" data-act="nuovo">Senza file</button><button class="btn" data-act="carica">+ Carica file</button></div>';
   if (ui.int) h += '<div class="banner org"><div class="bt">Stai caricando attestati per ' + esc(ui.int) + '<small>Il nome viene inserito da solo in ogni documento nuovo.</small></div><div class="ba"><button class="btn sm sec2" data-act="noint">Smetti</button></div></div>';
   if (!n) {
@@ -163,11 +167,12 @@ function viewDoc() {
   }).join('') + '</div>';
   h += '<div class="toolbar"><input id="q" type="search" placeholder="Cerca per nome, persona, numero, ente" value="' + esc(ui.q) + '" aria-label="Cerca"></div>';
   h += '<div class="chips"><button class="chip' + (ui.cat === 'tutte' ? ' on' : '') + '" data-act="fcat" data-v="tutte">Tutti</button>' + CATS.map(function (x, i) {
-    var k = db.docs.filter(function (d) { return d.categoria === x[0]; }).length;
+    var k = db.docs.filter(function (d) { return d.categoria === x[0] && !isSocio(d); }).length;
     return k ? '<button class="chip' + (ui.cat === String(i) ? ' on' : '') + '" data-act="fcat" data-v="' + i + '">' + x[1] + ' ' + k + '</button>' : '';
   }).join('') + '</div>';
   var q = ui.q.toLowerCase();
   var l = db.docs.filter(function (d) {
+    if (isSocio(d)) return false;
     if (ui.cat !== 'tutte' && d.categoria !== CATS[+ui.cat][0]) return false;
     if (ui.stato && stato(d) !== ui.stato) return false;
     return !q || [d.titolo, d.tipo, d.intestatario, d.numero, d.ente, d.note].join(' ').toLowerCase().indexOf(q) >= 0;
@@ -220,9 +225,25 @@ function viewDitta() {
   return h;
 }
 
+
+function boxSoci() {
+  var h = '<div class="box"><h3>Documenti personali dei soci</h3><p class="muted small">Carta d\'identità, patente, codice fiscale e altri documenti dei soci. Restano qui e non compaiono nell\'elenco Documenti, ma le scadenze vengono controllate lo stesso.</p>';
+  db.legali.persone.forEach(function (s) {
+    var t = String(s.nome).toLowerCase().split(/\s+/).filter(Boolean);
+    var l = db.docs.filter(function (d) { var x = String(d.intestatario || '').toLowerCase().split(/\s+/); return isSocio(d) && t.every(function (w) { return x.indexOf(w) >= 0; }); });
+    h += '<h3 style="margin:14px 0 8px;font-size:16px">' + esc(s.nome) + '</h3>' + (l.length ? '<div class="list">' + l.map(function (d) {
+      var st = stato(d), col = { scaduto: 'red', urgente: 'org', valido: 'grn', senza: '' }[st];
+      return '<div class="kv"><div data-act="apri" data-id="' + esc(d.id) + '"><div class="k">' + esc(d.tipo || d.titolo) + (d.numero ? ' · n. ' + esc(d.numero) : '') + '</div><div class="v">' + (d.scadenza ? 'scade il ' + fmt(d.scadenza) : 'nessuna scadenza') + ' <span class="pill ' + col + '">' + (d.scadenza ? giorniTxt(d) : '') + '</span></div></div></div>';
+    }).join('') + '</div>' : '<p class="muted small">Nessun documento.</p>') +
+      '<div class="bar-actions" style="margin-top:8px"><button class="btn sm" data-act="carica-socio" data-id="' + esc(s.id) + '">+ Carica documento</button></div>';
+  });
+  var altri = db.docs.filter(function (d) { if (!isSocio(d)) return false; return !db.legali.persone.some(function (s) { var t = String(s.nome).toLowerCase().split(/\s+/).filter(Boolean), x = String(d.intestatario || '').toLowerCase().split(/\s+/); return t.every(function (w) { return x.indexOf(w) >= 0; }); }); });
+  if (altri.length) h += '<h3 style="margin:14px 0 8px;font-size:16px">Altri intestatari</h3><div class="list">' + altri.map(function (d) { return '<div class="kv"><div data-act="apri" data-id="' + esc(d.id) + '"><div class="k">' + esc(d.tipo || d.titolo) + '</div><div class="v">' + esc(d.intestatario || 'senza intestatario') + (d.scadenza ? ' · scade il ' + fmt(d.scadenza) : '') + '</div></div></div>'; }).join('') + '</div>';
+  return h + '</div>';
+}
 function viewAltro() {
   var key = localStorage.getItem(AKEY) || '';
-  var h = '<h1>Impostazioni</h1>';
+  var h = '<h1>Impostazioni</h1>' + boxSoci();
   h += '<div class="box"><h3>Avvisi di scadenza</h3><label>Giorni di preavviso<input id="avviso" type="number" min="1" max="365" value="' + db.settings.avviso + '"></label>' +
     '<div class="bar-actions"><button class="btn sm" data-act="salva-avviso">Salva</button><button class="btn sm sec2" data-act="ics">Scarica scadenze per il calendario</button></div>' +
     '<p class="hint">Il file del calendario crea un evento per ogni scadenza, con promemoria ' + db.settings.avviso + ' giorni prima, 7 giorni prima e il giorno stesso alle 8. Aprilo dal telefono o dal PC per aggiungerli.</p></div>';
@@ -305,7 +326,7 @@ function leggiAI(file) {
 /* ---------------------------------------------------------------- scheda documento */
 function intestatari() { var s = {}; db.docs.forEach(function (d) { if (d.intestatario) s[d.intestatario] = 1; }); return Object.keys(s).sort(); }
 function docForm(doc, file, info) {
-  var v = doc || { categoria: CATS[0][0], tipo: '', titolo: '', intestatario: ui.int || '', numero: '', ente: '', emissione: '', scadenza: '', note: '', calcolata: false };
+  var v = doc || { categoria: ui.soc ? CAT_SOCI : CATS[0][0], tipo: '', titolo: '', intestatario: ui.int || '', numero: '', ente: '', emissione: '', scadenza: '', note: '', calcolata: false };
   var cur = { file: file || null, keep: doc && doc.file ? doc.file : null };
   var title = doc ? 'Modifica documento' : (info ? 'Documento ' + info.n + ' di ' + info.tot : 'Nuovo documento');
   var html = '<h2>' + esc(title) + '</h2><form id="frm" novalidate>';
@@ -649,8 +670,9 @@ function openFile(id, dl) {
 }
 var ACT = {
   noint: function () { ui.int = ''; render(); },
-  goto: function (d) { ui.tab = d.v; render(); window.scrollTo(0, 0); },
-  carica: function () { $('#pick').value = ''; $('#pick').click(); },
+  goto: function (d) { if (ui.soc) { ui.soc = false; ui.int = ''; } ui.tab = d.v; render(); window.scrollTo(0, 0); },
+  carica: function () { ui.soc = false; $('#pick').value = ''; $('#pick').click(); },
+  'carica-socio': function (d) { var s = db.legali.persone.filter(function (x) { return x.id === d.id; })[0]; if (!s) return; ui.int = s.nome; ui.soc = true; $('#pick').value = ''; $('#pick').click(); },
   nuovo: function () { docForm(null, null, null); },
   apri: function (d) { dettaglio(d.id); },
   modifica: function (d) { closeModal(); docForm(docById(d.id), null, null); },
