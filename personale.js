@@ -112,7 +112,7 @@ function scheda(id) {
       return '<div class="kv"><div style="cursor:default"><div class="k">' + esc(d.tipo || 'Documento') + (d.numero ? ' · n. ' + esc(d.numero) : '') + '</div><div class="v">' + (d.scadenza ? fmt(d.scadenza) : 'Nessuna scadenza') + '</div></div><span class="pill ' + col[s] + '">' + giorniTxt(d) + '</span></div>';
     }).join('') + '</div>' : '<p class="muted small">Nessun attestato collegato a questo nome.</p>') +
     (r.man.length ? '<div class="banner amb" style="margin-bottom:12px"><div class="bt">Mancano nell\'archivio<small>' + esc(r.man.join(', ')) + '</small></div></div>' : '') +
-    '<div class="bar-actions"><button class="btn sm" data-act="pdf" data-id="' + esc(id) + '">Scarica PDF</button><a class="btn sm sec2" href="archivio.html">Vai all\'Archivio</a><button class="btn sm sec2" data-act="mod" data-id="' + esc(id) + '">Modifica</button></div>' +
+    '<div class="bar-actions"><button class="btn sm" data-act="pdf" data-id="' + esc(id) + '">Scarica PDF</button><a class="btn sm sec2" href="archivio.html?int=' + encodeURIComponent(p.nome) + '">Carica attestato</a><button class="btn sm sec2" data-act="mod" data-id="' + esc(id) + '">Modifica</button></div>' +
     '<div class="foot" style="justify-content:space-between"><button class="btn dng sm" data-act="del" data-id="' + esc(id) + '">Elimina</button><button class="btn sec2" data-act="chiudi">Chiudi</button></div>');
 }
 /* ---- PDF */

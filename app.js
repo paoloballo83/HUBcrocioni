@@ -82,7 +82,7 @@ function fget(id) { return tx('readonly', function (s) { return s.get(id); }); }
 function fdel(id) { return tx('readwrite', function (s) { return s.delete(id); }); }
 
 /* ---------------------------------------------------------------- dati */
-var db, ui = { tab: 'doc', cat: 'tutte', stato: null, q: '' }, queue = [], qn = 0, qtot = 0;
+var db, ui = { tab: 'doc', cat: 'tutte', stato: null, q: '', int: '' }, queue = [], qn = 0, qtot = 0;
 function empty() { return { v: 2, docs: [], ditta: [], settings: { avviso: 60, model: MODEL_DEFAULT, lastBackup: 0 } }; }
 function normalize(d) {
   var e = empty(); d = d || {};
@@ -131,6 +131,7 @@ var CLIP = '<svg class="clip" viewBox="0 0 24 24" aria-label="con file"><path d=
 function viewDoc() {
   var c = conteggi(), n = db.docs.length;
   var h = '<div class="dhead" style="align-items:center"><h1 style="flex:1">Documenti</h1><button class="btn sec2 sm" data-act="nuovo">Senza file</button><button class="btn" data-act="carica">+ Carica file</button></div>';
+  if (ui.int) h += '<div class="banner amb"><div class="bt">Stai caricando attestati per ' + esc(ui.int) + '<small>Il nome viene inserito da solo in ogni documento nuovo.</small></div><div class="ba"><button class="btn sm sec2" data-act="noint">Smetti</button></div></div>';
   if (!n) {
     return h + '<div class="empty"><h3>Qui metti tutti i documenti della ditta</h3><p>Attestati dei corsi, SOA, ISO, White List, DURC, polizze, visure. Carichi i file e l\'archivio legge i dati e le scadenze, poi ti avvisa prima che scadano.</p>' +
       '<button class="btn" data-act="carica">Carica i primi file</button><button class="btn sec2" data-act="nuovo">Aggiungi senza file</button></div>';
@@ -264,7 +265,7 @@ function leggiAI(file) {
 /* ---------------------------------------------------------------- scheda documento */
 function intestatari() { var s = {}; db.docs.forEach(function (d) { if (d.intestatario) s[d.intestatario] = 1; }); return Object.keys(s).sort(); }
 function docForm(doc, file, info) {
-  var v = doc || { categoria: CATS[0][0], tipo: '', titolo: '', intestatario: '', numero: '', ente: '', emissione: '', scadenza: '', note: '', calcolata: false };
+  var v = doc || { categoria: CATS[0][0], tipo: '', titolo: '', intestatario: ui.int || '', numero: '', ente: '', emissione: '', scadenza: '', note: '', calcolata: false };
   var cur = { file: file || null, keep: doc && doc.file ? doc.file : null };
   var title = doc ? 'Modifica documento' : (info ? 'Documento ' + info.n + ' di ' + info.tot : 'Nuovo documento');
   var html = '<h2>' + esc(title) + '</h2><form id="frm" novalidate>';
@@ -438,6 +439,7 @@ function openFile(id, dl) {
   }, function () { toast('Non riesco a leggere il file'); });
 }
 var ACT = {
+  noint: function () { ui.int = ''; render(); },
   goto: function (d) { ui.tab = d.v; render(); window.scrollTo(0, 0); },
   carica: function () { $('#pick').value = ''; $('#pick').click(); },
   nuovo: function () { docForm(null, null, null); },
@@ -490,6 +492,7 @@ document.addEventListener('input', function (ev) {
 $('#pick').addEventListener('change', function (ev) { if (!ev.target.dataset.skip && ev.target.files.length && !$('#modal').innerHTML) startQueue(ev.target.files); });
 
 /* ---------------------------------------------------------------- avvio */
+try { ui.int = (new URLSearchParams(location.search).get('int') || '').trim(); } catch (e) { }
 load(); publish(); render();
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { }
 if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(function () { });
