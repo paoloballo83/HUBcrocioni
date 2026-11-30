@@ -15,7 +15,7 @@
     return '<a class="alert ' + esc(i.s) + '" href="' + esc(i.m.url) + '"><div class="am"><div class="at">' + esc(i.t) + '</div><div class="as">' + esc(i.m.nome) + '</div></div><span class="pill ' + (i.s === 'scaduto' ? 'red' : 'org') + '">' + esc(i.g) + '</span></a>';
   }).join('') : '<div class="empty"><h3>Nessuna scadenza in arrivo</h3>Qui compaiono gli avvisi di tutti i moduli.</div>';
   document.getElementById('main').innerHTML =
-    '<div class="hello"><h1>Buongiorno</h1><div class="muted">Edilizia Crocioni</div></div>' +
+    '<div class="hero"><img src="logo.png" alt="Edilizia Crocioni"><div><h1>Buongiorno</h1><div class="muted">Edilizia Crocioni snc</div></div></div>' +
     '<div class="sec"><h2>Da controllare' + (alerts.length ? ' (' + alerts.length + ')' : '') + '</h2>' + al + '</div>' +
     '<div class="sec"><h2>Programmi</h2><div class="mods">' + mods + '</div></div>';
   if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(function () { });
