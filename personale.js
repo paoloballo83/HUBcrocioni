@@ -129,7 +129,7 @@ function logoData() {
   });
 }
 var BLU = [26, 44, 128];
-function paginaPdf(pdf, p, A, logo, num, tot) {
+function paginaPdf(pdf, p, A, logo, num, tot, o) {
   var r = riepilogo(p, A), W = 210, L = 15, R = 195, y = 14;
   if (logo) { var lh = 30, lw = lh * logo.w / logo.h; pdf.addImage(logo.d, 'PNG', L, y, lw, lh); }
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(15); pdf.setTextColor(BLU[0], BLU[1], BLU[2]);
@@ -138,21 +138,27 @@ function paginaPdf(pdf, p, A, logo, num, tot) {
   pdf.text('Scheda lavoratore', R, y + 19, { align: 'right' });
   y = 52; pdf.setDrawColor(BLU[0], BLU[1], BLU[2]); pdf.setLineWidth(0.6); pdf.line(L, y - 4, R, y - 4);
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(20); pdf.setTextColor(20, 25, 45); pdf.text(p.nome, L, y + 4); y += 11;
-  if (p.mansione) { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(12); pdf.setTextColor(90, 100, 120); pdf.text(p.mansione, L, y); y += 8; }
+  if (p.mansione && o.campi.mansione) { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(12); pdf.setTextColor(90, 100, 120); pdf.text(p.mansione, L, y); y += 8; }
   y += 4;
   function titolo(t) { pdf.setFont('helvetica', 'bold'); pdf.setFontSize(12); pdf.setTextColor(BLU[0], BLU[1], BLU[2]); pdf.text(t.toUpperCase(), L, y); pdf.setDrawColor(200, 205, 220); pdf.setLineWidth(0.3); pdf.line(L, y + 1.8, R, y + 1.8); y += 8; }
   function nuovaPag(h) { if (y + h > 275) { pdf.addPage(); y = 20; } }
+  var tutti = [['cf', 'Codice fiscale', p.cf], ['nascita', 'Data di nascita', p.nascita ? fmt(p.nascita) : ''], ['assunzione', 'Data di assunzione', p.assunzione ? fmt(p.assunzione) : ''], ['telefono', 'Telefono', p.telefono], ['note', 'Note', p.note]];
+  var righe = tutti.filter(function (x) { return o.campi[x[0]] && x[2]; }).map(function (x) { return [x[1], x[2]]; });
+  var haCampi = tutti.some(function (x) { return o.campi[x[0]]; });
+  if (haCampi) {
   titolo('Dati personali');
-  var righe = [['Codice fiscale', p.cf], ['Data di nascita', p.nascita ? fmt(p.nascita) : ''], ['Data di assunzione', p.assunzione ? fmt(p.assunzione) : ''], ['Telefono', p.telefono], ['Note', p.note]].filter(function (x) { return x[1]; });
   if (!righe.length) { pdf.setFont('helvetica', 'italic'); pdf.setFontSize(10); pdf.setTextColor(120, 125, 140); pdf.text('Nessun dato personale inserito.', L, y); y += 7; }
   righe.forEach(function (x) {
     var tt = pdf.splitTextToSize(String(x[1]), 120); nuovaPag(tt.length * 5.5 + 2);
     pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(110, 118, 140); pdf.text(x[0], L, y);
     pdf.setFont('helvetica', 'bold'); pdf.setTextColor(20, 25, 45); pdf.text(tt, 62, y); y += tt.length * 5.5 + 1.5;
   });
-  y += 6; nuovaPag(30); titolo('Attestati e idoneità');
-  var docs = r.docs.slice().sort(function (a, b) { var x = days(a.scadenza), z = days(b.scadenza); if (x === null) return 1; if (z === null) return -1; return x - z; });
-  if (!docs.length) { pdf.setFont('helvetica', 'italic'); pdf.setFontSize(10); pdf.setTextColor(120, 125, 140); pdf.text('Nessun attestato collegato a questa persona.', L, y); y += 7; }
+  y += 6;
+  }
+  if (o.att) {
+  nuovaPag(30); titolo('Attestati e idoneità');
+  var docs = r.docs.filter(function (d) { if (o.tipi.indexOf(String(d.tipo || 'Documento')) < 0) return false; if (o.solo) { var st0 = stato(d, A.avviso); return st0 === 'scaduto' || st0 === 'urgente'; } return true; }).sort(function (a, b) { var x = days(a.scadenza), z = days(b.scadenza); if (x === null) return 1; if (z === null) return -1; return x - z; });
+  if (!docs.length) { pdf.setFont('helvetica', 'italic'); pdf.setFontSize(10); pdf.setTextColor(120, 125, 140); pdf.text('Nessun attestato da mostrare.', L, y); y += 7; }
   else {
     var cols = [[L, 'Documento'], [88, 'Numero'], [118, 'Emissione'], [142, 'Scadenza'], [166, 'Stato']];
     pdf.setFillColor(BLU[0], BLU[1], BLU[2]); pdf.rect(L, y - 5, R - L, 7.5, 'F');
@@ -172,17 +178,19 @@ function paginaPdf(pdf, p, A, logo, num, tot) {
       y += h;
     });
   }
-  if (r.man.length) {
+  y += 4;
+  }
+  if (o.man && r.man.length) {
     y += 6; nuovaPag(24); titolo('Da integrare');
     pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(180, 90, 0);
     pdf.text('Non risultano in archivio: ' + r.man.join(', ') + '.', L, y);
   }
 }
-function creaPdf(persone) {
+function creaPdf(persone, o) {
   toast('Preparo il PDF...');
   return Promise.all([loadPdfLib(), logoData()]).then(function (v) {
     var A = arch(), pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), logo = v[1], inizi = [];
-    persone.forEach(function (p, i) { if (i) pdf.addPage(); inizi.push(pdf.getNumberOfPages()); paginaPdf(pdf, p, A, logo, i + 1, persone.length); });
+    persone.forEach(function (p, i) { if (i) pdf.addPage(); inizi.push(pdf.getNumberOfPages()); paginaPdf(pdf, p, A, logo, i + 1, persone.length, o); });
     var tot = pdf.getNumberOfPages(), oggi = new Date(), data = pad(oggi.getDate()) + '/' + pad(oggi.getMonth() + 1) + '/' + oggi.getFullYear();
     for (var k = 1; k <= tot; k++) {
       pdf.setPage(k); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor(130, 135, 150);
@@ -192,10 +200,35 @@ function creaPdf(persone) {
     return pdf;
   });
 }
-function scaricaPdf(persone, nomeFile) {
-  creaPdf(persone).then(function (pdf) { pdf.save(nomeFile); toast('PDF scaricato'); }, function () { toast('Per creare il PDF serve la connessione a internet'); });
+function scaricaPdf(persone, nomeFile, o) {
+  creaPdf(persone, o).then(function (pdf) { pdf.save(nomeFile); toast('PDF scaricato'); }, function () { toast('Per creare il PDF serve la connessione a internet'); });
 }
 function slug(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, ''); }
+
+function dialogoPdf(sel) {
+  var A = arch(), pers = P.persone.slice().sort(function (a, b) { return a.nome.localeCompare(b.nome, 'it'); });
+  var ts = {}; pers.forEach(function (p) { docsDi(p, A).forEach(function (d) { ts[d.tipo || 'Documento'] = 1; }); });
+  var tipi = Object.keys(ts).sort();
+  var chk = function (nm, val, lab, on) { return '<label><input type="checkbox" name="' + nm + '" value="' + esc(val) + '"' + (on ? ' checked' : '') + '>' + esc(lab) + '</label>'; };
+  var tn = function (g) { return '<div class="bar-actions" style="margin:0 0 6px"><button type="button" class="btn sm sec2" data-act="sel" data-v="' + g + ':1">Seleziona tutti</button><button type="button" class="btn sm sec2" data-act="sel" data-v="' + g + ':0">Nessuno</button></div>'; };
+  openModal('<h2>Scarica PDF</h2><form id="frm" novalidate>' +
+    '<h3 style="margin:0 0 6px">Persone</h3>' + (pers.length > 1 ? tn('pe') : '') + '<div class="checks" style="max-height:24vh;margin-bottom:14px">' + pers.map(function (p) { return chk('pe', p.id, p.nome, sel.indexOf(p.id) >= 0); }).join('') + '</div>' +
+    '<h3 style="margin:0 0 6px">Dati personali</h3><div class="checks" style="max-height:none;margin-bottom:14px">' +
+    chk('ca', 'mansione', 'Mansione', 1) + chk('ca', 'cf', 'Codice fiscale', 1) + chk('ca', 'nascita', 'Data di nascita', 1) + chk('ca', 'assunzione', 'Data di assunzione', 1) + chk('ca', 'telefono', 'Telefono', 1) + chk('ca', 'note', 'Note', 1) + '</div>' +
+    '<h3 style="margin:0 0 6px">Attestati</h3><div class="checks" style="max-height:none;margin-bottom:8px">' + chk('att', '1', 'Includi la tabella degli attestati', 1) + chk('solo', '1', 'Solo scaduti e in scadenza', 0) + chk('man', '1', 'Mostra cosa manca (formazione e idoneità)', 1) + '</div>' +
+    (tipi.length ? '<p class="muted small" style="margin:8px 0 6px">Quali attestati includere:</p>' + tn('ti') + '<div class="checks" style="margin-bottom:14px">' + tipi.map(function (t) { return chk('ti', t, t, 1); }).join('') + '</div>' : '') +
+    '<div class="foot"><button type="button" class="btn sec2" data-act="chiudi">Annulla</button><button class="btn" type="submit">Scarica PDF</button></div></form>');
+  $('#frm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var vals = function (nm) { return Array.prototype.slice.call(document.querySelectorAll('#frm input[name="' + nm + '"]:checked')).map(function (i) { return i.value; }); };
+    var ids = vals('pe'); if (!ids.length) { toast('Scegli almeno una persona'); return; }
+    var campi = {}; vals('ca').forEach(function (k) { campi[k] = true; });
+    var o = { campi: campi, att: vals('att').length > 0, solo: vals('solo').length > 0, man: vals('man').length > 0, tipi: vals('ti') };
+    var lista = pers.filter(function (p) { return ids.indexOf(p.id) >= 0; });
+    closeModal();
+    scaricaPdf(lista, lista.length === 1 ? 'Scheda-' + slug(lista[0].nome) + '.pdf' : 'Schede-personale-Crocioni.pdf', o);
+  });
+}
 
 var ACT = {
   nuova: function () { form(null); },
@@ -207,8 +240,9 @@ var ACT = {
     openModal('<h2>Conferma</h2><p>Eliminare la scheda di ' + esc(p.nome) + '? Gli attestati nell\'Archivio non vengono toccati.</p><div class="foot"><button class="btn sec2" data-act="chiudi">Annulla</button><button class="btn dng" id="y">Elimina</button></div>');
     $('#y').addEventListener('click', function () { P.persone = P.persone.filter(function (x) { return x.id !== d.id; }); closeModal(); save(); toast('Eliminata'); });
   },
-  pdf: function (d) { var p = P.persone.filter(function (x) { return x.id === d.id; })[0]; if (p) scaricaPdf([p], 'Scheda-' + slug(p.nome) + '.pdf'); },
-  pdftutti: function () { if (!P.persone.length) return; var l = P.persone.slice().sort(function (a, b) { return a.nome.localeCompare(b.nome, 'it'); }); scaricaPdf(l, 'Schede-personale-Crocioni.pdf'); },
+  pdf: function (d) { dialogoPdf([d.id]); },
+  pdftutti: function () { if (P.persone.length) dialogoPdf(P.persone.map(function (x) { return x.id; })); },
+  sel: function (d) { var g = d.v.split(':'); Array.prototype.forEach.call(document.querySelectorAll('#frm input[name="' + g[0] + '"]'), function (i) { i.checked = g[1] === '1'; }); },
   cp: function (d) { copy(d.v); },
   chiudi: closeModal
 };
