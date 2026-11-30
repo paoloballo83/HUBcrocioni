@@ -61,7 +61,7 @@ function render() {
     '<label>Indirizzo e-mail<input id="em" type="email" inputmode="email" autocomplete="email" placeholder="nome@esempio.it" value="' + esc(em) + '"></label>' +
     '<div class="bar-actions"><button class="btn sm" data-act="gmail">Apri in Gmail</button><button class="btn sm sec2" data-act="posta">Apri nella posta</button><button class="btn sm sec2" data-act="copia">Copia il testo</button></div>' +
     '<p class="hint" style="margin-top:0">L\'e-mail parte quando premi Invia nella tua posta. Per averla in automatico serve la sincronizzazione online: la facciamo dopo.</p></div>';
-  h += '<div class="box"><h3>Promemoria nel calendario</h3><p class="muted small">Scarica un file che aggiunge le scadenze al calendario del telefono o del PC, con avviso ' + L.avviso + ' e 7 giorni prima. Il calendario ti avvisa anche con notifica o e-mail.</p><button class="btn sm sec2" data-act="ics">Scarica per il calendario</button></div>';
+  h += '<div class="box"><h3>Promemoria nel calendario</h3><p class="muted small">Scarica un file che aggiunge le scadenze al calendario del telefono o del PC, con avviso ' + L.avviso + ' giorni prima, 7 giorni prima e il giorno stesso alle 8 del mattino. Sarà il calendario del telefono a mandarti la notifica.</p><button class="btn sm sec2" data-act="ics">Scarica per il calendario</button></div>';
   $('#main').innerHTML = h;
 }
 function email() { var e = $('#em') ? $('#em').value.trim() : ''; try { localStorage.setItem(EK, e); } catch (x) { } return e; }
@@ -78,7 +78,8 @@ function ics() {
     L.push('BEGIN:VEVENT', 'UID:' + (d.id || a) + '@archivio-ditta', 'DTSTAMP:' + stamp, 'DTSTART;VALUE=DATE:' + a, 'DTEND;VALUE=DATE:' + b, 'SUMMARY:' + icsEsc('Scade: ' + t),
       'DESCRIPTION:' + icsEsc([d.tipo, d.numero ? 'N. ' + d.numero : '', d.ente].filter(Boolean).join(' - ')),
       'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc('Scadenza tra ' + A.avviso + ' giorni: ' + t), 'TRIGGER:-P' + A.avviso + 'D', 'END:VALARM',
-      'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc('Scadenza tra 7 giorni: ' + t), 'TRIGGER:-P7D', 'END:VALARM', 'END:VEVENT');
+      'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc('Scadenza tra 7 giorni: ' + t), 'TRIGGER:-P7D', 'END:VALARM',
+      'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc('Scade oggi: ' + t), 'TRIGGER:PT8H', 'END:VALARM', 'END:VEVENT');
   });
   L.push('END:VCALENDAR');
   var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([L.join('\r\n')], { type: 'text/calendar' })); a.download = 'scadenze-crocioni.ics';

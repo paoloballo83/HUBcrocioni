@@ -192,7 +192,7 @@ function viewAltro() {
   var h = '<h1>Impostazioni</h1>';
   h += '<div class="box"><h3>Avvisi di scadenza</h3><label>Giorni di preavviso<input id="avviso" type="number" min="1" max="365" value="' + db.settings.avviso + '"></label>' +
     '<div class="bar-actions"><button class="btn sm" data-act="salva-avviso">Salva</button><button class="btn sm sec2" data-act="ics">Scarica scadenze per il calendario</button></div>' +
-    '<p class="hint">Il file del calendario crea un evento per ogni scadenza, con promemoria ' + db.settings.avviso + ' e 7 giorni prima. Aprilo dal telefono o dal PC per aggiungerli.</p></div>';
+    '<p class="hint">Il file del calendario crea un evento per ogni scadenza, con promemoria ' + db.settings.avviso + ' giorni prima, 7 giorni prima e il giorno stesso alle 8. Aprilo dal telefono o dal PC per aggiungerli.</p></div>';
   h += '<div class="box"><h3>Lettura automatica dei documenti</h3><p class="muted small">Quando carichi un file, l\'archivio può leggerlo e compilare titolo, intestatario, numero, ente e date. Serve la tua chiave API Anthropic, salvata solo su questo dispositivo. Senza chiave compili i dati a mano.</p>' +
     '<label>Chiave API<input id="apikey" type="password" autocomplete="off" placeholder="sk-ant-…" value="' + esc(key) + '"></label>' +
     '<label>Modello<input id="model" value="' + esc(db.settings.model) + '"></label><button class="btn sm" data-act="salva-ai">Salva</button></div>';
@@ -373,7 +373,8 @@ function ics() {
       'SUMMARY:' + icsEsc('Scade: ' + d.titolo + (d.intestatario && d.titolo.indexOf(d.intestatario) < 0 ? ' (' + d.intestatario + ')' : '')),
       'DESCRIPTION:' + icsEsc([d.tipo, d.numero ? 'N. ' + d.numero : '', d.ente].filter(Boolean).join(' – ')),
       'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc('Scadenza tra ' + db.settings.avviso + ' giorni: ' + d.titolo), 'TRIGGER:-P' + db.settings.avviso + 'D', 'END:VALARM',
-      'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc('Scadenza tra 7 giorni: ' + d.titolo), 'TRIGGER:-P7D', 'END:VALARM', 'END:VEVENT');
+      'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc('Scadenza tra 7 giorni: ' + d.titolo), 'TRIGGER:-P7D', 'END:VALARM',
+      'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc('Scade oggi: ' + d.titolo), 'TRIGGER:PT8H', 'END:VALARM', 'END:VEVENT');
   });
   L.push('END:VCALENDAR');
   download(new Blob([L.join('\r\n')], { type: 'text/calendar' }), 'scadenze-crocioni.ics'); toast(l.length + ' scadenze nel file del calendario');
