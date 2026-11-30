@@ -79,6 +79,7 @@ function ics() {
       'DESCRIPTION:' + icsEsc([d.tipo, d.numero ? 'N. ' + d.numero : '', d.ente].filter(Boolean).join(' - ')),
       'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc('Scadenza tra ' + A.avviso + ' giorni: ' + t), 'TRIGGER:-P' + A.avviso + 'D', 'END:VALARM',
       'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc('Scadenza tra 7 giorni: ' + t), 'TRIGGER:-P7D', 'END:VALARM',
+      (function(){var m='';try{m=localStorage.getItem('piattaforma_email')||''}catch(e){}return m?['BEGIN:VALARM','ACTION:EMAIL','SUMMARY:'+icsEsc('Scadenza tra '+A.avviso+' giorni: '+t),'DESCRIPTION:'+icsEsc('Promemoria scadenza'),'ATTENDEE:mailto:'+m,'TRIGGER:-P'+A.avviso+'','END:VALARM'].join('\r\n'):'BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:Scadenza\r\nTRIGGER:-P1D\r\nEND:VALARM'})(),
       'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc('Scade oggi: ' + t), 'TRIGGER:PT8H', 'END:VALARM', 'END:VEVENT');
   });
   L.push('END:VCALENDAR');

@@ -386,6 +386,7 @@ function ics() {
       'DESCRIPTION:' + icsEsc([d.tipo, d.numero ? 'N. ' + d.numero : '', d.ente].filter(Boolean).join(' – ')),
       'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc('Scadenza tra ' + db.settings.avviso + ' giorni: ' + d.titolo), 'TRIGGER:-P' + db.settings.avviso + 'D', 'END:VALARM',
       'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc('Scadenza tra 7 giorni: ' + d.titolo), 'TRIGGER:-P7D', 'END:VALARM',
+      (function(){var m='';try{m=localStorage.getItem('piattaforma_email')||''}catch(e){}return m?['BEGIN:VALARM','ACTION:EMAIL','SUMMARY:'+icsEsc('Scadenza tra '+db.settings.avviso+' giorni: '+d.titolo),'DESCRIPTION:'+icsEsc('Promemoria scadenza'),'ATTENDEE:mailto:'+m,'TRIGGER:-P'+db.settings.avviso+'','END:VALARM'].join('\r\n'):'BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:Scadenza\r\nTRIGGER:-P1D\r\nEND:VALARM'})(),
       'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc('Scade oggi: ' + d.titolo), 'TRIGGER:PT8H', 'END:VALARM', 'END:VEVENT');
   });
   L.push('END:VCALENDAR');

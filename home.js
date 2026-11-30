@@ -20,3 +20,22 @@
     '<div class="sec"><h2>Programmi</h2><div class="mods">' + mods + '</div></div>';
   if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(function () { });
 })();
+
+/* notifica di sistema all'apertura (una volta al giorno) */
+(function () {
+  try {
+    if (!('Notification' in window)) return;
+    var urg = []; ['archivio'].forEach(function (id) { try { urg = urg.concat((JSON.parse(localStorage.getItem('piattaforma_alert_' + id)) || { items: [] }).items); } catch (e) { } });
+    var box = document.querySelector('.sec');
+    if (Notification.permission === 'default' && urg.length && box) {
+      var b = document.createElement('button'); b.className = 'btn sm sec2'; b.textContent = 'Attiva le notifiche sul dispositivo'; b.style.margin = '0 0 12px';
+      b.onclick = function () { Notification.requestPermission().then(function () { location.reload(); }); }; box.insertBefore(b, box.children[1] || null);
+    }
+    var oggi = new Date().toISOString().slice(0, 10);
+    if (Notification.permission === 'granted' && urg.length && localStorage.getItem('piattaforma_notif_day') !== oggi) {
+      localStorage.setItem('piattaforma_notif_day', oggi);
+      var sc = urg.filter(function (i) { return i.s === 'scaduto'; }).length;
+      new Notification('Crocioni: ' + urg.length + ' scadenze da controllare', { body: (sc ? sc + ' già scadute. ' : '') + urg.slice(0, 3).map(function (i) { return i.t; }).join(' · '), icon: 'icon-192.png' });
+    }
+  } catch (e) { }
+})();
