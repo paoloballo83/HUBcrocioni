@@ -1,0 +1,14 @@
+{
+  "name": "Crocioni – Piattaforma aziendale",
+  "short_name": "Crocioni",
+  "description": "Programmi e scadenze di Edilizia Crocioni",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0e1620",
+  "theme_color": "#0e1620",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
