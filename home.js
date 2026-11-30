@@ -11,12 +11,19 @@
       '<svg viewBox="0 0 24 24" aria-hidden="true">' + m.icon + '</svg><div><b>' + esc(m.nome) + '</b><small>' + (m.presto ? 'In arrivo' : esc(m.desc)) + '</small></div></a>';
   }).join('');
   alerts.sort(function (a, b) { return (a.d || '9') < (b.d || '9') ? -1 : 1; });
-  var al = alerts.length ? alerts.map(function (i) {
-    return '<a class="alert ' + esc(i.s) + '" href="' + esc(i.m.url) + '"><div class="am"><div class="at">' + esc(i.t) + '</div><div class="as">' + esc(i.m.nome) + '</div></div><span class="pill ' + (i.s === 'scaduto' ? 'red' : 'org') + '">' + esc(i.g) + '</span></a>';
-  }).join('') : '<div class="empty"><h3>Nessuna scadenza in arrivo</h3>Qui compaiono gli avvisi di tutti i moduli.</div>';
+  var arc = leggi('archivio'), cn = arc.cn || { scaduto: 0, urgente: 0, valido: 0, senza: 0 }, pr = arc.pross || [];
+  var am = window.MODULI.filter(function (m) { return m.id === 'archivio'; })[0] || { url: 'archivio.html' };
+  var tile = function (n, l, c) { return '<a class="stile ' + c + '" href="scadenze.html"><b>' + n + '</b><span>' + l + '</span></a>'; };
+  var righe = pr.length ? pr.map(function (i) {
+    return '<a class="alert ' + esc(i.s) + '" href="scadenze.html"><div class="am"><div class="at">' + esc(i.t) + '</div><div class="as">Scade il ' + esc((i.d || '').split('-').reverse().join('/')) + '</div></div><span class="pill ' + (i.s === 'scaduto' ? 'red' : i.s === 'urgente' ? 'org' : 'ok') + '">' + esc(i.g) + '</span></a>';
+  }).join('') : '<div class="empty"><h3>Nessuna scadenza inserita</h3>Carica i documenti nell\'Archivio ditta e compaiono qui.</div>';
+  var altri = alerts.filter(function (i) { return i.m.id !== 'archivio'; });
+  var al2 = altri.length ? altri.map(function (i) { return '<a class="alert ' + esc(i.s) + '" href="' + esc(i.m.url) + '"><div class="am"><div class="at">' + esc(i.t) + '</div><div class="as">' + esc(i.m.nome) + '</div></div><span class="pill ' + (i.s === 'scaduto' ? 'red' : 'org') + '">' + esc(i.g) + '</span></a>'; }).join('') : '';
   document.getElementById('main').innerHTML =
     '<div class="hero"><img src="logo.png" alt="Edilizia Crocioni"><div><h1>Buongiorno</h1><div class="muted">Edilizia Crocioni snc</div></div></div>' +
-    '<div class="sec"><h2>Da controllare' + (alerts.length ? ' (' + alerts.length + ')' : '') + '</h2>' + al + '</div>' +
+    '<div class="sec"><h2>Scadenze documenti</h2><div class="stiles">' + tile(cn.scaduto, 'Scaduti', 'red') + tile(cn.urgente, 'In scadenza', 'org') + tile(cn.valido, 'Validi', 'ok') + '</div>' + righe +
+    '<a class="btn sm sec2" href="scadenze.html" style="margin-top:4px">Vedi tutte le scadenze</a></div>' +
+    (al2 ? '<div class="sec"><h2>Altri avvisi</h2>' + al2 + '</div>' : '') +
     '<div class="sec"><h2>Programmi</h2><div class="mods">' + mods + '</div></div>';
   if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(function () { });
 })();

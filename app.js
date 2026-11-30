@@ -101,7 +101,11 @@ function publish() {
     var items = db.docs.filter(function (d) { var s = stato(d); return s === 'scaduto' || s === 'urgente'; })
       .sort(function (a, b) { return days(a.scadenza) - days(b.scadenza); })
       .map(function (d) { return { t: d.tipo + (d.intestatario ? ' – ' + d.intestatario : ''), s: stato(d), g: giorniTxt(d), d: d.scadenza }; });
-    localStorage.setItem('piattaforma_alert_archivio', JSON.stringify({ n: db.docs.length, items: items, ts: Date.now() }));
+    var cn = { scaduto: 0, urgente: 0, valido: 0, senza: 0 };
+    db.docs.forEach(function (d) { cn[stato(d)]++; });
+    var pross = db.docs.filter(function (d) { return d.scadenza; }).sort(function (a, b) { return days(a.scadenza) - days(b.scadenza); }).slice(0, 8)
+      .map(function (d) { return { t: d.tipo + (d.intestatario ? ' – ' + d.intestatario : ''), s: stato(d), g: giorniTxt(d), d: d.scadenza }; });
+    localStorage.setItem('piattaforma_alert_archivio', JSON.stringify({ n: db.docs.length, items: items, pross: pross, cn: cn, ts: Date.now() }));
   } catch (e) { }
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('Memoria piena: fai un backup'); } publish(); render(); }
