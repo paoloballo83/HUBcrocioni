@@ -1,6 +1,6 @@
 /* Prima la rete (aggiornamenti GitHub subito visibili), cache come riserva offline. */
-var CACHE = 'crocioni-v1';
-var FILES = ['./', 'index.html', 'archivio.html', 'moduli.js', 'home.js', 'style.css', 'app.js', 'manifest.json', 'icon.svg'];
+var CACHE = 'crocioni-v2';
+var FILES = ['./', 'index.html', 'archivio.html', 'personale.html', 'personale.js', 'moduli.js', 'home.js', 'style.css', 'app.js', 'manifest.json', 'icon.svg'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) { e.waitUntil(caches.keys().then(function (k) { return Promise.all(k.filter(function (n) { return n !== CACHE; }).map(function (n) { return caches.delete(n); })); }).then(function () { return self.clients.claim(); })); });
 self.addEventListener('fetch', function (e) {
