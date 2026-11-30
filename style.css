@@ -184,3 +184,16 @@ label{display:block;font-size:13px;color:var(--mut);margin-bottom:11px}
 .chead .chev{color:var(--acc2);width:14px}
 .chead .cn{background:var(--bg2);border:1px solid var(--line);border-radius:99px;padding:1px 9px;font-size:13px;color:var(--mut)}
 .cbody{padding:0 12px 12px}
+
+.cgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}
+@media(min-width:700px){.cgrid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.ctile{position:relative;aspect-ratio:1/1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:8px 6px;background:var(--card);border:1px solid var(--line);border-radius:14px;color:var(--tx);cursor:pointer;text-align:center}
+.ctile:hover{background:var(--card2)}
+.ctile svg{width:30px;height:30px;fill:none;stroke:var(--acc2);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ctile .cname{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:14.5px;line-height:1.1;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.ctile .cinfo{font-size:11.5px;color:var(--mut)}
+.ctile.rosso{border-color:rgba(239,68,68,.6)}.ctile.arancio{border-color:rgba(255,138,26,.6)}
+.ctile .cbadge{position:absolute;top:6px;right:6px;min-width:20px;height:20px;border-radius:99px;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;color:#fff}
+.cbadge.r{background:#ef4444}.cbadge.o{background:var(--org)}
+.ctile.nuova{border-style:dashed;background:transparent;color:var(--mut)}
+.ctile .plus{font-size:34px;line-height:1;color:var(--acc2)}
