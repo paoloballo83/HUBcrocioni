@@ -163,6 +163,7 @@ function mostra(tipo, msg) {
   b = document.getElementById('sy-ora'); if (b) b.onclick = function () { invia(); };
   b = document.getElementById('sy-esci'); if (b) b.onclick = esci;
 }
+setInterval(function () { if (S.stato === 'attivo' && !document.hidden) sincFile(); }, 300000);
 document.addEventListener('visibilitychange', function () { if (!document.hidden) sincFile(); });
 window.HubSync = { files: sincFile, mostra: function () { mostra(S.stato === 'attivo' ? 'ok' : 'spento'); }, avvia: avvia };
 document.addEventListener('DOMContentLoaded', function () { mostra(on() ? 'collego' : 'spento'); });
