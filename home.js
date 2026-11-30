@@ -1,3 +1,4 @@
+function saluto() { var h = new Date().getHours(); return h >= 5 && h < 13 ? 'Buongiorno' : h >= 13 && h < 18 ? 'Buon pomeriggio' : 'Buonasera'; }
 (function () {
   'use strict';
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -14,7 +15,7 @@
   var altri = alerts.filter(function (i) { return i.m.id !== 'archivio'; });
   var al2 = altri.length ? altri.map(function (i) { return '<a class="alert ' + esc(i.s) + '" href="' + esc(i.m.url) + '"><div class="am"><div class="at">' + esc(i.t) + '</div><div class="as">' + esc(i.m.nome) + '</div></div><span class="pill ' + (i.s === 'scaduto' ? 'red' : 'org') + '">' + esc(i.g) + '</span></a>'; }).join('') : '';
   document.getElementById('main').innerHTML =
-    '<div class="hero"><img src="logo.png" alt="Edilizia Crocioni"><div><h1>Buongiorno</h1><div class="muted">Edilizia Crocioni snc</div></div></div><div id="syncbox"></div>' +
+    '<div class="hero"><img src="logo.png" alt="Edilizia Crocioni"><div><h1>' + saluto() + '</h1><div class="muted">Edilizia Crocioni snc</div></div></div><div id="syncbox"></div>' +
     (al2 ? '<div class="sec"><h2>Altri avvisi</h2>' + al2 + '</div>' : '') +
     '<div class="sec"><h2>Programmi</h2><div class="mods">' + mods + '</div></div>';
   if (window.HubSync) window.HubSync.mostra();
