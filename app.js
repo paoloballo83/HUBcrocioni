@@ -8,7 +8,7 @@ var KEY = 'archivio_ditta_v1', AKEY = 'archivio_ditta_apikey';
 var MODEL_DEFAULT = 'claude-sonnet-5-5';
 
 /* ---------------------------------------------------------------- categorie e tipi */
-var CATS = [
+var CATS_BASE = [
   ['Corsi e attestati sicurezza', 'Corsi'],
   ['Certificazioni e qualificazioni (SOA, ISO)', 'SOA e ISO'],
   ['White list e regolarità (DURC, antimafia)', 'White list e DURC'],
@@ -19,6 +19,8 @@ var CATS = [
   ['Documenti personali soci', 'Soci'],
   ['Altro', 'Altro']
 ];
+var CATS = CATS_BASE.slice();
+function rebuildCats(extra) { CATS = CATS_BASE.concat((extra || []).map(function (n) { return [n, n]; })); }
 var CAT_SOCI = 'Documenti personali soci';
 function isSocio(d) { return d.categoria === CAT_SOCI || /identit|patente|tessera sanitaria|passaporto|documento personale/i.test(d.tipo || ''); }
 var TIPI = [ // [categoria, tipo, mesi di validità predefinita (0 = nessuna scadenza fissa)]
@@ -87,8 +89,8 @@ function mtx(mode, fn) { return odb().then(function (d) { return new Promise(fun
 function fdel(id) { return tx('readwrite', function (s) { return s.delete(id); }); }
 
 /* ---------------------------------------------------------------- dati */
-var db, ui = { tab: 'doc', cat: 'tutte', stato: null, q: '', int: '' }, queue = [], qn = 0, qtot = 0;
-function empty() { return { v: 2, docs: [], ditta: [], legali: null, iban: [], settings: { avviso: 60, model: MODEL_DEFAULT, lastBackup: 0 } }; }
+var db, ui = { chiuse: {}, tab: 'doc', cat: 'tutte', stato: null, q: '', int: '' }, queue = [], qn = 0, qtot = 0;
+function empty() { return { v: 2, docs: [], ditta: [], legali: null, iban: [], cats: [], settings: { avviso: 60, model: MODEL_DEFAULT, lastBackup: 0 } }; }
 function normalize(d) {
   var e = empty(); d = d || {};
   e.docs = Array.isArray(d.docs) ? d.docs : []; e.ditta = Array.isArray(d.ditta) ? d.ditta : [];
@@ -97,6 +99,8 @@ function normalize(d) {
   var lg = d.legali || {}; e.legali = { sel: lg.sel || '', persone: Array.isArray(lg.persone) && lg.persone.length ? lg.persone : [{ id: 'leg-alberto', nome: 'Crocioni Alberto', nascita: '', cf: '', residenza: '' }, { id: 'leg-stefano', nome: 'Crocioni Stefano', nascita: '', cf: '', residenza: '' }, { id: 'leg-giuliano', nome: 'Crocioni Giuliano', nascita: '', cf: '', residenza: '' }] };
   if (e.legali.persone.length === 2 && e.legali.persone.every(function (x) { return x.id === 'leg-alberto' || x.id === 'leg-stefano'; })) e.legali.persone.push({ id: 'leg-giuliano', nome: 'Crocioni Giuliano', nascita: '', cf: '', residenza: '' });
   if (!e.legali.persone.some(function (x) { return x.id === e.legali.sel; })) e.legali.sel = e.legali.persone[0].id;
+  e.cats = (Array.isArray(d.cats) ? d.cats : []).filter(function (n, i, arr) { return n && typeof n === 'string' && arr.indexOf(n) === i && !CATS_BASE.some(function (c) { return c[0] === n; }); });
+  rebuildCats(e.cats);
   e.iban = Array.isArray(d.iban) ? d.iban : [];
   while (e.iban.length < 4) e.iban.push({ id: uid(), banca: '', iban: '' });
   e.iban.forEach(function (x) { x.id = x.id || uid(); });
@@ -167,31 +171,34 @@ function viewDoc() {
     return '<button class="tile ' + cls + (ui.stato === t[0] ? ' on' : '') + '" data-act="fstato" data-v="' + t[0] + '"><b>' + c[t[0]] + '</b><span>' + t[1] + '</span></button>';
   }).join('') + '</div>';
   h += '<div class="toolbar"><input id="q" type="search" placeholder="Cerca per nome, persona, numero, ente" value="' + esc(ui.q) + '" aria-label="Cerca"></div>';
-  h += '<div class="chips"><button class="chip' + (ui.cat === 'tutte' ? ' on' : '') + '" data-act="fcat" data-v="tutte">Tutti</button>' + CATS.map(function (x, i) {
-    var k = db.docs.filter(function (d) { return d.categoria === x[0] && !isSocio(d); }).length;
-    return k ? '<button class="chip' + (ui.cat === String(i) ? ' on' : '') + '" data-act="fcat" data-v="' + i + '">' + x[1] + ' ' + k + '</button>' : '';
-  }).join('') + '</div>';
-  var q = ui.q.toLowerCase();
-  var l = db.docs.filter(function (d) {
-    if (isSocio(d)) return false;
-    if (ui.cat !== 'tutte' && d.categoria !== CATS[+ui.cat][0]) return false;
-    if (ui.stato && stato(d) !== ui.stato) return false;
-    return !q || [d.titolo, d.tipo, d.intestatario, d.numero, d.ente, d.note].join(' ').toLowerCase().indexOf(q) >= 0;
-  });
-  l.sort(function (a, b) {
-    var x = days(a.scadenza), y = days(b.scadenza);
-    if (x === null && y === null) return (a.titolo || '').localeCompare(b.titolo || '', 'it');
-    if (x === null) return 1; if (y === null) return -1; return x - y;
-  });
-  if (!l.length) return h + '<div class="empty"><h3>Nessun documento in questo filtro</h3><p>Cambia filtro o ricerca.</p></div>';
-  return h + '<div class="list">' + l.map(function (d) {
+  h += '<div class="bar-actions" style="margin-bottom:10px"><button class="btn sm sec2" data-act="ncat">+ Nuova categoria</button><button class="btn sm sec2" data-act="tcat-tutte">Apri/chiudi tutte</button></div>';
+  var q = ui.q.toLowerCase(), filtro = !!(q || ui.stato);
+  var ord = function (a, b) { var x = days(a.scadenza), y = days(b.scadenza); if (x === null && y === null) return (a.titolo || '').localeCompare(b.titolo || '', 'it'); if (x === null) return 1; if (y === null) return -1; return x - y; };
+  var riga = function (d) {
     var st = stato(d), cls = { scaduto: 'st-scaduto', urgente: 'st-urgente', valido: 'st-ok', senza: 'st-nodata' }[st];
     return '<div class="row ' + cls + '" data-act="apri" data-id="' + esc(d.id) + '" style="cursor:pointer"><div class="bar"></div><div class="rmain"><div class="rt">' + esc(d.titolo || d.tipo || 'Documento') + (d.file ? CLIP : '') + '</div>' +
       '<div class="rs">' + esc([d.intestatario, d.tipo !== d.titolo ? d.tipo : ''].filter(Boolean).join(' · ') || '—') + '</div></div>' +
       '<div class="rd"><b>' + (d.scadenza ? fmt(d.scadenza) : '—') + '</b><span>' + giorniTxt(d) + '</span></div></div>';
-  }).join('') + '</div>';
+  };
+  var out = '', tot = 0;
+  CATS.forEach(function (cat, i) {
+    if (cat[0] === CAT_SOCI) return;
+    var tutti = db.docs.filter(function (d) { return d.categoria === cat[0] && !isSocio(d); });
+    var l = tutti.filter(function (d) { if (ui.stato && stato(d) !== ui.stato) return false; return !q || [d.titolo, d.tipo, d.intestatario, d.numero, d.ente, d.note].join(' ').toLowerCase().indexOf(q) >= 0; }).sort(ord);
+    if (filtro && !l.length) return; tot += l.length;
+    var sc = tutti.filter(function (d) { return stato(d) === 'scaduto'; }).length, ur = tutti.filter(function (d) { return stato(d) === 'urgente'; }).length;
+    var aperta = filtro || !ui.chiuse[cat[0]], custom = i >= CATS_BASE.length;
+    out += '<section class="casella"><div class="chead" data-act="tcat" data-v="' + i + '"><span class="chev">' + (aperta ? '▾' : '▸') + '</span><b>' + esc(cat[0]) + '</b><span class="cn">' + tutti.length + '</span>' +
+      (sc ? '<span class="pill red">' + sc + ' scad.</span>' : '') + (ur ? '<span class="pill org">' + ur + ' in scad.</span>' : '') + '</div>';
+    if (aperta) {
+      out += '<div class="cbody">' + (l.length ? '<div class="list">' + l.map(riga).join('') + '</div>' : '<p class="muted small" style="margin:4px 0 8px">Nessun documento in questa categoria.</p>') +
+        '<div class="bar-actions" style="margin:8px 0 0"><button class="btn sm" data-act="carica-cat" data-v="' + i + '">+ Carica file</button><button class="btn sm sec2" data-act="nuovo-cat" data-v="' + i + '">+ Senza file</button>' +
+        (custom ? '<button class="btn sm sec2" data-act="mcat" data-v="' + i + '">Rinomina / elimina categoria</button>' : '') + '</div></div>';
+    }
+    out += '</section>';
+  });
+  return h + out;
 }
-
 
 function legale() { return db.legali.persone.filter(function (x) { return x.id === db.legali.sel; })[0] || db.legali.persone[0]; }
 function legaleVoci(l) { l = l || legale(); return [['Legale rappresentante', l.nome], ['Data di nascita', l.nascita ? fmt(l.nascita) : ''], ['Codice fiscale', l.cf], ['Residenza', l.residenza]].filter(function (x) { return x[1]; }); }
@@ -295,14 +302,14 @@ function simpleForm(title, fields, vals, onSave, extra) {
 }
 
 /* ---------------------------------------------------------------- lettura AI */
-var PROMPT = 'Leggi questo documento di un\'impresa edile italiana (attestato di corso, certificazione, polizza, visura, DURC, SOA, ISO, ecc.). ' +
+function buildPrompt() { return 'Leggi questo documento di un\'impresa edile italiana (attestato di corso, certificazione, polizza, visura, DURC, SOA, ISO, ecc.). ' +
   'Rispondi SOLO con un oggetto JSON con queste chiavi: ' +
   '"categoria" (una tra: ' + CATS.map(function (c) { return '"' + c[0] + '"'; }).join(', ') + '), ' +
   '"tipo" (se coincide con uno di questi usa il testo esatto: ' + TIPI.map(function (t) { return t[1]; }).join('; ') + '; altrimenti una breve descrizione), ' +
   '"intestatario" (persona o ditta a cui è intestato), "numero" (numero del documento, attestato o polizza), "ente" (ente che lo ha emesso), ' +
   '"data_emissione" (AAAA-MM-GG), "data_scadenza" (AAAA-MM-GG, SOLO se scritta nel documento), ' +
   '"note" (max 120 caratteri: dati utili, per esempio categorie e classifiche SOA, ore del corso, ambito della certificazione ISO). ' +
-  'Non inventare nulla: se un dato non c\'è, usa una stringa vuota.';
+  'Non inventare nulla: se un dato non c\'è, usa una stringa vuota.'; }
 function b64(file) { return new Promise(function (ok, ko) { var r = new FileReader(); r.onload = function () { ok(String(r.result).split(',')[1]); }; r.onerror = function () { ko(new Error('File non leggibile')); }; r.readAsDataURL(file); }); }
 function leggiAI(file) {
   var key = localStorage.getItem(AKEY);
@@ -315,7 +322,7 @@ function leggiAI(file) {
     return fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-      body: JSON.stringify({ model: db.settings.model || MODEL_DEFAULT, max_tokens: 800, messages: [{ role: 'user', content: [blk, { type: 'text', text: PROMPT }] }] })
+      body: JSON.stringify({ model: db.settings.model || MODEL_DEFAULT, max_tokens: 800, messages: [{ role: 'user', content: [blk, { type: 'text', text: buildPrompt() }] }] })
     });
   }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error((j.error && j.error.message) || 'Errore ' + r.status); return j; }); })
     .then(function (j) {
@@ -327,7 +334,7 @@ function leggiAI(file) {
 /* ---------------------------------------------------------------- scheda documento */
 function intestatari() { var s = {}; db.docs.forEach(function (d) { if (d.intestatario) s[d.intestatario] = 1; }); return Object.keys(s).sort(); }
 function docForm(doc, file, info) {
-  var v = doc || { categoria: ui.soc ? CAT_SOCI : CATS[0][0], tipo: '', titolo: '', intestatario: ui.int || '', numero: '', ente: '', emissione: '', scadenza: '', note: '', calcolata: false };
+  var v = doc || { categoria: ui.soc ? CAT_SOCI : (ui.catPre || CATS[0][0]), tipo: '', titolo: '', intestatario: ui.int || '', numero: '', ente: '', emissione: '', scadenza: '', note: '', calcolata: false };
   var cur = { file: file || null, keep: doc && doc.file ? doc.file : null };
   var title = doc ? 'Modifica documento' : (info ? 'Documento ' + info.n + ' di ' + info.tot : 'Nuovo documento');
   var html = '<h2>' + esc(title) + '</h2><form id="frm" novalidate>';
@@ -383,13 +390,13 @@ function docForm(doc, file, info) {
         if (!document.body.contains(f)) return;
         var set = function (k, val) { var el = f.elements[k]; if (el && val && !el.value) el.value = val; };
         var okd = function (s) { return parse(s) ? s : ''; };
-        if (r.categoria && CATS.some(function (c) { return c[0] === r.categoria; })) f.elements.categoria.value = r.categoria; fill();
+        if (!ui.catPre && !ui.soc && r.categoria && CATS.some(function (c) { return c[0] === r.categoria; })) f.elements.categoria.value = r.categoria; fill();
         set('tipo', r.tipo); set('intestatario', r.intestatario); set('numero', r.numero); set('ente', r.ente);
         set('emissione', okd(r.data_emissione)); set('note', r.note);
         if (okd(r.data_scadenza) && !f.elements.scadenza.value) { f.elements.scadenza.value = r.data_scadenza; manual = true; }
         else if (!f.elements.scadenza.value) { manual = false; auto(); }
         var t = TIPI.filter(function (x) { return x[1].toLowerCase() === f.elements.tipo.value.trim().toLowerCase(); })[0];
-        if (t) { f.elements.categoria.value = CATS[t[0]][0]; fill(); }
+        if (t && !ui.catPre && !ui.soc) { f.elements.categoria.value = CATS[t[0]][0]; fill(); }
         say('ok', 'Dati letti dal documento: controlla prima di salvare.');
       }).catch(function (e) {
         if (!document.body.contains(f)) return;
@@ -681,10 +688,10 @@ function openFile(id, dl) {
 }
 var ACT = {
   noint: function () { ui.int = ''; render(); },
-  goto: function (d) { if (ui.soc) { ui.soc = false; ui.int = ''; } ui.tab = d.v; render(); window.scrollTo(0, 0); },
-  carica: function () { ui.soc = false; $('#pick').value = ''; $('#pick').click(); },
+  goto: function (d) { ui.catPre = ''; if (ui.soc) { ui.soc = false; ui.int = ''; } ui.tab = d.v; render(); window.scrollTo(0, 0); },
+  carica: function () { ui.soc = false; ui.catPre = ''; $('#pick').value = ''; $('#pick').click(); },
   'carica-socio': function (d) { var s = db.legali.persone.filter(function (x) { return x.id === d.id; })[0]; if (!s) return; ui.int = s.nome; ui.soc = true; $('#pick').value = ''; $('#pick').click(); },
-  nuovo: function () { docForm(null, null, null); },
+  nuovo: function () { ui.catPre = ''; docForm(null, null, null); },
   apri: function (d) { dettaglio(d.id); },
   modifica: function (d) { closeModal(); docForm(docById(d.id), null, null); },
   sostituisci: function (d) {
@@ -699,6 +706,31 @@ var ACT = {
   elimina: function (d) { var x = docById(d.id); confirmBox('Eliminare «' + x.titolo + '» e il suo file? Non si può annullare.', function () { db.docs = db.docs.filter(function (z) { return z.id !== d.id; }); fdel(d.id).catch(function () { }); save(); toast('Eliminato'); }, 'Elimina'); },
   salta: function () { closeModal(); if (queue.length) next(); },
   fstato: function (d) { ui.stato = ui.stato === d.v ? null : d.v; render(); },
+  tcat: function (d) { var n = CATS[+d.v][0]; ui.chiuse[n] = !ui.chiuse[n]; render(); },
+  'tcat-tutte': function () { var tuttiChiusi = CATS.every(function (c) { return ui.chiuse[c[0]]; }); CATS.forEach(function (c) { ui.chiuse[c[0]] = !tuttiChiusi; }); render(); },
+  'carica-cat': function (d) { ui.soc = false; ui.catPre = CATS[+d.v][0]; $('#pick').value = ''; $('#pick').click(); },
+  'nuovo-cat': function (d) { ui.soc = false; ui.catPre = CATS[+d.v][0]; docForm(null, null, null); },
+  ncat: function () {
+    simpleForm('Nuova categoria', [{ k: 'nome', label: 'Nome della categoria', req: true }], {}, function (o) {
+      var n = o.nome.trim(); if (!n) return;
+      if (CATS.some(function (c) { return c[0].toLowerCase() === n.toLowerCase(); })) { toast('Esiste già una categoria con questo nome'); return; }
+      db.cats.push(n); rebuildCats(db.cats); ui.chiuse[n] = false; save(); toast('Categoria aggiunta');
+    });
+  },
+  mcat: function (d) {
+    var vecchio = CATS[+d.v][0], k = db.docs.filter(function (x) { return x.categoria === vecchio; }).length;
+    simpleForm('Categoria', [{ k: 'nome', label: 'Nome della categoria', req: true }], { nome: vecchio }, function (o) {
+      var n = o.nome.trim(); if (!n || n === vecchio) return;
+      if (CATS.some(function (c) { return c[0].toLowerCase() === n.toLowerCase(); })) { toast('Esiste già una categoria con questo nome'); return; }
+      db.cats[db.cats.indexOf(vecchio)] = n; db.docs.forEach(function (x) { if (x.categoria === vecchio) x.categoria = n; }); rebuildCats(db.cats); save(); toast('Rinominata');
+    }, '<button type="button" class="btn dng sm" data-act="delcat" data-v="' + d.v + '">Elimina</button>');
+  },
+  delcat: function (d) {
+    var vecchio = CATS[+d.v][0], k = db.docs.filter(function (x) { return x.categoria === vecchio; }).length;
+    confirmBox('Eliminare la categoria "' + vecchio + '"?' + (k ? ' I ' + k + ' documenti passano nella categoria Altro.' : ''), function () {
+      db.docs.forEach(function (x) { if (x.categoria === vecchio) x.categoria = 'Altro'; }); db.cats = db.cats.filter(function (n) { return n !== vecchio; }); rebuildCats(db.cats); save(); toast('Categoria eliminata');
+    }, 'Elimina');
+  },
   fcat: function (d) { ui.cat = d.v; render(); },
   cp: function (d) { copy(d.v); },
   chiudi: closeModal,
