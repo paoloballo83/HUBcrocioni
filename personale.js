@@ -61,7 +61,7 @@ function riepilogo(p, A) {
 
 /* ---- viste */
 function render() {
-  var A = arch(), h = '<div class="dhead" style="align-items:center"><h1 style="flex:1">Personale</h1><button class="btn" data-act="nuova">+ Persona</button></div>';
+  var A = arch(), h = '<div class="dhead" style="align-items:center"><h1 style="flex:1">Personale</h1>' + (P.persone.length ? '<button class="btn sec2 sm" data-act="pdftutti">PDF di tutti</button>' : '') + '<button class="btn" data-act="nuova">+ Persona</button></div>';
   var righe = P.persone.map(function (p) { return { p: p, r: riepilogo(p, A) }; });
   var prob = righe.filter(function (x) { return x.r.sc || x.r.ur; }).length;
   if (prob) h += '<div class="banner ' + (righe.some(function (x) { return x.r.sc; }) ? 'red' : 'org') + '"><div class="bt">' + prob + (prob === 1 ? ' persona con attestati scaduti o in scadenza' : ' persone con attestati scaduti o in scadenza') + '<small>Apri la scheda per vedere quali.</small></div></div>';
@@ -112,9 +112,91 @@ function scheda(id) {
       return '<div class="kv"><div style="cursor:default"><div class="k">' + esc(d.tipo || 'Documento') + (d.numero ? ' · n. ' + esc(d.numero) : '') + '</div><div class="v">' + (d.scadenza ? fmt(d.scadenza) : 'Nessuna scadenza') + '</div></div><span class="pill ' + col[s] + '">' + giorniTxt(d) + '</span></div>';
     }).join('') + '</div>' : '<p class="muted small">Nessun attestato collegato a questo nome.</p>') +
     (r.man.length ? '<div class="banner amb" style="margin-bottom:12px"><div class="bt">Mancano nell\'archivio<small>' + esc(r.man.join(', ')) + '</small></div></div>' : '') +
-    '<div class="bar-actions"><a class="btn sm" href="archivio.html">Vai all\'Archivio</a><button class="btn sm sec2" data-act="mod" data-id="' + esc(id) + '">Modifica</button></div>' +
+    '<div class="bar-actions"><button class="btn sm" data-act="pdf" data-id="' + esc(id) + '">Scarica PDF</button><a class="btn sm sec2" href="archivio.html">Vai all\'Archivio</a><button class="btn sm sec2" data-act="mod" data-id="' + esc(id) + '">Modifica</button></div>' +
     '<div class="foot" style="justify-content:space-between"><button class="btn dng sm" data-act="del" data-id="' + esc(id) + '">Elimina</button><button class="btn sec2" data-act="chiudi">Chiudi</button></div>');
 }
+/* ---- PDF */
+var PDF_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+function loadPdfLib() {
+  if (window.jspdf) return Promise.resolve();
+  return new Promise(function (ok, ko) { var t = document.createElement('script'); t.src = PDF_CDN; t.onload = ok; t.onerror = function () { ko(new Error('rete')); }; document.head.appendChild(t); });
+}
+function logoData() {
+  return new Promise(function (ok) {
+    var i = new Image();
+    i.onload = function () { var c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0); ok({ d: c.toDataURL('image/png'), w: i.naturalWidth, h: i.naturalHeight }); };
+    i.onerror = function () { ok(null); }; i.src = 'logo.png';
+  });
+}
+var BLU = [26, 44, 128];
+function paginaPdf(pdf, p, A, logo, num, tot) {
+  var r = riepilogo(p, A), W = 210, L = 15, R = 195, y = 14;
+  if (logo) { var lh = 30, lw = lh * logo.w / logo.h; pdf.addImage(logo.d, 'PNG', L, y, lw, lh); }
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(15); pdf.setTextColor(BLU[0], BLU[1], BLU[2]);
+  pdf.text('EDILIZIA CROCIONI snc', R, y + 12, { align: 'right' });
+  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(90, 100, 120);
+  pdf.text('Scheda lavoratore', R, y + 19, { align: 'right' });
+  y = 52; pdf.setDrawColor(BLU[0], BLU[1], BLU[2]); pdf.setLineWidth(0.6); pdf.line(L, y - 4, R, y - 4);
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(20); pdf.setTextColor(20, 25, 45); pdf.text(p.nome, L, y + 4); y += 11;
+  if (p.mansione) { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(12); pdf.setTextColor(90, 100, 120); pdf.text(p.mansione, L, y); y += 8; }
+  y += 4;
+  function titolo(t) { pdf.setFont('helvetica', 'bold'); pdf.setFontSize(12); pdf.setTextColor(BLU[0], BLU[1], BLU[2]); pdf.text(t.toUpperCase(), L, y); pdf.setDrawColor(200, 205, 220); pdf.setLineWidth(0.3); pdf.line(L, y + 1.8, R, y + 1.8); y += 8; }
+  function nuovaPag(h) { if (y + h > 275) { pdf.addPage(); y = 20; } }
+  titolo('Dati personali');
+  var righe = [['Codice fiscale', p.cf], ['Data di nascita', p.nascita ? fmt(p.nascita) : ''], ['Data di assunzione', p.assunzione ? fmt(p.assunzione) : ''], ['Telefono', p.telefono], ['Note', p.note]].filter(function (x) { return x[1]; });
+  if (!righe.length) { pdf.setFont('helvetica', 'italic'); pdf.setFontSize(10); pdf.setTextColor(120, 125, 140); pdf.text('Nessun dato personale inserito.', L, y); y += 7; }
+  righe.forEach(function (x) {
+    var tt = pdf.splitTextToSize(String(x[1]), 120); nuovaPag(tt.length * 5.5 + 2);
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(110, 118, 140); pdf.text(x[0], L, y);
+    pdf.setFont('helvetica', 'bold'); pdf.setTextColor(20, 25, 45); pdf.text(tt, 62, y); y += tt.length * 5.5 + 1.5;
+  });
+  y += 6; nuovaPag(30); titolo('Attestati e idoneità');
+  var docs = r.docs.slice().sort(function (a, b) { var x = days(a.scadenza), z = days(b.scadenza); if (x === null) return 1; if (z === null) return -1; return x - z; });
+  if (!docs.length) { pdf.setFont('helvetica', 'italic'); pdf.setFontSize(10); pdf.setTextColor(120, 125, 140); pdf.text('Nessun attestato collegato a questa persona.', L, y); y += 7; }
+  else {
+    var cols = [[L, 'Documento'], [88, 'Numero'], [118, 'Emissione'], [142, 'Scadenza'], [166, 'Stato']];
+    pdf.setFillColor(BLU[0], BLU[1], BLU[2]); pdf.rect(L, y - 5, R - L, 7.5, 'F');
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(255, 255, 255);
+    cols.forEach(function (c) { pdf.text(c[1], c[0] + 1.5, y); }); y += 6;
+    docs.forEach(function (d, i) {
+      var st = stato(d, A.avviso), col = st === 'scaduto' ? [200, 30, 30] : st === 'urgente' ? [210, 110, 0] : st === 'valido' ? [20, 130, 60] : [110, 118, 140];
+      var nome = pdf.splitTextToSize(String(d.tipo || 'Documento'), 68), num = pdf.splitTextToSize(String(d.numero || '-'), 28);
+      var stt = pdf.splitTextToSize(st === 'senza' ? 'Senza scadenza' : giorniTxt(d), 28);
+      var n = Math.max(nome.length, num.length, stt.length), h = n * 4.6 + 3;
+      nuovaPag(h);
+      if (i % 2 === 0) { pdf.setFillColor(242, 244, 250); pdf.rect(L, y - 4.2, R - L, h, 'F'); }
+      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(20, 25, 45); pdf.text(nome, cols[0][0] + 1.5, y);
+      pdf.setFont('helvetica', 'normal'); pdf.text(num, cols[1][0] + 1.5, y);
+      pdf.text(d.emissione ? fmt(d.emissione) : '-', cols[2][0] + 1.5, y); pdf.text(d.scadenza ? fmt(d.scadenza) : '-', cols[3][0] + 1.5, y);
+      pdf.setFont('helvetica', 'bold'); pdf.setTextColor(col[0], col[1], col[2]); pdf.text(stt, cols[4][0] + 1.5, y);
+      y += h;
+    });
+  }
+  if (r.man.length) {
+    y += 6; nuovaPag(24); titolo('Da integrare');
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(180, 90, 0);
+    pdf.text('Non risultano in archivio: ' + r.man.join(', ') + '.', L, y);
+  }
+}
+function creaPdf(persone) {
+  toast('Preparo il PDF...');
+  return Promise.all([loadPdfLib(), logoData()]).then(function (v) {
+    var A = arch(), pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), logo = v[1], inizi = [];
+    persone.forEach(function (p, i) { if (i) pdf.addPage(); inizi.push(pdf.getNumberOfPages()); paginaPdf(pdf, p, A, logo, i + 1, persone.length); });
+    var tot = pdf.getNumberOfPages(), oggi = new Date(), data = pad(oggi.getDate()) + '/' + pad(oggi.getMonth() + 1) + '/' + oggi.getFullYear();
+    for (var k = 1; k <= tot; k++) {
+      pdf.setPage(k); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor(130, 135, 150);
+      pdf.setDrawColor(200, 205, 220); pdf.setLineWidth(0.3); pdf.line(15, 284, 195, 284);
+      pdf.text('Edilizia Crocioni snc - Generato il ' + data, 15, 289); pdf.text('Pagina ' + k + ' di ' + tot, 195, 289, { align: 'right' });
+    }
+    return pdf;
+  });
+}
+function scaricaPdf(persone, nomeFile) {
+  creaPdf(persone).then(function (pdf) { pdf.save(nomeFile); toast('PDF scaricato'); }, function () { toast('Per creare il PDF serve la connessione a internet'); });
+}
+function slug(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, ''); }
+
 var ACT = {
   nuova: function () { form(null); },
   apri: function (d) { scheda(d.id); },
@@ -125,6 +207,8 @@ var ACT = {
     openModal('<h2>Conferma</h2><p>Eliminare la scheda di ' + esc(p.nome) + '? Gli attestati nell\'Archivio non vengono toccati.</p><div class="foot"><button class="btn sec2" data-act="chiudi">Annulla</button><button class="btn dng" id="y">Elimina</button></div>');
     $('#y').addEventListener('click', function () { P.persone = P.persone.filter(function (x) { return x.id !== d.id; }); closeModal(); save(); toast('Eliminata'); });
   },
+  pdf: function (d) { var p = P.persone.filter(function (x) { return x.id === d.id; })[0]; if (p) scaricaPdf([p], 'Scheda-' + slug(p.nome) + '.pdf'); },
+  pdftutti: function () { if (!P.persone.length) return; var l = P.persone.slice().sort(function (a, b) { return a.nome.localeCompare(b.nome, 'it'); }); scaricaPdf(l, 'Schede-personale-Crocioni.pdf'); },
   cp: function (d) { copy(d.v); },
   chiudi: closeModal
 };
