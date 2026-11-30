@@ -150,6 +150,19 @@ function avvia(accesso) {
 }
 function esci() { if (S.auth) S.auth.signOut(); lsSet('sync_on', '0'); S.stato = 'spento'; S.ascolto = false; mostra('spento'); }
 
+
+/* spazio occupato */
+function mb(n) { return n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : (n / 1e6).toFixed(n < 1e7 ? 1 : 0) + ' MB'; }
+function spazio() {
+  var d = leggiDocs().filter(function (x) { return x.file && x.file.size; }), tot = 0;
+  d.forEach(function (x) { tot += +x.file.size || 0; });
+  var online = Math.round(tot * 1.34), perc = Math.min(100, Math.round(online / 1073741824 * 100));
+  var t = d.length + ' file · ' + mb(tot) + ' · online ~' + mb(online) + ' su 1 GB (' + perc + '%)';
+  if (S.dispositivo) t += ' · su questo dispositivo ' + mb(S.dispositivo);
+  return t;
+}
+try { if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(function (e) { S.dispositivo = e.usage || 0; mostra(S.stato === 'attivo' ? 'ok' : 'spento'); }); } catch (e) { }
+
 /* riquadro di stato */
 function mostra(tipo, msg) {
   var el = document.getElementById('syncbox'); if (!el) return;
@@ -157,7 +170,7 @@ function mostra(tipo, msg) {
   var u = S.utente ? ' · ' + S.utente.replace(/</g, '') : '', ult = +ls('sync_ultimo') || 0;
   var riga = { spento: 'Non attiva', collego: 'Mi collego…', invio: 'Salvo online…', ok: 'Attiva' + u + (ult ? ' · salvato alle ' + new Date(ult).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : ''), file: msg || 'Sincronizzo i file…', errore: msg || 'Errore di sincronizzazione' }[tipo] || '';
   var colore = tipo === 'errore' ? '#ff8f8f' : tipo === 'ok' ? '#5fd49a' : '#aab6dd';
-  el.innerHTML = '<div class="box" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px"><div style="flex:1;min-width:180px"><b>Sincronizzazione</b><div class="small" style="color:' + colore + '">' + riga + '</div></div>' +
+  el.innerHTML = '<div class="box" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px"><div style="flex:1;min-width:180px"><b>Sincronizzazione</b><div class="small" style="color:' + colore + '">' + riga + '</div><div class="small" style="color:#aab6dd;margin-top:2px">' + spazio() + '</div></div>' +
     (S.stato === 'attivo' ? '<button class="btn sm sec2" id="sy-ora">Sincronizza ora</button><button class="btn sm sec2" id="sy-esci">Esci</button>' : '<button class="btn sm" id="sy-entra">Accedi con Google</button>') + '</div>';
   var b = document.getElementById('sy-entra'); if (b) b.onclick = function () { avvia(true); };
   b = document.getElementById('sy-ora'); if (b) b.onclick = function () { invia(); };
