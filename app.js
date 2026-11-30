@@ -70,8 +70,8 @@ var _db;
 function odb() {
   if (_db) return _db;
   _db = new Promise(function (ok, ko) {
-    var r = indexedDB.open('archivio_ditta', 1);
-    r.onupgradeneeded = function () { r.result.createObjectStore('files'); };
+    var r = indexedDB.open('archivio_ditta', 2);
+    r.onupgradeneeded = function () { var s = r.result.objectStoreNames; if (!s.contains('files')) r.result.createObjectStore('files'); if (!s.contains('meta')) r.result.createObjectStore('meta'); };
     r.onsuccess = function () { ok(r.result); }; r.onerror = function () { ko(r.error); };
   });
   return _db;
@@ -79,6 +79,7 @@ function odb() {
 function tx(mode, fn) { return odb().then(function (d) { return new Promise(function (ok, ko) { var t = d.transaction('files', mode), st = t.objectStore('files'), req = fn(st); t.oncomplete = function () { ok(req && req.result); }; t.onerror = function () { ko(t.error); }; t.onabort = function () { ko(t.error); }; }); }); }
 function fput(id, blob) { return tx('readwrite', function (s) { return s.put(blob, id); }); }
 function fget(id) { return tx('readonly', function (s) { return s.get(id); }); }
+function mtx(mode, fn) { return odb().then(function (d) { return new Promise(function (ok, ko) { var t = d.transaction('meta', mode), req = fn(t.objectStore('meta')); t.oncomplete = function () { ok(req && req.result); }; t.onerror = function () { ko(t.error); }; t.onabort = function () { ko(t.error); }; }); }); }
 function fdel(id) { return tx('readwrite', function (s) { return s.delete(id); }); }
 
 /* ---------------------------------------------------------------- dati */
@@ -131,7 +132,7 @@ var CLIP = '<svg class="clip" viewBox="0 0 24 24" aria-label="con file"><path d=
 function viewDoc() {
   var c = conteggi(), n = db.docs.length;
   var h = '<div class="dhead" style="align-items:center"><h1 style="flex:1">Documenti</h1><button class="btn sec2 sm" data-act="nuovo">Senza file</button><button class="btn" data-act="carica">+ Carica file</button></div>';
-  if (ui.int) h += '<div class="banner amb"><div class="bt">Stai caricando attestati per ' + esc(ui.int) + '<small>Il nome viene inserito da solo in ogni documento nuovo.</small></div><div class="ba"><button class="btn sm sec2" data-act="noint">Smetti</button></div></div>';
+  if (ui.int) h += '<div class="banner org"><div class="bt">Stai caricando attestati per ' + esc(ui.int) + '<small>Il nome viene inserito da solo in ogni documento nuovo.</small></div><div class="ba"><button class="btn sm sec2" data-act="noint">Smetti</button></div></div>';
   if (!n) {
     return h + '<div class="empty"><h3>Qui metti tutti i documenti della ditta</h3><p>Attestati dei corsi, SOA, ISO, White List, DURC, polizze, visure. Carichi i file e l\'archivio legge i dati e le scadenze, poi ti avvisa prima che scadano.</p>' +
       '<button class="btn" data-act="carica">Carica i primi file</button><button class="btn sec2" data-act="nuovo">Aggiungi senza file</button></div>';
@@ -142,8 +143,10 @@ function viewDoc() {
       '<small>Rinnova prima della data indicata.</small></div><div class="ba"><button class="btn sm" data-act="fstato" data-v="' + (c.scaduto ? 'scaduto' : 'urgente') + '">Mostra</button><button class="btn sm sec2" data-act="ics">Aggiungi al calendario</button></div></div>';
   }
   var giorni = db.settings.lastBackup ? Math.floor((Date.now() - db.settings.lastBackup) / 86400000) : null;
-  if (db.docs.some(function (d) { return d.file; }) && (giorni === null || giorni > 30)) {
-    h += '<div class="banner amb"><div class="bt">' + (giorni === null ? 'Non hai ancora fatto un backup' : 'Ultimo backup ' + giorni + ' giorni fa') + '<small>I file sono su questo dispositivo: scarica una copia di sicurezza.</small></div><div class="ba"><button class="btn sm sec2" data-act="backup">Fai il backup</button></div></div>';
+  var autoOk = FSA && AUTO.handle && AUTO.perm === 'granted';
+  if (FSA && AUTO.handle && AUTO.perm !== 'granted') h += '<div class="banner org"><div class="bt">Backup automatico in attesa<small>Tocca per dare il permesso alla cartella, poi il salvataggio parte da solo.</small></div><div class="ba"><button class="btn sm" data-act="autorizza">Autorizza</button></div></div>';
+  if (!autoOk && !(FSA && AUTO.handle) && db.docs.some(function (d) { return d.file; }) && (giorni === null || giorni > 14)) {
+    h += '<div class="banner org"><div class="bt">' + (giorni === null ? 'Non hai ancora fatto un backup' : 'Ultimo backup ' + giorni + ' giorni fa') + '<small>I file sono su questo dispositivo: scarica una copia di sicurezza.</small></div><div class="ba"><button class="btn sm sec2" data-act="backup">Fai il backup</button></div></div>';
   }
   h += '<div class="tiles">' + [['scaduto', 'Scaduti'], ['urgente', 'In scadenza'], ['valido', 'Validi'], ['senza', 'Senza scadenza']].map(function (t) {
     var cls = { scaduto: 't-scaduto', urgente: 't-urgente', valido: 't-prossimo', senza: 't-nodata' }[t[0]];
@@ -197,6 +200,14 @@ function viewAltro() {
   h += '<div class="box"><h3>Lettura automatica dei documenti</h3><p class="muted small">Quando carichi un file, l\'archivio può leggerlo e compilare titolo, intestatario, numero, ente e date. Serve la tua chiave API Anthropic, salvata solo su questo dispositivo. Senza chiave compili i dati a mano.</p>' +
     '<label>Chiave API<input id="apikey" type="password" autocomplete="off" placeholder="sk-ant-…" value="' + esc(key) + '"></label>' +
     '<label>Modello<input id="model" value="' + esc(db.settings.model) + '"></label><button class="btn sm" data-act="salva-ai">Salva</button></div>';
+  var fr = +localStorage.getItem('archivio_auto_freq') || 7, last = +localStorage.getItem('archivio_auto_last') || 0;
+  h += '<div class="box"><h3>Backup automatico</h3>' + (!FSA ?
+    '<p class="muted small">Da questo dispositivo non si può scegliere una cartella. Qui usa "Scarica il backup". Il salvataggio automatico si attiva dal PC, con Chrome o Edge.</p>' :
+    !AUTO.handle ? '<p class="muted small">Il programma salva da solo una copia completa (dati, documenti e schede del personale) in una cartella che scegli tu. Se la cartella sta dentro Google Drive o OneDrive sul PC, la copia finisce anche online.</p><div class="bar-actions"><button class="btn sm" data-act="scegli-cartella">Scegli la cartella</button></div>' :
+    '<p class="small">Cartella: <b>' + esc(AUTO.name) + '</b><br><span class="muted">Ultimo salvataggio automatico: ' + (last ? new Date(last).toLocaleString('it-IT') : 'ancora nessuno') + (AUTO.perm !== 'granted' ? ' · permesso da confermare' : '') + '</span></p>' +
+    '<label>Quanto spesso<select id="freq"><option value="1"' + (fr === 1 ? ' selected' : '') + '>Ogni giorno</option><option value="7"' + (fr === 7 ? ' selected' : '') + '>Ogni settimana</option><option value="30"' + (fr === 30 ? ' selected' : '') + '>Ogni mese</option></select></label>' +
+    '<div class="bar-actions">' + (AUTO.perm !== 'granted' ? '<button class="btn sm" data-act="autorizza">Autorizza</button>' : '<button class="btn sm" data-act="auto-ora">Salva ora</button>') + '<button class="btn sm sec2" data-act="scegli-cartella">Cambia cartella</button><button class="btn sm dng" data-act="auto-off">Disattiva</button></div>' +
+    '<p class="hint">Si conservano le ultime 8 copie. Quando apri il sito, Chrome può chiederti di confermare l\'accesso alla cartella con un tocco.</p>') + '</div>';
   h += '<div class="box"><h3>Backup e ripristino</h3><p class="muted small">Il backup è un file ZIP con tutti i dati e i documenti. Serve anche per passare l\'archivio a un altro dispositivo.</p>' +
     '<div class="bar-actions"><button class="btn sm" data-act="backup">Scarica il backup</button><button class="btn sm sec2" data-act="importa">Ripristina da file</button></div>' +
     '<p class="hint">' + (db.settings.lastBackup ? 'Ultimo backup: ' + new Date(db.settings.lastBackup).toLocaleDateString('it-IT') : 'Nessun backup fatto finora') + '</p></div>';
@@ -380,26 +391,58 @@ function ics() {
   L.push('END:VCALENDAR');
   download(new Blob([L.join('\r\n')], { type: 'text/calendar' }), 'scadenze-crocioni.ics'); toast(l.length + ' scadenze nel file del calendario');
 }
+var JSZIP = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+function persLS() { try { return localStorage.getItem('personale_v1') || ''; } catch (e) { return ''; } }
+function creaZip() {
+  return loadScript(JSZIP).then(function () {
+    var z = new window.JSZip(); z.file('dati.json', JSON.stringify(db, null, 1)); z.file('personale.json', persLS() || '{"persone":[]}');
+    return Promise.all(db.docs.filter(function (d) { return d.file; }).map(function (d) { return fget(d.id).then(function (b) { if (b) z.file('files/' + d.id, b); }); })).then(function () { return z.generateAsync({ type: 'blob' }); });
+  });
+}
 function backup() {
   toast('Preparo il backup…');
-  loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js').then(function () {
-    var z = new window.JSZip(); z.file('dati.json', JSON.stringify(db, null, 1));
-    return Promise.all(db.docs.filter(function (d) { return d.file; }).map(function (d) { return fget(d.id).then(function (b) { if (b) z.file('files/' + d.id, b); }); })).then(function () { return z.generateAsync({ type: 'blob' }); });
-  }).then(function (blob) {
+  creaZip().then(function (blob) {
     download(blob, 'archivio-ditta-' + iso(today()) + '.zip'); db.settings.lastBackup = Date.now(); save(); toast('Backup scaricato');
   }).catch(function () {
-    download(new Blob([JSON.stringify(db, null, 1)], { type: 'application/json' }), 'archivio-ditta-dati-' + iso(today()) + '.json');
+    var per = null; try { per = JSON.parse(persLS()); } catch (e) { }
+    download(new Blob([JSON.stringify(Object.assign({}, db, { personale: per }), null, 1)], { type: 'application/json' }), 'archivio-ditta-dati-' + iso(today()) + '.json');
     toast('Senza rete scarico solo i dati, non i file');
   });
 }
+
+/* ---- backup automatico in una cartella (Chrome/Edge da PC) */
+var FSA = !!window.showDirectoryPicker, AUTO = { handle: null, name: '', perm: '' };
+function autoDue() { var last = +localStorage.getItem('archivio_auto_last') || 0, f = +localStorage.getItem('archivio_auto_freq') || 7; return Date.now() - last > f * 86400000 - 3600000; }
+function autoInit() {
+  if (!FSA) return;
+  mtx('readonly', function (s) { return s.get('cartella'); }).then(function (h) {
+    if (!h) return; AUTO.handle = h; AUTO.name = h.name || 'cartella scelta';
+    return h.queryPermission({ mode: 'readwrite' }).then(function (p) { AUTO.perm = p; render(); if (p === 'granted') autoRun(false); });
+  }).catch(function () { });
+}
+async function pulisciVecchi(h) {
+  var nomi = []; for await (var e of h.values()) { if (e.kind === 'file' && /^archivio-ditta-\d{4}-\d{2}-\d{2}\.zip$/.test(e.name)) nomi.push(e.name); }
+  nomi.sort(); while (nomi.length > 8) await h.removeEntry(nomi.shift());
+}
+function autoRun(force) {
+  if (!AUTO.handle || (!force && !autoDue())) return;
+  creaZip().then(function (blob) {
+    return AUTO.handle.getFileHandle('archivio-ditta-' + iso(today()) + '.zip', { create: true }).then(function (fh) { return fh.createWritable(); })
+      .then(function (w) { return w.write(blob).then(function () { return w.close(); }); }).then(function () { return pulisciVecchi(AUTO.handle); });
+  }).then(function () {
+    localStorage.setItem('archivio_auto_last', String(Date.now())); db.settings.lastBackup = Date.now(); save(); toast('Backup automatico salvato');
+  }).catch(function () { toast('Backup automatico non riuscito'); });
+}
+
 function importa() {
   var inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.zip,.json,application/zip,application/json';
   inp.addEventListener('change', function () {
     var f = inp.files[0]; if (!f) return;
-    var go = function (nuovo, files) {
+    var go = function (nuovo, files, pj) {
       var haDati = db.docs.length + db.ditta.length;
       var fatto = function () {
         db = nuovo; var p = Promise.resolve();
+        if (pj) { try { JSON.parse(pj); localStorage.setItem('personale_v1', pj); } catch (e) { } }
         Object.keys(files || {}).forEach(function (id) { p = p.then(function () { return fput(id, files[id]); }); });
         p.then(function () { save(); toast('Dati importati'); }, function () { save(); toast('Dati importati, alcuni file no'); });
       };
@@ -413,15 +456,16 @@ function importa() {
         var j = z.file('dati.json'); if (!j) throw new Error('x');
         return j.async('string').then(function (t) {
           var nuovo = normalize(JSON.parse(t)), files = {};
+          var pz = z.file('personale.json');
           return Promise.all(nuovo.docs.filter(function (d) { return d.file && z.file('files/' + d.id); }).map(function (d) {
             return z.file('files/' + d.id).async('blob').then(function (b) { files[d.id] = new Blob([b], { type: d.file.type }); });
-          })).then(function () { go(nuovo, files); });
+          })).then(function () { return pz ? pz.async('string') : null; }).then(function (pj) { go(nuovo, files, pj); });
         });
       }).catch(function () { toast('File di backup non valido o rete assente'); });
     }
     function leggiJson() {
       var r = new FileReader();
-      r.onload = function () { try { go(normalize(JSON.parse(r.result)), {}); } catch (e) { toast('File non valido'); } };
+      r.onload = function () { try { var d = JSON.parse(r.result); go(normalize(d), {}, d.personale ? JSON.stringify(d.personale) : null); } catch (e) { toast('File non valido'); } };
       r.readAsText(f);
     }
   });
@@ -474,6 +518,14 @@ var ACT = {
     CAMPI_DITTA.forEach(function (c) { if (have.indexOf(c.toLowerCase()) < 0) { db.ditta.push({ id: uid(), label: c, value: '' }); n++; } });
     save(); toast(n ? n + ' campi aggiunti' : 'Hai già tutti i campi');
   },
+  'scegli-cartella': function () {
+    window.showDirectoryPicker({ mode: 'readwrite' }).then(function (h) {
+      return mtx('readwrite', function (s) { return s.put(h, 'cartella'); }).then(function () { AUTO.handle = h; AUTO.name = h.name || 'cartella scelta'; AUTO.perm = 'granted'; autoRun(true); render(); });
+    }).catch(function (e) { if (e && e.name !== 'AbortError') toast('Cartella non utilizzabile'); });
+  },
+  autorizza: function () { if (!AUTO.handle) return; AUTO.handle.requestPermission({ mode: 'readwrite' }).then(function (p) { AUTO.perm = p; render(); if (p === 'granted') autoRun(false); else toast('Permesso non concesso'); }).catch(function () { toast('Permesso non concesso'); }); },
+  'auto-ora': function () { autoRun(true); },
+  'auto-off': function () { mtx('readwrite', function (s) { return s.delete('cartella'); }).then(function () { AUTO = { handle: null, name: '', perm: '' }; render(); toast('Backup automatico disattivato'); }); },
   ics: ics, backup: backup, importa: importa,
   'salva-avviso': function () { var v = parseInt($('#avviso').value, 10); if (!(v > 0)) { toast('Inserisci un numero di giorni'); return; } db.settings.avviso = v; save(); toast('Salvato'); },
   'salva-ai': function () { var k = $('#apikey').value.trim(); try { if (k) localStorage.setItem(AKEY, k); else localStorage.removeItem(AKEY); } catch (e) { } db.settings.model = $('#model').value.trim() || MODEL_DEFAULT; save(); toast('Salvato'); },
@@ -486,6 +538,7 @@ document.addEventListener('click', function (ev) {
   a({ v: t.getAttribute('data-v'), id: t.getAttribute('data-id') });
 });
 document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !$('#modal').hidden) closeModal(); });
+document.addEventListener('change', function (ev) { if (ev.target.id === 'freq') { try { localStorage.setItem('archivio_auto_freq', ev.target.value); } catch (e) { } toast('Salvato'); } });
 document.addEventListener('input', function (ev) {
   if (ev.target.id === 'q') { ui.q = ev.target.value; var pos = ev.target.selectionStart; render(); var q = $('#q'); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (e) { } } }
 });
@@ -493,7 +546,7 @@ $('#pick').addEventListener('change', function (ev) { if (!ev.target.dataset.ski
 
 /* ---------------------------------------------------------------- avvio */
 try { ui.int = (new URLSearchParams(location.search).get('int') || '').trim(); } catch (e) { }
-load(); publish(); render();
+load(); publish(); render(); autoInit();
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { }
 if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(function () { });
 })();
