@@ -1,9 +1,9 @@
 /* Sincronizzazione tra dispositivi con Firebase (accesso Google + Firestore).
-   Sincronizza solo i dati (documenti con scadenze, dati ditta, personale, POS, impostazioni).
-   I file allegati (PDF e foto) restano sul dispositivo dove li carichi. */
+   Sincronizza tutto: dati (archivio, ditta, personale, POS, impostazioni, e-mail, password, chiave AI)
+   e i file allegati (PDF e foto), spezzati in blocchi da ~600 KB dentro Firestore (nessun piano a pagamento). */
 (function () {
 'use strict';
-var KEYS = { archivio_ditta_v1: 'archivio', personale_v1: 'personale', pos_v1: 'pos', piattaforma_email: 'email', piattaforma_delpass: 'delpass' };
+var KEYS = { archivio_ditta_v1: 'archivio', personale_v1: 'personale', pos_v1: 'pos', piattaforma_email: 'email', piattaforma_delpass: 'delpass', archivio_ditta_apikey: 'apikey' };
 var FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
 var S = { stato: 'spento', utente: '', applicando: false, db: null, auth: null, timer: null, ascolto: false };
 var setItem = Storage.prototype.setItem, removeItem = Storage.prototype.removeItem, getItem = Storage.prototype.getItem;
@@ -30,6 +30,47 @@ function sdk() {
   if (window.firebase && firebase.firestore && firebase.auth) return Promise.resolve();
   return carica(FB + 'firebase-app-compat.js').then(function () { return Promise.all([carica(FB + 'firebase-auth-compat.js'), carica(FB + 'firebase-firestore-compat.js')]); });
 }
+
+/* ---- file allegati (IndexedDB <-> Firestore a blocchi) ---- */
+var BLK = 600000;
+function idb() { return new Promise(function (ok, ko) { var r = indexedDB.open('archivio_ditta', 2); r.onupgradeneeded = function () { var n = r.result.objectStoreNames; if (!n.contains('files')) r.result.createObjectStore('files'); if (!n.contains('meta')) r.result.createObjectStore('meta'); }; r.onsuccess = function () { ok(r.result); }; r.onerror = function () { ko(r.error); }; }); }
+function fget(id) { return idb().then(function (d) { return new Promise(function (ok, ko) { var q = d.transaction('files', 'readonly').objectStore('files').get(id); q.onsuccess = function () { ok(q.result || null); }; q.onerror = function () { ko(q.error); }; }); }); }
+function fput(id, b) { return idb().then(function (d) { return new Promise(function (ok, ko) { var t = d.transaction('files', 'readwrite'); t.objectStore('files').put(b, id); t.oncomplete = function () { ok(); }; t.onerror = function () { ko(t.error); }; }); }); }
+function b64(blob) { return new Promise(function (ok, ko) { var r = new FileReader(); r.onload = function () { ok(String(r.result).split(',')[1] || ''); }; r.onerror = function () { ko(r.error); }; r.readAsDataURL(blob); }); }
+function daB64(s) { var bin = atob(s), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+function leggiDocs() { try { var a = JSON.parse(ls('archivio_ditta_v1') || 'null'); return a && Array.isArray(a.docs) ? a.docs : []; } catch (e) { return []; } }
+function cancellaRemoto(id, n) { var p = []; for (var i = 0; i < n; i++) p.push(S.db.collection('azienda_filedata').doc(id + '__' + i).delete()); return Promise.all(p).then(function () { return S.db.collection('azienda_filemeta').doc(id).delete(); }); }
+function su(d, blob) {
+  var n = Math.max(1, Math.ceil(blob.size / BLK)), seq = Promise.resolve();
+  for (var i = 0; i < n; i++) (function (i) { seq = seq.then(function () { return b64(blob.slice(i * BLK, (i + 1) * BLK)); }).then(function (x) { return S.db.collection('azienda_filedata').doc(d.id + '__' + i).set({ b: x, id: d.id, n: i }); }); })(i);
+  return seq.then(function () { return S.db.collection('azienda_filemeta').doc(d.id).set({ n: n, size: d.file.size, name: d.file.name || '', type: d.file.type || 'application/octet-stream', t: Date.now(), by: dev() }); });
+}
+function giu(d, m) {
+  var parti = [], seq = Promise.resolve();
+  for (var i = 0; i < m.n; i++) (function (i) { seq = seq.then(function () { return S.db.collection('azienda_filedata').doc(d.id + '__' + i).get(); }).then(function (s) { if (!s.exists) throw new Error('blocco mancante'); parti.push(daB64(s.data().b)); }); })(i);
+  return seq.then(function () { return fput(d.id, new Blob(parti, { type: m.type || 'application/octet-stream' })); });
+}
+function sincFile() {
+  if (S.stato !== 'attivo' || !S.db) return Promise.resolve();
+  if (S.fileBusy) { S.fileAncora = true; return Promise.resolve(); }
+  S.fileBusy = true;
+  var docs = leggiDocs().filter(function (d) { return d.file && d.id; }), tutti = leggiDocs(), seq = Promise.resolve(), fatti = 0;
+  docs.forEach(function (d) {
+    seq = seq.then(function () {
+      return Promise.all([S.db.collection('azienda_filemeta').doc(d.id).get(), fget(d.id)]).then(function (r) {
+        var m = r[0].exists ? r[0].data() : null, loc = r[1], locOk = loc && loc.size === d.file.size, remOk = m && m.size === d.file.size;
+        if (locOk && !remOk) { mostra('file', 'Carico i file online… ' + d.file.name); return (m ? cancellaRemoto(d.id, m.n) : Promise.resolve()).then(function () { return su(d, loc); }).then(function () { fatti++; }); }
+        if (!locOk && remOk) { mostra('file', 'Scarico i file… ' + d.file.name); return giu(d, m).then(function () { fatti++; }); }
+      });
+    }).catch(function () { S.fileErr = true; });
+  });
+  /* pulizia: file online di documenti che non esistono più */
+  if (tutti.length) seq = seq.then(function () { return S.db.collection('azienda_filemeta').get(); }).then(function (q) {
+    var ids = {}; tutti.forEach(function (d) { ids[d.id] = 1; }); var p = [];
+    q.forEach(function (s) { if (!ids[s.id]) p.push(cancellaRemoto(s.id, s.data().n || 1)); }); return Promise.all(p);
+  }).catch(function () { });
+  return seq.then(function () { S.fileBusy = false; mostra(S.fileErr ? 'errore' : 'ok', S.fileErr ? 'Alcuni file non sono stati sincronizzati: riprovo al prossimo salvataggio.' : ''); S.fileErr = false; if (S.fileAncora) { S.fileAncora = false; return sincFile(); } });
+}
 function docRef(n) { return S.db.collection('azienda').doc(n); }
 
 function invia() {
@@ -38,7 +79,7 @@ function invia() {
     var v = ls(k), t = tLoc(k); if (v === null) v = '';
     return docRef(KEYS[k]).set({ v: v, t: t || Date.now(), by: dev() });
   });
-  return Promise.all(p).then(function () { lsSet('sync_ultimo', String(Date.now())); mostra('ok'); }, function () { mostra('errore'); });
+  return Promise.all(p).then(function () { lsSet('sync_ultimo', String(Date.now())); mostra('ok'); return sincFile(); }, function () { mostra('errore'); });
 }
 function applica(k, v, t) {
   S.applicando = true;
@@ -73,7 +114,7 @@ function primoAllineamento() {
       conflitto.push(x);
     });
     daApplicare.forEach(function (x) { applica(x.k, x.d.v, x.d.t); });
-    var fine = function () { return (daInviare ? invia() : Promise.resolve()).then(function () { ascolta(); if (daApplicare.length) ricarica(); }); };
+    var fine = function () { return (daInviare ? invia() : Promise.resolve()).then(function () { ascolta(); sincFile(); if (daApplicare.length) ricarica(); }); };
     if (!conflitto.length) return fine();
     return new Promise(function (ok) {
       var m = document.getElementById('modal'); var box = document.createElement('div');
@@ -114,7 +155,7 @@ function mostra(tipo, msg) {
   var el = document.getElementById('syncbox'); if (!el) return;
   if (!conf()) { el.innerHTML = ''; return; }
   var u = S.utente ? ' · ' + S.utente.replace(/</g, '') : '', ult = +ls('sync_ultimo') || 0;
-  var riga = { spento: 'Non attiva', collego: 'Mi collego…', invio: 'Salvo online…', ok: 'Attiva' + u + (ult ? ' · salvato alle ' + new Date(ult).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : ''), errore: msg || 'Errore di sincronizzazione' }[tipo] || '';
+  var riga = { spento: 'Non attiva', collego: 'Mi collego…', invio: 'Salvo online…', ok: 'Attiva' + u + (ult ? ' · salvato alle ' + new Date(ult).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : ''), file: msg || 'Sincronizzo i file…', errore: msg || 'Errore di sincronizzazione' }[tipo] || '';
   var colore = tipo === 'errore' ? '#ff8f8f' : tipo === 'ok' ? '#5fd49a' : '#aab6dd';
   el.innerHTML = '<div class="box" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px"><div style="flex:1;min-width:180px"><b>Sincronizzazione</b><div class="small" style="color:' + colore + '">' + riga + '</div></div>' +
     (S.stato === 'attivo' ? '<button class="btn sm sec2" id="sy-ora">Sincronizza ora</button><button class="btn sm sec2" id="sy-esci">Esci</button>' : '<button class="btn sm" id="sy-entra">Accedi con Google</button>') + '</div>';
@@ -122,7 +163,8 @@ function mostra(tipo, msg) {
   b = document.getElementById('sy-ora'); if (b) b.onclick = function () { invia(); };
   b = document.getElementById('sy-esci'); if (b) b.onclick = esci;
 }
-window.HubSync = { mostra: function () { mostra(S.stato === 'attivo' ? 'ok' : 'spento'); }, avvia: avvia };
+document.addEventListener('visibilitychange', function () { if (!document.hidden) sincFile(); });
+window.HubSync = { files: sincFile, mostra: function () { mostra(S.stato === 'attivo' ? 'ok' : 'spento'); }, avvia: avvia };
 document.addEventListener('DOMContentLoaded', function () { mostra(on() ? 'collego' : 'spento'); });
 window.addEventListener('load', function () { if (conf() && on()) avvia(false); else mostra('spento'); });
 })();
