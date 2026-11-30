@@ -3,7 +3,7 @@
    e i file allegati (PDF e foto), spezzati in blocchi da ~600 KB dentro Firestore (nessun piano a pagamento). */
 (function () {
 'use strict';
-var KEYS = { archivio_ditta_v1: 'archivio', personale_v1: 'personale', pos_v1: 'pos', piattaforma_email: 'email', piattaforma_delpass: 'delpass', archivio_ditta_apikey: 'apikey' };
+var KEYS = { archivio_ditta_v1: 'archivio', personale_v1: 'personale', piattaforma_email: 'email', piattaforma_delpass: 'delpass', archivio_ditta_apikey: 'apikey' };
 var FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
 var S = { stato: 'spento', utente: '', applicando: false, db: null, auth: null, timer: null, ascolto: false };
 var setItem = Storage.prototype.setItem, removeItem = Storage.prototype.removeItem, getItem = Storage.prototype.getItem;
