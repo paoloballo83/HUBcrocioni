@@ -213,7 +213,7 @@ function boxIban() {
 }
 function viewDitta() {
   var h = '<div class="dhead"><h1 style="flex:1">Dati ditta</h1><button class="btn" data-act="nditta">+ Dato</button></div>' +
-    '<p class="muted small" style="margin:-4px 0 14px">Tocca un dato per modificarlo, "Copia" per incollarlo dove ti serve.</p>' + boxLegale() + boxIban();
+    '<p class="muted small" style="margin:-4px 0 14px">Tocca un dato per modificarlo, "Copia" per incollarlo dove ti serve.</p>' + '<div class="duo">' + boxLegale() + boxSoci() + '</div>' + boxIban();
   if (!db.ditta.length) {
     return h + '<div class="empty"><h3>Nessun dato inserito</h3><p>Partita IVA, posizioni INPS e INAIL, SOA, ISO e gli altri dati che ti chiedono di continuo.</p><button class="btn" data-act="campi">Inserisci i campi tipici</button><button class="btn sec2" data-act="importa">Importa dati</button></div>';
   }
@@ -227,7 +227,7 @@ function viewDitta() {
 
 
 function boxSoci() {
-  var h = '<div class="box"><h3>Documenti personali dei soci</h3><p class="muted small">Carta d\'identità, patente, codice fiscale e altri documenti dei soci. Restano qui e non compaiono nell\'elenco Documenti, ma le scadenze vengono controllate lo stesso.</p>';
+  var h = '<div class="box"><h3>Documenti personali dei soci</h3><p class="muted small">Carta d\'identità, patente, codice fiscale e altri documenti dei soci. Non compaiono nell\'elenco Documenti, ma le scadenze vengono controllate lo stesso.</p>';
   db.legali.persone.forEach(function (s) {
     var t = String(s.nome).toLowerCase().split(/\s+/).filter(Boolean);
     var l = db.docs.filter(function (d) { var x = String(d.intestatario || '').toLowerCase().split(/\s+/); return isSocio(d) && t.every(function (w) { return x.indexOf(w) >= 0; }); });
@@ -243,7 +243,7 @@ function boxSoci() {
 }
 function viewAltro() {
   var key = localStorage.getItem(AKEY) || '';
-  var h = '<h1>Impostazioni</h1>' + boxSoci();
+  var h = '<h1>Impostazioni</h1>';
   h += '<div class="box"><h3>Avvisi di scadenza</h3><label>Giorni di preavviso<input id="avviso" type="number" min="1" max="365" value="' + db.settings.avviso + '"></label>' +
     '<div class="bar-actions"><button class="btn sm" data-act="salva-avviso">Salva</button><button class="btn sm sec2" data-act="ics">Scarica scadenze per il calendario</button></div>' +
     '<p class="hint">Il file del calendario crea un evento per ogni scadenza, con promemoria ' + db.settings.avviso + ' giorni prima, 7 giorni prima e il giorno stesso alle 8. Aprilo dal telefono o dal PC per aggiungerli.</p></div>';
