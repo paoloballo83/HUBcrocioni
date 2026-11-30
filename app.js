@@ -234,11 +234,12 @@ function boxIban() {
 }
 function viewDitta() {
   var h = '<div class="dhead"><h1 style="flex:1">Dati ditta</h1><button class="btn" data-act="nditta">+ Dato</button></div>' +
+    '<div class="bar-actions"><button class="btn sm" data-act="pdfditta">PDF / Invia per e-mail</button><button class="btn sm sec2" data-act="copiatutto">Copia tutto</button><button class="btn sm sec2" data-act="campi">Aggiungi campi mancanti</button></div>' +
     '<p class="muted small" style="margin:-4px 0 14px">Tocca un dato per modificarlo, "Copia" per incollarlo dove ti serve.</p>' + '<div class="duo">' + boxLegale() + boxSoci() + '</div>' + boxIban();
   if (!db.ditta.length) {
     return h + '<div class="empty"><h3>Nessun dato inserito</h3><p>Partita IVA, posizioni INPS e INAIL, SOA, ISO e gli altri dati che ti chiedono di continuo.</p><button class="btn" data-act="campi">Inserisci i campi tipici</button><button class="btn sec2" data-act="importa">Importa dati</button></div>';
   }
-  h += '<div class="bar-actions"><button class="btn sm" data-act="pdfditta">PDF / Invia per e-mail</button><button class="btn sm sec2" data-act="copiatutto">Copia tutto</button><button class="btn sm sec2" data-act="campi">Aggiungi campi mancanti</button></div><div class="list">' +
+  h += '<div class="list">' +
     db.ditta.map(function (x) {
       return '<div class="kv"><div data-act="mditta" data-id="' + esc(x.id) + '"><div class="k">' + esc(x.label) + '</div><div class="v' + (x.value ? '' : ' nil') + '">' + (x.value ? esc(x.value) : 'Da inserire') + '</div></div>' +
         (x.value ? '<button class="btn sm sec2 cp" data-act="copia" data-id="' + esc(x.id) + '">Copia</button>' : '') + '</div>';
