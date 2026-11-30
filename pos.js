@@ -178,8 +178,8 @@ function creaPdf(p) {
     function titolo(t) { nuova(22); sez++; pdf.setFillColor(BLU[0], BLU[1], BLU[2]); pdf.rect(L, y - 5.5, R - L, 9, 'F'); pdf.setFillColor(245, 158, 11); pdf.rect(L, y - 5.5, 2.2, 9, 'F');
       pdf.setFont('helvetica', 'bold'); pdf.setFontSize(11.5); pdf.setTextColor(255, 255, 255); pdf.text(sez + '. ' + t.toUpperCase(), L + 5, y + 0.8); y += 11; }
     function sub(t) { nuova(14); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(11); pdf.setTextColor(BLU[0], BLU[1], BLU[2]); pdf.text(t, L, y); pdf.setDrawColor(200, 205, 220); pdf.setLineWidth(0.3); pdf.line(L, y + 1.8, R, y + 1.8); y += 7; }
-    function kv(k, val) { if (!val) return; var tt = pdf.splitTextToSize(String(val), 104); nuova(tt.length * 5 + 2); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9.5); pdf.setTextColor(110, 118, 140); pdf.text(k, L, y);
-      pdf.setFont('helvetica', 'bold'); pdf.setTextColor(20, 25, 45); pdf.text(tt, 90, y); y += tt.length * 5 + 1.2; }
+    function kv(k, val) { if (!val) return; var tt = pdf.splitTextToSize(String(val), 100), kk = (pdf.setFont('helvetica', 'normal'), pdf.setFontSize(9.5), pdf.splitTextToSize(String(k), 68)), n = Math.max(tt.length, kk.length); nuova(n * 5 + 2); pdf.setTextColor(110, 118, 140); pdf.text(kk, L, y);
+      pdf.setFont('helvetica', 'bold'); pdf.setTextColor(20, 25, 45); pdf.text(tt, 90, y); y += n * 5 + 1.2; }
     function elenco(arr) { (arr || []).forEach(function (x) { var tt = pdf.splitTextToSize(String(x), R - L - 7); nuova(tt.length * 4.8 + 1); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9.5); pdf.setTextColor(30, 35, 55); pdf.text('-', L + 2, y); pdf.text(tt, L + 6, y); y += tt.length * 4.8 + 0.8; }); }
     function tabella(cols, righe) {
       var head = function () { pdf.setFillColor(BLU[0], BLU[1], BLU[2]); pdf.rect(L, y - 4.5, R - L, 7, 'F'); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8.5); pdf.setTextColor(255, 255, 255); var x = L; cols.forEach(function (c) { pdf.text(c[0], x + 1.5, y); x += c[1]; }); y += 5.5; };

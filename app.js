@@ -484,9 +484,9 @@ function creaPdfDitta(dati, docs) {
     if (dati.length) {
       titolo('Dati ditta');
       dati.forEach(function (x) {
-        var tt = pdf.splitTextToSize(String(x.value), 120); nuova(tt.length * 5.5 + 2);
-        pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(110, 118, 140); pdf.text(x.label, L, y);
-        pdf.setFont('helvetica', 'bold'); pdf.setTextColor(20, 25, 45); pdf.text(tt, 62, y); y += tt.length * 5.5 + 1.5;
+        pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); var kk = pdf.splitTextToSize(String(x.label), 56), tt = pdf.splitTextToSize(String(x.value), 112), n = Math.max(kk.length, tt.length); nuova(n * 5.5 + 2);
+        pdf.setTextColor(110, 118, 140); pdf.text(kk, L, y);
+        pdf.setFont('helvetica', 'bold'); pdf.setTextColor(20, 25, 45); pdf.text(tt, 76, y); y += n * 5.5 + 1.5;
       });
       y += 6;
     }
