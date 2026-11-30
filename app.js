@@ -84,7 +84,7 @@ function fdel(id) { return tx('readwrite', function (s) { return s.delete(id); }
 
 /* ---------------------------------------------------------------- dati */
 var db, ui = { tab: 'doc', cat: 'tutte', stato: null, q: '', int: '' }, queue = [], qn = 0, qtot = 0;
-function empty() { return { v: 2, docs: [], ditta: [], legali: null, settings: { avviso: 60, model: MODEL_DEFAULT, lastBackup: 0 } }; }
+function empty() { return { v: 2, docs: [], ditta: [], legali: null, iban: [], settings: { avviso: 60, model: MODEL_DEFAULT, lastBackup: 0 } }; }
 function normalize(d) {
   var e = empty(); d = d || {};
   e.docs = Array.isArray(d.docs) ? d.docs : []; e.ditta = Array.isArray(d.ditta) ? d.ditta : [];
@@ -92,6 +92,9 @@ function normalize(d) {
   e.settings = { avviso: +s.avviso > 0 ? +s.avviso : 60, model: s.model || MODEL_DEFAULT, lastBackup: +s.lastBackup || 0 };
   var lg = d.legali || {}; e.legali = { sel: lg.sel || '', persone: Array.isArray(lg.persone) && lg.persone.length ? lg.persone : [{ id: 'leg-alberto', nome: 'Crocioni Alberto', nascita: '', cf: '', residenza: '' }, { id: 'leg-stefano', nome: 'Crocioni Stefano', nascita: '', cf: '', residenza: '' }] };
   if (!e.legali.persone.some(function (x) { return x.id === e.legali.sel; })) e.legali.sel = e.legali.persone[0].id;
+  e.iban = Array.isArray(d.iban) ? d.iban : [];
+  while (e.iban.length < 4) e.iban.push({ id: uid(), banca: '', iban: '' });
+  e.iban.forEach(function (x) { x.id = x.id || uid(); });
   e.docs.forEach(function (x) { x.id = x.id || uid(); });
   e.ditta.forEach(function (x) { x.id = x.id || uid(); });
   return e;
@@ -194,9 +197,18 @@ function boxLegale() {
     }).join('') + '</div><div class="bar-actions" style="margin-top:10px"><button class="btn sm sec2" data-act="modleg">Modifica dati</button><button class="btn sm sec2" data-act="copialeg">Copia tutti i dati</button></div></div>';
   return h;
 }
+
+function ibanFmt(s) { return String(s || '').replace(/\s+/g, '').toUpperCase().replace(/(.{4})/g, '$1 ').trim(); }
+function ibanVoci() { return db.iban.filter(function (x) { return x.iban; }).map(function (x, i) { return ['IBAN' + (x.banca ? ' ' + x.banca : ' ' + (i + 1)), ibanFmt(x.iban)]; }); }
+function boxIban() {
+  return '<div class="box"><div style="display:flex;align-items:center;gap:8px"><h3 style="flex:1;margin:0">IBAN</h3><button class="btn sm sec2" data-act="niban">+ IBAN</button></div><div class="list" style="margin-top:10px">' +
+    db.iban.map(function (x, i) {
+      return '<div class="kv"><div data-act="modiban" data-id="' + esc(x.id) + '"><div class="k">' + esc(x.banca || 'IBAN ' + (i + 1)) + '</div><div class="v' + (x.iban ? '' : ' nil') + '">' + (x.iban ? esc(ibanFmt(x.iban)) : 'Da inserire') + '</div></div>' + (x.iban ? '<button class="btn sm sec2 cp" data-act="copiaval" data-v="' + esc(ibanFmt(x.iban)) + '">Copia</button>' : '') + '</div>';
+    }).join('') + '</div></div>';
+}
 function viewDitta() {
   var h = '<div class="dhead"><h1 style="flex:1">Dati ditta</h1><button class="btn" data-act="nditta">+ Dato</button></div>' +
-    '<p class="muted small" style="margin:-4px 0 14px">Tocca un dato per modificarlo, "Copia" per incollarlo dove ti serve.</p>' + boxLegale();
+    '<p class="muted small" style="margin:-4px 0 14px">Tocca un dato per modificarlo, "Copia" per incollarlo dove ti serve.</p>' + boxLegale() + boxIban();
   if (!db.ditta.length) {
     return h + '<div class="empty"><h3>Nessun dato inserito</h3><p>Partita IVA, posizioni INPS e INAIL, SOA, ISO e gli altri dati che ti chiedono di continuo.</p><button class="btn" data-act="campi">Inserisci i campi tipici</button><button class="btn sec2" data-act="importa">Importa dati</button></div>';
   }
@@ -484,7 +496,7 @@ function creaPdfDitta(dati, docs) {
     return pdf;
   });
 }
-function datiPdf() { return db.ditta.filter(function (x) { return x.value; }).concat(legaleVoci().map(function (x, i) { return { id: 'leg' + i, label: x[0], value: x[1] }; })); }
+function datiPdf() { return db.ditta.filter(function (x) { return x.value; }).concat(legaleVoci().map(function (x, i) { return { id: 'leg' + i, label: x[0], value: x[1] }; })).concat(ibanVoci().map(function (x, i) { return { id: 'ib' + i, label: x[0], value: x[1] }; })); }
 function dialogoPdfDitta() {
   var dati = datiPdf(), docs = db.docs.slice().sort(function (a, b) { return String(a.tipo || '').localeCompare(String(b.tipo || ''), 'it'); });
   var chk = function (nm, val, lab, on) { return '<label><input type="checkbox" name="' + nm + '" value="' + esc(val) + '"' + (on ? ' checked' : '') + '>' + lab + '</label>'; };
@@ -665,7 +677,14 @@ var ACT = {
   },
   eliminad: function (d) { db.ditta = db.ditta.filter(function (z) { return z.id !== d.id; }); closeModal(); save(); toast('Eliminato'); },
   copia: function (d) { var x = db.ditta.filter(function (z) { return z.id === d.id; })[0]; if (x) copy(x.value); },
-  copiatutto: function () { copy(db.ditta.filter(function (x) { return x.value; }).map(function (x) { return x.label + ': ' + x.value; }).concat(legaleVoci().map(function (x) { return x[0] + ': ' + x[1]; })).join('\n')); },
+  copiatutto: function () { copy(db.ditta.filter(function (x) { return x.value; }).map(function (x) { return x.label + ': ' + x.value; }).concat(legaleVoci().map(function (x) { return x[0] + ': ' + x[1]; })).concat(ibanVoci().map(function (x) { return x[0] + ': ' + x[1]; })).join('\n')); },
+  niban: function () { var n = { id: uid(), banca: '', iban: '' }; db.iban.push(n); ACT.modiban({ id: n.id }); },
+  modiban: function (d) {
+    var x = db.iban.filter(function (y) { return y.id === d.id; })[0]; if (!x) return;
+    simpleForm('IBAN', [{ k: 'banca', label: 'Banca o descrizione (es. Intesa, conto cantieri)' }, { k: 'iban', label: 'IBAN' }], x, function (o) { x.banca = o.banca; x.iban = o.iban.replace(/\s+/g, '').toUpperCase(); save(); toast('Salvato'); },
+      db.iban.length > 4 ? '<button type="button" class="btn dng sm" data-act="deliban" data-id="' + esc(x.id) + '">Elimina</button>' : '');
+  },
+  deliban: function (d) { db.iban = db.iban.filter(function (y) { return y.id !== d.id; }); closeModal(); save(); },
   sceglileg: function (d) { db.legali.sel = d.id; save(); },
   copiaval: function (d) { copy(d.v); },
   copialeg: function () { copy(legaleVoci().map(function (x) { return x[0] + ': ' + x[1]; }).join('\n')); },
