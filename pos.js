@@ -95,7 +95,7 @@ function vistaScheda() {
     blocco('Lavoratori in cantiere', null, (pers.length ? '<div class="checks" style="margin-top:10px">' + pers.map(function (x) { return '<label><input type="checkbox" data-act="lav-pers" data-id="' + esc(x.id) + '"' + (p.lavoratori.indexOf(x.id) >= 0 ? ' checked' : '') + '>' + esc(x.nome) + (x.mansione ? ' <span class="muted small">' + esc(x.mansione) + '</span>' : '') + '</label>'; }).join('') + '</div>' : '<p class="muted small">Nessuna persona nel modulo Personale.</p>') +
       '<label style="margin-top:10px">Altri presenti (autonomi, subappaltatori: uno per riga)<textarea id="extra">' + esc(p.extra || '') + '</textarea></label>') +
     (p.interf ? blocco('Interferenze (dal PSC)', null, '<p class="small">' + esc(p.interf) + '</p>') : '') +
-    '<div class="bar-actions"><button class="btn" data-act="pdf">Scarica il POS in PDF</button><button class="btn dng sm" data-act="elimina">Elimina</button></div>';
+    '<div class="bar-actions"><button class="btn" data-act="docx">Scarica Word (modificabile)</button><button class="btn sec2" data-act="pdf">Scarica PDF</button><button class="btn dng sm" data-act="elimina">Elimina</button></div>';
   $('#main').innerHTML = h;
   var ex = $('#extra'); if (ex) ex.addEventListener('input', function () { p.extra = ex.value; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } });
 }
@@ -256,6 +256,76 @@ function creaPdf(p) {
   });
 }
 
+
+/* ---- Word modificabile (.docx) */
+function creaDocx(p) {
+  return Promise.all([window.docx ? 0 : loadScript('docx.js'), logoData()]).then(function (v) {
+    var D = window.docx, logo = v[1], A = arch(), ruolo = function (k) { return S.ruoli[k] || ''; };
+    var BL = '1B3A6B', GRY = '5A6478', col = { alto: 'C81E1E', medio: 'D26E00', basso: '14823C' };
+    var rs = ''; A.ditta.forEach(function (x) { if (x.value && /ragione sociale/i.test(x.label)) rs = x.value; }); rs = rs || 'EDILIZIA CROCIONI snc';
+    var T = function (t, o) { o = o || {}; return new D.TextRun({ text: String(t == null ? '' : t), bold: !!o.b, italics: !!o.i, color: o.c, size: o.s || 20, font: 'Arial' }); };
+    var P = function (t, o) { o = o || {}; return new D.Paragraph({ children: [T(t, o)], spacing: { after: o.after == null ? 80 : o.after, before: o.before || 0 }, alignment: o.al }); };
+    var multi = function (t, o) { return String(t || '').split('\n').filter(Boolean).map(function (r) { return P(r, o); }); };
+    var sez = 0, out = [];
+    var H = function (t) { sez++; out.push(new D.Paragraph({ children: [T(sez + '. ' + t.toUpperCase(), { b: 1, c: 'FFFFFF', s: 23 })], shading: { type: D.ShadingType.CLEAR, fill: BL, color: 'auto' }, spacing: { before: 280, after: 140 }, keepNext: true, border: { left: { style: D.BorderStyle.SINGLE, size: 24, color: 'F59E0B', space: 6 } } })); };
+    var Sub = function (t) { out.push(new D.Paragraph({ children: [T(t, { b: 1, c: BL, s: 22 })], spacing: { before: 200, after: 80 }, keepNext: true, border: { bottom: { style: D.BorderStyle.SINGLE, size: 4, color: 'C8CDDC', space: 2 } } })); };
+    var bul = function (arr) { (arr || []).forEach(function (x) { out.push(new D.Paragraph({ children: [T(x)], bullet: { level: 0 }, spacing: { after: 40 } })); }); };
+    var nob = { style: D.BorderStyle.NONE, size: 0, color: 'FFFFFF' }, nobs = { top: nob, bottom: nob, left: nob, right: nob };
+    var thin = { style: D.BorderStyle.SINGLE, size: 4, color: 'C8CDDC' }, bord = { top: thin, bottom: thin, left: thin, right: thin };
+    var cell = function (txt, w, o) { o = o || {}; return new D.TableCell({ width: { size: w, type: D.WidthType.PERCENTAGE }, borders: o.nb ? nobs : bord, shading: o.fill ? { type: D.ShadingType.CLEAR, fill: o.fill, color: 'auto' } : undefined, margins: { top: 50, bottom: 50, left: 90, right: 90 },
+      children: String(txt == null ? '' : txt).split('\n').map(function (r) { return new D.Paragraph({ children: [T(r, { b: o.b, c: o.c, s: o.s || 18 })], spacing: { after: 20 } }); }) }); };
+    var kvt = function (pairs) { var r = pairs.filter(function (x) { return x[1]; }); if (!r.length) return; out.push(new D.Table({ width: { size: 100, type: D.WidthType.PERCENTAGE }, rows: r.map(function (x) { return new D.TableRow({ children: [cell(x[0], 34, { nb: 1, c: '6E768C', s: 19 }), cell(x[1], 66, { nb: 1, b: 1, s: 19 })] }); }) })); out.push(P('', { after: 60 })); };
+    var tab = function (cols, rows) { out.push(new D.Table({ width: { size: 100, type: D.WidthType.PERCENTAGE }, rows: [new D.TableRow({ tableHeader: true, children: cols.map(function (c) { return cell(c[0], c[1], { fill: BL, c: 'FFFFFF', b: 1, s: 17 }); }) })].concat(rows.map(function (r, i) { return new D.TableRow({ cantSplit: true, children: r.map(function (c, k) { return cell(c.t, cols[k][1], { b: c.b, c: c.c, fill: i % 2 ? undefined : 'F2F4FA' }); }) }); })) })); out.push(P('', { after: 80 })); };
+    /* copertina */
+    if (logo) { var bin = atob(logo.d.split(',')[1]), u8 = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); var lw = 170, lh = Math.round(lw * logo.h / logo.w); out.push(new D.Paragraph({ children: [new D.ImageRun({ data: u8, type: 'png', transformation: { width: lw, height: lh } })], spacing: { after: 300 } })); }
+    out.push(new D.Paragraph({ children: [T('PIANO OPERATIVO', { b: 1, c: BL, s: 60 })], spacing: { before: 600, after: 0 } }));
+    out.push(new D.Paragraph({ children: [T('DI SICUREZZA', { b: 1, c: BL, s: 60 })], spacing: { after: 200 } }));
+    out.push(P('Artt. 89 comma 1 lett. h) e 96 comma 1 lett. g) - Allegato XV punto 3.2 - D.Lgs. 81/2008 e s.m.i.', { c: GRY, s: 20, after: 300 }));
+    out.push(P(rs, { b: 1, s: 26, c: BL, after: 400 }));
+    out.push(P('CANTIERE', { b: 1, c: GRY, s: 18, after: 0 })); out.push(P(p.c.denominazione || p.c.indirizzo || '-', { b: 1, s: 30, c: BL, after: 0 })); if (p.c.denominazione && p.c.indirizzo) out.push(P(p.c.indirizzo, { c: GRY, s: 22 }));
+    if (p.f.committente) { out.push(P('COMMITTENTE', { b: 1, c: GRY, s: 18, after: 0, before: 240 })); multi(p.f.committente, { b: 1, s: 24 }).forEach(function (x) { out.push(x); }); }
+    out.push(P('Data di redazione: ' + fmt(iso(new Date())), { c: GRY, before: 240 }));
+    out.push(new D.Paragraph({ children: [new D.PageBreak()] }));
+    H('Dati identificativi dell\'impresa esecutrice'); kvt(A.ditta.filter(function (x) { return x.value; }).map(function (x) { return [x.label, x.value]; }));
+    H('Organizzazione della sicurezza in impresa'); kvt(RUOLI.slice(0, 7).map(function (r) { return [r[1], ruolo(r[0]).replace(/\n/g, ', ')]; }));
+    H('Dati del cantiere'); kvt(CAMPI_C.map(function (c) { return [c[1], p.c[c[0]]]; }));
+    H('Figure di riferimento del cantiere'); kvt(CAMPI_F.map(function (c) { return [c[1], p.f[c[0]]]; }));
+    H('Lavoratori impiegati in cantiere');
+    var pers = persone().filter(function (x) { return p.lavoratori.indexOf(x.id) >= 0; });
+    var cc = function (c) { return c[0].toString(16).padStart(2, '0') + c[1].toString(16).padStart(2, '0') + c[2].toString(16).padStart(2, '0'); };
+    if (pers.length) tab([['Lavoratore', 24], ['Mansione', 16], ['Formazione generale', 20], ['Formazione specifica', 20], ['Idoneità sanitaria', 20]], pers.map(function (x) {
+      var d = docsDi(x.nome, A), g = statoAtt(d, OBBL[0][1], A.avviso), s = statoAtt(d, OBBL[1][1], A.avviso), i = statoAtt(d, OBBL[2][1], A.avviso);
+      return [{ t: x.nome, b: 1 }, { t: x.mansione || '-' }, { t: g.t, c: cc(g.c), b: 1 }, { t: s.t, c: cc(s.c), b: 1 }, { t: i.t, c: cc(i.c), b: 1 }];
+    })); else out.push(P('Nessun lavoratore selezionato.', { i: 1, c: GRY }));
+    if (ruolo('soci')) { Sub('Soci'); bul(lines(ruolo('soci'))); }
+    var altri = lines([ruolo('autonomi'), p.extra].filter(Boolean).join('\n')); if (altri.length) { Sub('Lavoratori autonomi e altri presenti'); bul(altri); }
+    H('Descrizione delle lavorazioni e valutazione dei rischi');
+    out.push(P('Per ogni lavorazione sono indicati fasi, attrezzature, rischi con relativo livello e misure di prevenzione e protezione, da attuare in coordinamento con il PSC.', { i: 1, c: GRY }));
+    p.lav.forEach(function (l, i) {
+      Sub((i + 1) + '. ' + (l.nome || 'Lavorazione')); if (l.descrizione) out.push(P(l.descrizione));
+      if ((l.fasi || []).length) { out.push(P('Fasi di lavoro', { b: 1, c: BL, after: 40 })); bul(l.fasi); }
+      if ((l.attrezzature || []).length) { out.push(P('Attrezzature e macchine', { b: 1, c: BL, after: 40, before: 80 })); bul(l.attrezzature); }
+      if ((l.rischi || []).length) { out.push(P('', { after: 40 })); tab([['Rischio', 26], ['Livello', 10], ['Misure di prevenzione e protezione', 64]], l.rischi.map(function (r) { return [{ t: r.rischio, b: 1 }, { t: String(r.livello || '').toUpperCase(), c: col[r.livello] || col.medio, b: 1 }, { t: r.misure }]; })); }
+      if ((l.dpi || []).length) { out.push(P('DPI', { b: 1, c: BL, after: 40 })); bul(l.dpi); }
+    });
+    if (p.interf) { H('Interferenze e coordinamento (dal PSC)'); multi(p.interf).forEach(function (x) { out.push(x); }); }
+    H('Gestione delle emergenze e primo soccorso');
+    out.push(P('Chi rileva una situazione di emergenza avvisa subito il preposto o il datore di lavoro e, se necessario, chiama il numero unico di emergenza 112. Le vie di esodo e le uscite devono restare libere. In cantiere devono essere presenti e accessibili la cassetta di primo soccorso e i mezzi di estinzione, secondo quanto previsto dal PSC.'));
+    kvt([['Addetti emergenze e antincendio', ruolo('emergenze').replace(/\n/g, ', ')], ['Addetti primo soccorso', ruolo('soccorso').replace(/\n/g, ', ')]]);
+    H('Firme');
+    out.push(P('Il presente POS è redatto dall\'impresa esecutrice ai sensi dell\'art. 96 del D.Lgs. 81/2008 e messo a disposizione del Coordinatore per l\'esecuzione e dei lavoratori.', { c: GRY, after: 240 }));
+    [['Il Datore di lavoro', ruolo('datore')], ['L\'RSPP', ruolo('rspp')], ['L\'RLS', ruolo('rls')], ['Per presa visione il CSE', p.f.cse]].forEach(function (f) {
+      out.push(new D.Paragraph({ children: [T(f[0], { b: 1, c: BL }), T(f[1] ? '   ' + String(f[1]).replace(/\n/g, ', ') : '', { c: GRY })], spacing: { before: 280, after: 0 } }));
+      out.push(new D.Paragraph({ children: [T('_____________________________________________')], alignment: D.AlignmentType.RIGHT }));
+    });
+    var doc = new D.Document({ creator: rs, title: 'POS - ' + (p.c.denominazione || ''), styles: { default: { document: { run: { font: 'Arial', size: 20 } } } },
+      sections: [{ properties: { page: { margin: { top: 1000, bottom: 1000, left: 1000, right: 1000 } } },
+        footers: { default: new D.Footer({ children: [new D.Paragraph({ children: [T('POS - ' + (p.c.denominazione || p.c.indirizzo || '') + ' - ' + rs + '    Pagina ', { c: '828796', s: 16 }), new D.TextRun({ children: [D.PageNumber.CURRENT], color: '828796', size: 16, font: 'Arial' })], alignment: D.AlignmentType.CENTER })] }) },
+        children: out }] });
+    return D.Packer.toBlob(doc);
+  });
+}
+
 /* ---- azioni */
 var ACT = {
   nuovo: dialogoNuovo, ruoli: dialogoRuoli, chiudi: closeModal,
@@ -267,6 +337,7 @@ var ACT = {
   'del-l': function (d) { var p = cur(); p.lav.splice(+d.id, 1); closeModal(); save(); },
   'lav-pers': function (d, t) { var p = cur(), i = p.lavoratori.indexOf(d.id); if (t.checked && i < 0) p.lavoratori.push(d.id); if (!t.checked && i >= 0) p.lavoratori.splice(i, 1); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } },
   elimina: function () { var p = cur(); openModal('<h2>Conferma</h2><p>Eliminare questo POS?</p><div class="foot"><button class="btn sec2" data-act="chiudi">Annulla</button><button class="btn dng" id="y">Elimina</button></div>'); $('#y').addEventListener('click', function () { S.pos = S.pos.filter(function (x) { return x.id !== p.id; }); ui = { v: 'list', id: null }; closeModal(); save(); }); },
+  docx: function () { var p = cur(); toast('Preparo il file Word…'); creaDocx(p).then(function (b) { download(b, 'POS-' + slug(p.c.denominazione || p.c.indirizzo || p.nome) + '.docx'); toast('Word scaricato: lo apri e lo modifichi'); }, function (e) { console.error(e); toast('Non riesco a creare il file Word'); }); },
   pdf: function () { var p = cur(); toast('Preparo il PDF…'); creaPdf(p).then(function (pdf) { pdf.save('POS-' + slug(p.c.denominazione || p.c.indirizzo || p.nome) + '.pdf'); toast('PDF scaricato'); }, function () { toast('Per creare il PDF serve la connessione a internet'); }); }
 };
 document.addEventListener('click', function (ev) {
