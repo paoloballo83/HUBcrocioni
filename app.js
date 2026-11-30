@@ -94,7 +94,8 @@ function normalize(d) {
   e.docs = Array.isArray(d.docs) ? d.docs : []; e.ditta = Array.isArray(d.ditta) ? d.ditta : [];
   var s = d.settings || {};
   e.settings = { avviso: +s.avviso > 0 ? +s.avviso : 60, model: s.model || MODEL_DEFAULT, lastBackup: +s.lastBackup || 0 };
-  var lg = d.legali || {}; e.legali = { sel: lg.sel || '', persone: Array.isArray(lg.persone) && lg.persone.length ? lg.persone : [{ id: 'leg-alberto', nome: 'Crocioni Alberto', nascita: '', cf: '', residenza: '' }, { id: 'leg-stefano', nome: 'Crocioni Stefano', nascita: '', cf: '', residenza: '' }] };
+  var lg = d.legali || {}; e.legali = { sel: lg.sel || '', persone: Array.isArray(lg.persone) && lg.persone.length ? lg.persone : [{ id: 'leg-alberto', nome: 'Crocioni Alberto', nascita: '', cf: '', residenza: '' }, { id: 'leg-stefano', nome: 'Crocioni Stefano', nascita: '', cf: '', residenza: '' }, { id: 'leg-giuliano', nome: 'Crocioni Giuliano', nascita: '', cf: '', residenza: '' }] };
+  if (e.legali.persone.length === 2 && e.legali.persone.every(function (x) { return x.id === 'leg-alberto' || x.id === 'leg-stefano'; })) e.legali.persone.push({ id: 'leg-giuliano', nome: 'Crocioni Giuliano', nascita: '', cf: '', residenza: '' });
   if (!e.legali.persone.some(function (x) { return x.id === e.legali.sel; })) e.legali.sel = e.legali.persone[0].id;
   e.iban = Array.isArray(d.iban) ? d.iban : [];
   while (e.iban.length < 4) e.iban.push({ id: uid(), banca: '', iban: '' });
