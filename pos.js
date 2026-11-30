@@ -35,8 +35,8 @@ function lines(s) { return String(s || '').split('\n').map(function (x) { return
 var S = { ruoli: {}, pos: [] }, ui = { v: 'list', id: null };
 function load() { try { S = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { S = {}; } S.ruoli = S.ruoli || {}; S.pos = Array.isArray(S.pos) ? S.pos : []; }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Memoria piena'); } render(); }
-function arch() { try { var a = JSON.parse(localStorage.getItem(AK)) || {}; var lg = a.legali && a.legali.persone ? a.legali.persone.filter(function (x) { return x.id === a.legali.sel; })[0] : null; return { iban: (a.iban || []).filter(function (x) { return x.iban; }), legale: lg, docs: a.docs || [], ditta: a.ditta || [], avviso: a.settings && +a.settings.avviso > 0 ? +a.settings.avviso : 30, model: a.settings && a.settings.model }; } catch (e) { return { docs: [], ditta: [], avviso: 30 }; } }
-function dittaVoci(A) { var v = A.ditta.filter(function (x) { return x.value; }).map(function (x) { return [x.label, x.value]; }), l = A.legale; if (l) { [['Legale rappresentante', l.nome], ['Data di nascita', l.nascita ? fmt(l.nascita) : ''], ['Codice fiscale', l.cf], ['Residenza', l.residenza]].forEach(function (x) { if (x[1]) v.push(x); }); } (A.iban || []).forEach(function (x, i) { v.push(['IBAN' + (x.banca ? ' ' + x.banca : ' ' + (i + 1)), String(x.iban).replace(/(.{4})/g, '$1 ').trim()]); }); return v; }
+function arch() { try { var a = JSON.parse(localStorage.getItem(AK)) || {}; var lgs = a.legali && a.legali.persone ? a.legali : { sel: '', persone: [] }; return { legali: lgs, iban: (a.iban || []).filter(function (x) { return x.iban; }), docs: a.docs || [], ditta: a.ditta || [], avviso: a.settings && +a.settings.avviso > 0 ? +a.settings.avviso : 30, model: a.settings && a.settings.model }; } catch (e) { return { docs: [], ditta: [], avviso: 30 }; } }
+function dittaVoci(A, p) { var v = A.ditta.filter(function (x) { return x.value; }).map(function (x) { return [x.label, x.value]; }), l = A.legali.persone.filter(function (x) { return x.id === ((p && p.legale) || A.legali.sel); })[0]; if (l) { [['Legale rappresentante', l.nome], ['Data di nascita', l.nascita ? fmt(l.nascita) : ''], ['Codice fiscale', l.cf], ['Residenza', l.residenza]].forEach(function (x) { if (x[1]) v.push(x); }); } (A.iban || []).forEach(function (x, i) { v.push(['IBAN' + (x.banca ? ' ' + x.banca : ' ' + (i + 1)), String(x.iban).replace(/(.{4})/g, '$1 ').trim()]); }); return v; }
 function persone() { try { return (JSON.parse(localStorage.getItem(PK)) || {}).persone || []; } catch (e) { return []; } }
 function cur() { return S.pos.filter(function (x) { return x.id === ui.id; })[0]; }
 
@@ -86,13 +86,14 @@ function vistaLista() {
 function blocco(titolo, act, corpo) { return '<div class="box"><div style="display:flex;align-items:center;gap:8px"><h3 style="flex:1;margin:0">' + titolo + '</h3>' + (act ? '<button class="btn sm sec2" data-act="' + act + '">Modifica</button>' : '') + '</div>' + corpo + '</div>'; }
 function kvh(pairs, o) { var r = pairs.filter(function (x) { return o[x[0]]; }).map(function (x) { return '<div class="kv"><div style="cursor:default"><div class="k">' + esc(x[1]) + '</div><div class="v">' + esc(o[x[0]]) + '</div></div></div>'; }).join(''); return r ? '<div class="list" style="margin-top:10px">' + r + '</div>' : '<p class="muted small">Nessun dato.</p>'; }
 function vistaScheda() {
-  var p = cur(), pers = persone();
+  var p = cur(), pers = persone(), A0 = arch();
   var h = '<div class="dhead" style="align-items:center"><button class="btn sec2 sm" data-act="lista">← Elenco</button><h1 style="flex:1;font-size:22px">' + esc(p.c.denominazione || 'POS') + '</h1></div>' +
     '<div class="banner org"><div class="bt">Bozza elaborata dall\'AI<small>Controlla ogni sezione prima di usare il POS: va verificato e firmato dal datore di lavoro.</small></div></div>' +
     blocco('Cantiere', 'mod-c', kvh(CAMPI_C, p.c)) + blocco('Figure del cantiere (dal PSC)', 'mod-f', kvh(CAMPI_F, p.f)) +
     blocco('Lavorazioni (' + p.lav.length + ')', null, '<div class="list" style="margin-top:10px">' + p.lav.map(function (l, i) {
       return '<div class="kv"><div data-act="mod-l" data-id="' + i + '"><div class="k">' + esc(l.nome || 'Lavorazione') + '</div><div class="v">' + (l.rischi || []).length + ' rischi · ' + (l.attrezzature || []).length + ' attrezzature</div></div></div>';
     }).join('') + '</div><div class="bar-actions" style="margin-top:10px"><button class="btn sm sec2" data-act="nuova-l">+ Lavorazione</button></div>') +
+    '<div class="box"><h3>Legale rappresentante in questo POS</h3><div class="bar-actions" style="margin-top:8px">' + A0.legali.persone.map(function (s) { return '<button class="btn sm ' + (s.id === (p.legale || A0.legali.sel) ? '' : 'sec2') + '" data-act="sceglileg" data-id="' + esc(s.id) + '">' + esc(s.nome) + '</button>'; }).join('') + '</div></div>' +
     blocco('Lavoratori in cantiere', null, (pers.length ? '<div class="checks" style="margin-top:10px">' + pers.map(function (x) { return '<label><input type="checkbox" data-act="lav-pers" data-id="' + esc(x.id) + '"' + (p.lavoratori.indexOf(x.id) >= 0 ? ' checked' : '') + '>' + esc(x.nome) + (x.mansione ? ' <span class="muted small">' + esc(x.mansione) + '</span>' : '') + '</label>'; }).join('') + '</div>' : '<p class="muted small">Nessuna persona nel modulo Personale.</p>') +
       '<label style="margin-top:10px">Altri presenti (autonomi, subappaltatori: uno per riga)<textarea id="extra">' + esc(p.extra || '') + '</textarea></label>') +
     (p.interf ? blocco('Interferenze (dal PSC)', null, '<p class="small">' + esc(p.interf) + '</p>') : '') +
@@ -205,7 +206,7 @@ function creaPdf(p) {
     y += 6; testo('Data di redazione: ' + fmt(iso(new Date())), { s: 10, c: GR });
     pdf.addPage(); y = 20;
     titolo('Dati identificativi dell\'impresa esecutrice');
-    dittaVoci(A).forEach(function (x) { kv(x[0], x[1]); });
+    dittaVoci(A, p).forEach(function (x) { kv(x[0], x[1]); });
     y += 3;
     titolo('Organizzazione della sicurezza in impresa');
     RUOLI.slice(0, 7).forEach(function (r) { kv(r[1], ruolo(r[0]).replace(/\n/g, ', ')); });
@@ -287,7 +288,7 @@ function creaDocx(p) {
     if (p.f.committente) { out.push(P('COMMITTENTE', { b: 1, c: GRY, s: 18, after: 0, before: 240 })); multi(p.f.committente, { b: 1, s: 24 }).forEach(function (x) { out.push(x); }); }
     out.push(P('Data di redazione: ' + fmt(iso(new Date())), { c: GRY, before: 240 }));
     out.push(new D.Paragraph({ children: [new D.PageBreak()] }));
-    H('Dati identificativi dell\'impresa esecutrice'); kvt(dittaVoci(A));
+    H('Dati identificativi dell\'impresa esecutrice'); kvt(dittaVoci(A, p));
     H('Organizzazione della sicurezza in impresa'); kvt(RUOLI.slice(0, 7).map(function (r) { return [r[1], ruolo(r[0]).replace(/\n/g, ', ')]; }));
     H('Dati del cantiere'); kvt(CAMPI_C.map(function (c) { return [c[1], p.c[c[0]]]; }));
     H('Figure di riferimento del cantiere'); kvt(CAMPI_F.map(function (c) { return [c[1], p.f[c[0]]]; }));
@@ -334,6 +335,7 @@ var ACT = {
   lista: function () { ui = { v: 'list', id: null }; render(); },
   'mod-c': function () { var p = cur(); formCampi('Dati del cantiere', CAMPI_C.map(function (c) { return [c[0], c[1], c[0] === 'descrizione_opera' ? 90 : 44]; }), p.c, function (r) { p.c = r; save(); }); },
   'mod-f': function () { var p = cur(); formCampi('Figure del cantiere', CAMPI_F.map(function (c) { return [c[0], c[1], 60]; }), p.f, function (r) { p.f = r; save(); }); },
+  sceglileg: function (d) { cur().legale = d.id; save(); },
   'mod-l': function (d) { formLav(+d.id); }, 'nuova-l': function () { formLav(null); },
   'del-l': function (d) { var p = cur(); p.lav.splice(+d.id, 1); closeModal(); save(); },
   'lav-pers': function (d, t) { var p = cur(), i = p.lavoratori.indexOf(d.id); if (t.checked && i < 0) p.lavoratori.push(d.id); if (!t.checked && i >= 0) p.lavoratori.splice(i, 1); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } },

@@ -518,7 +518,7 @@ function creaPdfDitta(dati, docs) {
     return pdf;
   });
 }
-function datiPdf() { return db.ditta.filter(function (x) { return x.value; }).concat(legaleVoci().map(function (x, i) { return { id: 'leg' + i, label: x[0], value: x[1] }; })).concat(ibanVoci().map(function (x, i) { return { id: 'ib' + i, label: x[0], value: x[1] }; })); }
+function datiPdf() { return db.ditta.filter(function (x) { return x.value; }).concat(ibanVoci().map(function (x, i) { return { id: 'ib' + i, label: x[0], value: x[1] }; })); }
 function dialogoPdfDitta() {
   var dati = datiPdf(), docs = db.docs.slice().sort(function (a, b) { return String(a.tipo || '').localeCompare(String(b.tipo || ''), 'it'); });
   var chk = function (nm, val, lab, on) { return '<label><input type="checkbox" name="' + nm + '" value="' + esc(val) + '"' + (on ? ' checked' : '') + '>' + lab + '</label>'; };
@@ -526,6 +526,7 @@ function dialogoPdfDitta() {
   var em = ''; try { em = localStorage.getItem('piattaforma_email') || ''; } catch (e) { }
   openModal('<h2>PDF dati ditta</h2><form id="frm" novalidate>' +
     '<h3 style="margin:0 0 6px">Dati ditta</h3>' + (dati.length ? tn('dt') + '<div class="checks" style="max-height:28vh;margin-bottom:14px">' + dati.map(function (x) { return chk('dt', x.id, esc(x.label) + ': <b>' + esc(x.value) + '</b>', 1); }).join('') + '</div>' : '<p class="muted small">Nessun dato compilato.</p>') +
+    '<h3 style="margin:0 0 6px">Legale rappresentante</h3><div class="checks" style="max-height:none;margin-bottom:14px"><label><input type="radio" name="lg" value="">Non inserire</label>' + db.legali.persone.map(function (s) { return '<label><input type="radio" name="lg" value="' + esc(s.id) + '"' + (s.id === db.legali.sel ? ' checked' : '') + '>' + esc(s.nome) + '</label>'; }).join('') + '</div>' +
     '<h3 style="margin:0 0 6px">Documenti e attestati (elenco con scadenze)</h3>' + (docs.length ? tn('dc') + '<div class="checks" style="max-height:28vh;margin-bottom:14px">' + docs.map(function (d) { return chk('dc', d.id, esc(d.titolo || d.tipo) + (d.intestatario ? ' · ' + esc(d.intestatario) : '') + ' <span class="muted small">' + (d.scadenza ? fmt(d.scadenza) : 'senza scadenza') + '</span> ' + (d.file ? '<span class="pill ok">📎 file</span>' : '<span class="pill">nessun file caricato</span>'), 0); }).join('') + '</div>' : '<p class="muted small">Nessun documento in archivio.</p>') +
     '<h3 style="margin:0 0 6px">Allegati</h3><div class="checks" style="max-height:none;margin-bottom:14px">' + chk('al', '1', 'Allega i file originali dei documenti scelti', 0) + '<label><input type="radio" name="md" value="uno" checked>Tutto in un unico PDF</label><label><input type="radio" name="md" value="sep">File separati</label></div><p class="hint">Gli allegati si aggiungono solo ai documenti scelti qui sopra. Word ed Excel non si possono unire al PDF: restano file separati.</p>' +
     '<label>E-mail del destinatario<input id="pdfmail" type="email" placeholder="nome@esempio.it" value="' + esc(em) + '"></label>' +
@@ -534,9 +535,10 @@ function dialogoPdfDitta() {
     ev.preventDefault();
     var vals = function (nm) { return Array.prototype.slice.call(document.querySelectorAll('#frm input[name="' + nm + '"]:checked')).map(function (i) { return i.value; }); };
     var ids = vals('dt'), dd = vals('dc'), azione = ev.submitter && ev.submitter.value, to = $('#pdfmail').value.trim();
-    if (!ids.length && !dd.length) { toast('Scegli almeno una voce'); return; }
+    var lgSel = document.querySelector('#frm input[name="lg"]:checked'), lgId = lgSel ? lgSel.value : '';
+    if (!ids.length && !dd.length && !lgId) { toast('Scegli almeno una voce'); return; }
     if ((azione === 'mail' || azione === 'gmail') && to) { try { localStorage.setItem('piattaforma_email', to); } catch (e) { } }
-    var selD = datiPdf().filter(function (x) { return ids.indexOf(x.id) >= 0 && x.value; }), selC = db.docs.filter(function (d) { return dd.indexOf(d.id) >= 0; });
+    var selD = legaleVoci(db.legali.persone.filter(function (s) { return s.id === lgId; })[0] || { }).map(function (x, i) { return { id: 'l' + i, label: x[0], value: x[1] }; }).concat(datiPdf().filter(function (x) { return ids.indexOf(x.id) >= 0 && x.value; })), selC = db.docs.filter(function (d) { return dd.indexOf(d.id) >= 0; });
     var allega = vals('al').length > 0, sep = !!document.querySelector('#frm input[name="md"][value="sep"]:checked');
     closeModal(); toast('Preparo il PDF…');
     var nome = 'Dati-ditta-Crocioni-' + iso(today()) + '.pdf', oggetto = 'Edilizia Crocioni snc - dati e documenti', corpo = 'Buongiorno,\n\nin allegato i dati e i documenti richiesti.\n\nCordiali saluti\nEdilizia Crocioni snc';
