@@ -1,5 +1,9 @@
-/* Configurazione Firebase della piattaforma.
-   Finché qui sotto c'è "null" la sincronizzazione resta spenta.
-   Dopo aver creato il progetto Firebase, sostituisci null con l'oggetto firebaseConfig
-   copiato dalla console (apiKey, authDomain, projectId, appId...). Non contiene segreti: la protezione è nelle regole di Firestore e nell'accesso con Google. */
-window.HUB_FIREBASE = null;
+/* Configurazione Firebase (non è un segreto: l'accesso è protetto dalle regole Firestore e dal login Google). */
+window.HUB_FIREBASE = {
+  apiKey: "AIzaSyBwTHthiEuEx-hR7ftFR2PfhwgtXI1wNVw",
+  authDomain: "hubcrocioni.firebaseapp.com",
+  projectId: "hubcrocioni",
+  storageBucket: "hubcrocioni.firebasestorage.app",
+  messagingSenderId: "379433198648",
+  appId: "1:379433198648:web:f712b8eb75541c9f60b2cd"
+};
