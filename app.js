@@ -190,6 +190,10 @@ function viewDoc() {
       (tutti.length ? '<div class="list">' + tutti.map(riga).join('') + '</div>' : '<div class="empty"><h3>Nessun documento</h3><p>Carica il primo file in questa categoria.</p></div>') +
       '<div class="bar-actions" style="margin-top:14px">' + (custom ? '<button class="btn sm sec2" data-act="mcat" data-v="' + catIdx + '">Rinomina</button>' : '') + (ui.catSel !== 'Altro' ? '<button class="btn sm dng" data-act="delcat" data-v="' + catIdx + '">Elimina categoria</button>' : '') + '</div>';
   }
+  h += '<div class="tiles">' + [['scaduto', 'Scaduti'], ['urgente', 'In scadenza'], ['valido', 'Validi'], ['senza', 'Senza scadenza']].map(function (t) {
+    var cls = { scaduto: 't-scaduto', urgente: 't-urgente', valido: 't-prossimo', senza: 't-nodata' }[t[0]];
+    return '<button class="tile ' + cls + (ui.stato === t[0] ? ' on' : '') + '" data-act="fstato" data-v="' + t[0] + '"><b>' + c[t[0]] + '</b><span>' + t[1] + '</span></button>';
+  }).join('') + '</div>';
   h += cercaBox;
   /* risultati di ricerca o filtro scadenze */
   if (filtro) {
