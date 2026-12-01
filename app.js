@@ -751,7 +751,8 @@ function righeScad(cat) {
   });
   var cmpS = function (a, b) { if (a.g === null && b.g === null) return 0; if (a.g === null) return 1; if (b.g === null) return -1; return a.g - b.g; };
   var cmpP = function (a, b) { return a.pers.localeCompare(b.pers, 'it') || cmpS(a, b); };
-  r.sort(ui.scadOrd === 'pers' ? cmpP : function (a, b) { return cmpS(a, b) || a.pers.localeCompare(b.pers, 'it'); });
+  var inner = ui.scadOrd === 'pers' ? cmpP : function (a, b) { return cmpS(a, b) || a.pers.localeCompare(b.pers, 'it'); };
+  r.sort(function (a, b) { return a.corso.localeCompare(b.corso, 'it') || inner(a, b); });
   return r;
 }
 function apriScad() {
@@ -759,15 +760,20 @@ function apriScad() {
   righe.forEach(function (x) { var s = stato(x.d); if (s === 'scaduto') sc++; else if (s === 'urgente') ur++; });
   var old = document.querySelector('#modal .sheet'), pos = old ? old.scrollTop : 0, col = { scaduto: 'red', urgente: 'org', valido: 'grn', senza: '' };
   openModal('<h2>Scadenziario «' + esc(cat) + '»</h2>' +
-    '<p class="muted small">Sempre aggiornato: si compone da solo con i documenti di questa cartella. ' + righe.length + ' voci · <b style="color:#ff8f8f">' + sc + ' scadute</b> · <b style="color:#ffb066">' + ur + ' in scadenza</b>. Puoi cambiare la data di scadenza direttamente qui sotto.</p>' +
-    '<div class="bar-actions" style="margin-bottom:10px"><button class="btn sm ' + (ui.scadOrd === 'pers' ? 'sec2' : '') + '" data-act="scad-ord" data-v="scad">Per scadenza</button><button class="btn sm ' + (ui.scadOrd === 'pers' ? '' : 'sec2') + '" data-act="scad-ord" data-v="pers">Per persona</button></div>' +
-    (righe.length ? '<div class="list" style="max-height:52vh;overflow:auto">' + righe.map(function (x) {
-      var st = stato(x.d);
-      return '<div class="kv" style="flex-wrap:wrap;gap:6px"><div style="flex:1;min-width:170px"><div class="k">' + esc(x.pers) + '</div><div class="v">' + esc(x.corso) + (x.d.emissione ? ' · emesso il ' + fmt(x.d.emissione) : '') + '</div></div>' +
-        '<input type="date" data-scad-id="' + esc(x.d.id) + '" value="' + esc(x.d.scadenza || '') + '" style="max-width:150px" aria-label="Scadenza">' +
-        '<span class="pill ' + col[st] + '">' + (x.d.scadenza ? giorniTxt(x.d) : 'senza scadenza') + '</span>' +
-        '<button class="btn sm sec2" data-act="scad-mod" data-id="' + esc(x.d.id) + '">Modifica</button></div>';
-    }).join('') + '</div>' : '<p class="muted">Nessun documento in questa cartella.</p>') +
+    '<p class="muted small">Diviso per tipo di corso, con tutti i dipendenti che lo hanno fatto. Sempre aggiornato: si compone da solo con i documenti di questa cartella. ' + righe.length + ' voci · <b style="color:#ff8f8f">' + sc + ' scadute</b> · <b style="color:#ffb066">' + ur + ' in scadenza</b>. Puoi cambiare la data di scadenza direttamente qui sotto.</p>' +
+    '<div class="bar-actions" style="margin-bottom:10px"><button class="btn sm ' + (ui.scadOrd === 'pers' ? 'sec2' : '') + '" data-act="scad-ord" data-v="scad">Per scadenza</button><button class="btn sm ' + (ui.scadOrd === 'pers' ? '' : 'sec2') + '" data-act="scad-ord" data-v="pers">Per nome</button></div>' +
+    (righe.length ? '<div class="list" style="max-height:52vh;overflow:auto">' + (function () {
+      var prec = null, out = '', cnt = {}; righe.forEach(function (x) { cnt[x.corso] = (cnt[x.corso] || 0) + 1; });
+      righe.forEach(function (x) {
+        if (x.corso !== prec) { prec = x.corso; out += '<div style="margin:10px 0 4px;padding:6px 10px;background:rgba(120,140,220,.18);border-radius:8px;font-weight:700">' + esc(x.corso) + ' <span class="muted small">(' + cnt[x.corso] + ')</span></div>'; }
+        var st = stato(x.d);
+        out += '<div class="kv" style="flex-wrap:wrap;gap:6px"><div style="flex:1;min-width:150px"><div class="k">' + esc(x.pers) + '</div><div class="v">' + (x.d.emissione ? 'emesso il ' + fmt(x.d.emissione) : 'data di emissione non inserita') + '</div></div>' +
+          '<input type="date" data-scad-id="' + esc(x.d.id) + '" value="' + esc(x.d.scadenza || '') + '" style="max-width:150px" aria-label="Scadenza">' +
+          '<span class="pill ' + col[st] + '">' + (x.d.scadenza ? giorniTxt(x.d) : 'senza scadenza') + '</span>' +
+          '<button class="btn sm sec2" data-act="scad-mod" data-id="' + esc(x.d.id) + '">Modifica</button></div>';
+      });
+      return out;
+    })() + '</div>' : '<p class="muted">Nessun documento in questa cartella.</p>') +
     '<div class="foot" style="flex-wrap:wrap"><button class="btn sec2" data-act="chiudi">Chiudi</button><button class="btn" data-act="scad-pdf">Scarica PDF</button></div>');
   var sh = document.querySelector('#modal .sheet'); if (sh) sh.scrollTop = pos;
   var lst = document.querySelector('#modal .list'); if (lst && old) lst.scrollTop = ui.scadScroll || 0;
@@ -787,18 +793,24 @@ function creaPdfScad(cat, righe) {
     pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(90, 100, 120); pdf.text('Scadenziario - ' + lat1(cat), R, y + 17, { align: 'right' });
     var o = new Date(); pdf.text('Aggiornato al ' + pad(o.getDate()) + '/' + pad(o.getMonth() + 1) + '/' + o.getFullYear(), R, y + 23, { align: 'right' });
     y = 48; pdf.setDrawColor(BLU[0], BLU[1], BLU[2]); pdf.setLineWidth(0.6); pdf.line(L, y - 4, R, y - 4);
-    var cols = [[L, 'Persona'], [68, 'Corso / documento'], [128, 'Emissione'], [150, 'Scadenza'], [172, 'Stato']];
+    var cols = [[L, 'Persona'], [88, 'Emissione'], [118, 'Scadenza'], [148, 'Stato']];
     var head = function () { pdf.setFillColor(BLU[0], BLU[1], BLU[2]); pdf.rect(L, y - 5, R - L, 7.5, 'F'); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(255, 255, 255); cols.forEach(function (c) { pdf.text(c[1], c[0] + 1.5, y); }); y += 6; };
     head();
-    righe.forEach(function (x, i) {
+    var prec = null, zi = 0, cnt = {}; righe.forEach(function (x) { cnt[x.corso] = (cnt[x.corso] || 0) + 1; });
+    righe.forEach(function (x) {
       var d = x.d, st = stato(d), col = st === 'scaduto' ? [200, 30, 30] : st === 'urgente' ? [210, 110, 0] : st === 'valido' ? [20, 130, 60] : [110, 118, 140];
-      var p1 = pdf.splitTextToSize(lat1(x.pers), 50), p2 = pdf.splitTextToSize(lat1(x.corso), 58), stt = pdf.splitTextToSize(lat1(st === 'senza' ? 'Senza scadenza' : giorniTxt(d)), 22), n = Math.max(p1.length, p2.length, stt.length), h = n * 4.6 + 3;
+      if (x.corso !== prec) {
+        prec = x.corso; zi = 0; if (y + 22 > 275) { pdf.addPage(); y = 20; head(); }
+        y += 2; pdf.setFillColor(214, 222, 245); pdf.rect(L, y - 4.5, R - L, 6.8, 'F'); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.setTextColor(BLU[0], BLU[1], BLU[2]);
+        pdf.text(lat1(x.corso) + '  (' + cnt[x.corso] + ')', L + 1.5, y); y += 6.5;
+      }
+      var p1 = pdf.splitTextToSize(lat1(x.pers), 68), stt = pdf.splitTextToSize(lat1(st === 'senza' ? 'Senza scadenza' : giorniTxt(d)), 45), n = Math.max(p1.length, stt.length), h = n * 4.6 + 3, i = zi++;
       if (y + h > 275) { pdf.addPage(); y = 20; head(); }
       if (i % 2 === 0) { pdf.setFillColor(242, 244, 250); pdf.rect(L, y - 4.2, R - L, h, 'F'); }
       pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(20, 25, 45); pdf.text(p1, cols[0][0] + 1.5, y);
-      pdf.setFont('helvetica', 'normal'); pdf.text(p2, cols[1][0] + 1.5, y); pdf.text(d.emissione ? fmt(d.emissione) : '-', cols[2][0] + 1.5, y);
-      pdf.setFont('helvetica', 'bold'); pdf.text(d.scadenza ? fmt(d.scadenza) : '-', cols[3][0] + 1.5, y);
-      pdf.setTextColor(col[0], col[1], col[2]); pdf.text(stt, cols[4][0] + 1.5, y); y += h;
+      pdf.setFont('helvetica', 'normal'); pdf.text(d.emissione ? fmt(d.emissione) : '-', cols[1][0] + 1.5, y);
+      pdf.setFont('helvetica', 'bold'); pdf.text(d.scadenza ? fmt(d.scadenza) : '-', cols[2][0] + 1.5, y);
+      pdf.setTextColor(col[0], col[1], col[2]); pdf.text(stt, cols[3][0] + 1.5, y); y += h;
     });
     var tot = pdf.getNumberOfPages();
     for (var k = 1; k <= tot; k++) { pdf.setPage(k); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor(130, 135, 150); pdf.setDrawColor(200, 205, 220); pdf.setLineWidth(0.3); pdf.line(15, 284, 195, 284); pdf.text('Edilizia Crocioni snc - Scadenziario ' + lat1(cat), 15, 289); pdf.text('Pagina ' + k + ' di ' + tot, 195, 289, { align: 'right' }); }
