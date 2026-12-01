@@ -17,7 +17,7 @@ function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&
 function quando(g) { if (g < 0) return 'scaduto da ' + (-g) + (g === -1 ? ' giorno' : ' giorni'); if (g === 0) return 'scade OGGI'; return 'scade tra ' + g + (g === 1 ? ' giorno' : ' giorni'); }
 
 /* calcola l'elenco e dice se oggi conviene scrivere */
-function analizza(archivio, oggi) {
+function analizza(archivio, oggi, personale) {
   var avviso = archivio && archivio.settings && +archivio.settings.avviso > 0 ? +archivio.settings.avviso : 30;
   var docs = Array.isArray(archivio && archivio.docs) ? archivio.docs : [];
   var voci = [];
@@ -25,6 +25,15 @@ function analizza(archivio, oggi) {
     var g = giorni(d.scadenza, oggi); if (g === null || g > avviso) return;
     var nome = d.manuale ? d.titolo : (d.tipo || d.titolo || 'Documento');
     voci.push({ t: nome + (d.intestatario ? ' - ' + d.intestatario : ''), cat: d.manuale ? 'Scadenza manuale' : (d.categoria || ''), d: d.scadenza, g: g });
+  });
+  /* documenti di lavoratori autonomi e ditte esterne */
+  [['autonomi', 'Autonomo'], ['ditte', 'Ditta esterna']].forEach(function (k) {
+    (Array.isArray(personale && personale[k[0]]) ? personale[k[0]] : []).forEach(function (s) {
+      (Array.isArray(s.docs) ? s.docs : []).forEach(function (d) {
+        var g = giorni(d.scadenza, oggi); if (g === null || g > avviso) return;
+        voci.push({ t: (s.nome || '?') + ' - ' + (d.tipo || 'Documento'), cat: k[1], d: d.scadenza, g: g });
+      });
+    });
   });
   voci.sort(function (a, b) { return a.g - b.g; });
   var chiave = [avviso, 30, 15, 7, 3, 2, 1, 0];
@@ -44,18 +53,19 @@ function messaggio(voci, oggi) {
 }
 
 async function leggi() {
-  if (has('--file')) { var j = JSON.parse(fs.readFileSync(args[args.indexOf('--file') + 1], 'utf8')); return { archivio: j.archivio, email: j.email || '' }; }
+  if (has('--file')) { var j = JSON.parse(fs.readFileSync(args[args.indexOf('--file') + 1], 'utf8')); return { archivio: j.archivio, personale: j.personale || null, email: j.email || '' }; }
   var admin = require('firebase-admin'), cred = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT || '{}');
   if (!cred.project_id) throw new Error('Manca il segreto FIREBASE_SERVICE_ACCOUNT');
   admin.initializeApp({ credential: admin.credential.cert(cred) });
-  var db = admin.firestore(), a = await db.collection('azienda').doc('archivio').get(), e = await db.collection('azienda').doc('email').get();
+  var db = admin.firestore(), a = await db.collection('azienda').doc('archivio').get(), e = await db.collection('azienda').doc('email').get(), pp = await db.collection('azienda').doc('personale').get();
   var arc = null; try { arc = a.exists && a.data().v ? JSON.parse(a.data().v) : null; } catch (x) { }
-  return { archivio: arc, email: e.exists ? String(e.data().v || '') : '' };
+  var per = null; try { per = pp.exists && pp.data().v ? JSON.parse(pp.data().v) : null; } catch (x) { }
+  return { archivio: arc, personale: per, email: e.exists ? String(e.data().v || '') : '' };
 }
 (async function () {
   var oggi = oggiRoma(), dati = await leggi();
   if (!dati.archivio) { console.log('Nessun dato online: apri la piattaforma, accedi con Google e sincronizza.'); return; }
-  var r = analizza(dati.archivio, oggi);
+  var r = analizza(dati.archivio, oggi, dati.personale);
   console.log('Scadenze da segnalare:', r.voci.length, '- giorno chiave:', r.giornoChiave);
   if (!r.voci.length) return;
   if (!r.giornoChiave && !has('--forza')) { console.log('Oggi non è un giorno chiave: nessuna e-mail.'); return; }

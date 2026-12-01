@@ -60,8 +60,16 @@ function riepilogo(p, A) {
 }
 
 /* ---- viste */
+var TAB = /[?&]v=esterni/.test(location.search) ? 'sca' : /[?&]v=aut/.test(location.search) ? 'aut' : /[?&]v=dit/.test(location.search) ? 'dit' : 'dip';
+function barra(tab) {
+  tab = tab || TAB;
+  var n = function (k) { return Array.isArray(P[k]) ? P[k].length : 0; };
+  var c = function (k, lab) { return '<button class="chip' + (tab === k ? ' on' : '') + '" data-act="tab" data-v="' + k + '">' + lab + '</button>'; };
+  return '<div class="chips">' + c('dip', 'Dipendenti (' + P.persone.length + ')') + c('aut', 'Lavoratori autonomi (' + n('autonomi') + ')') + c('dit', 'Ditte esterne (' + n('ditte') + ')') + c('sca', 'Scadenze esterne') + '</div>';
+}
 function render() {
-  var A = arch(), h = '<div class="dhead" style="align-items:center"><h1 style="flex:1">Personale</h1>' + (P.persone.length ? '<button class="btn sec2 sm" data-act="pdftutti">PDF di tutti</button>' : '') + '<button class="btn" data-act="nuova">+ Persona</button></div>';
+  if (TAB !== 'dip' && window.Esterni) { window.Esterni.render(TAB); return; }
+  var A = arch(), h = barra('dip') + '<div class="dhead" style="align-items:center"><h1 style="flex:1">Personale</h1>' + (P.persone.length ? '<button class="btn sec2 sm" data-act="pdftutti">PDF di tutti</button>' : '') + '<button class="btn" data-act="nuova">+ Persona</button></div>';
   var righe = P.persone.map(function (p) { return { p: p, r: riepilogo(p, A) }; });
   var prob = righe.filter(function (x) { return x.r.sc || x.r.ur; }).length;
   if (prob) h += '<div class="banner ' + (righe.some(function (x) { return x.r.sc; }) ? 'red' : 'org') + '"><div class="bt">' + prob + (prob === 1 ? ' persona con attestati scaduti o in scadenza' : ' persone con attestati scaduti o in scadenza') + '<small>Apri la scheda per vedere quali.</small></div></div>';
@@ -247,6 +255,7 @@ function dialogoPdf(sel) {
 }
 
 var ACT = {
+  tab: function (d) { TAB = d.v; render(); window.scrollTo(0, 0); },
   nuova: function () { form(null); },
   apri: function (d) { scheda(d.id); },
   mod: function (d) { var p = P.persone.filter(function (x) { return x.id === d.id; })[0]; closeModal(); form(p); },
@@ -267,6 +276,8 @@ document.addEventListener('click', function (ev) {
   a({ v: t.getAttribute('data-v'), id: t.getAttribute('data-id') });
 });
 document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !$('#modal').hidden) closeModal(); });
-load(); render();
+window.PersCtx = { get P() { return P; }, save: save, toast: toast, openModal: openModal, closeModal: closeModal, confermaElimina: confermaElimina, esc: esc, uid: uid, fmt: fmt, days: days, arch: arch, barra: barra, ACT: ACT };
+if (window.Esterni) window.Esterni.reg();
+load(); if (window.Esterni) window.Esterni.aggiorna(); render();
 if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(function () { });
 })();

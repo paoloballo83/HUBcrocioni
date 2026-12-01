@@ -39,6 +39,7 @@ function fput(id, b) { return idb().then(function (d) { return new Promise(funct
 function b64(blob) { return new Promise(function (ok, ko) { var r = new FileReader(); r.onload = function () { ok(String(r.result).split(',')[1] || ''); }; r.onerror = function () { ko(r.error); }; r.readAsDataURL(blob); }); }
 function daB64(s) { var bin = atob(s), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
 function leggiDocs() { try { var a = JSON.parse(ls('archivio_ditta_v1') || 'null'); return a && Array.isArray(a.docs) ? a.docs : []; } catch (e) { return []; } }
+function leggiEst() { try { var p = JSON.parse(ls('personale_v1') || 'null') || {}, o = []; ['autonomi', 'ditte'].forEach(function (k) { (Array.isArray(p[k]) ? p[k] : []).forEach(function (x) { (Array.isArray(x.docs) ? x.docs : []).forEach(function (d) { o.push(d); }); }); }); return o; } catch (e) { return []; } }
 function cancellaRemoto(id, n) { var p = []; for (var i = 0; i < n; i++) p.push(S.db.collection('azienda_filedata').doc(id + '__' + i).delete()); return Promise.all(p).then(function () { return S.db.collection('azienda_filemeta').doc(id).delete(); }); }
 function su(d, blob) {
   var n = Math.max(1, Math.ceil(blob.size / BLK)), seq = Promise.resolve();
@@ -54,7 +55,7 @@ function sincFile() {
   if (S.stato !== 'attivo' || !S.db) return Promise.resolve();
   if (S.fileBusy) { S.fileAncora = true; return Promise.resolve(); }
   S.fileBusy = true;
-  var docs = leggiDocs().filter(function (d) { return d.file && d.id; }), tutti = leggiDocs(), seq = Promise.resolve(), fatti = 0;
+  var docs = leggiDocs().concat(leggiEst()).filter(function (d) { return d.file && d.id; }), tutti = leggiDocs().concat(leggiEst()), seq = Promise.resolve(), fatti = 0;
   docs.forEach(function (d) {
     seq = seq.then(function () {
       return Promise.all([S.db.collection('azienda_filemeta').doc(d.id).get(), fget(d.id)]).then(function (r) {
@@ -154,7 +155,7 @@ function esci() { if (S.auth) S.auth.signOut(); lsSet('sync_on', '0'); S.stato =
 /* spazio occupato */
 function mb(n) { return n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : (n / 1e6).toFixed(n < 1e7 ? 1 : 0) + ' MB'; }
 function spazio() {
-  var d = leggiDocs().filter(function (x) { return x.file && x.file.size; }), tot = 0;
+  var d = leggiDocs().concat(leggiEst()).filter(function (x) { return x.file && x.file.size; }), tot = 0;
   d.forEach(function (x) { tot += +x.file.size || 0; });
   var online = Math.round(tot * 1.34), perc = Math.min(100, Math.round(online / 1073741824 * 100));
   var t = d.length + ' file · ' + mb(tot) + ' · online ~' + mb(online) + ' su 1 GB (' + perc + '%)';
