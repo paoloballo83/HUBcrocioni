@@ -279,10 +279,10 @@ function viewAltro() {
   h += '<div class="box"><h3>Avvisi di scadenza</h3><label>Giorni di preavviso<input id="avviso" type="number" min="1" max="365" value="' + db.settings.avviso + '"></label>' +
     '<div class="bar-actions"><button class="btn sm" data-act="salva-avviso">Salva</button><button class="btn sm sec2" data-act="ics">Scarica scadenze per il calendario</button></div>' +
     '<p class="hint">Il file del calendario crea un evento per ogni scadenza, con promemoria ' + db.settings.avviso + ' giorni prima, 7 giorni prima e il giorno stesso alle 8. Aprilo dal telefono o dal PC per aggiungerli.</p></div>';
-  h += '<div class="box"><h3>Lettura automatica dei documenti</h3><p class="muted small">Quando carichi un file, l\'archivio può leggerlo e compilare titolo, intestatario, numero, ente e date. Serve la tua chiave API Anthropic, salvata solo su questo dispositivo. Senza chiave compili i dati a mano.</p>' +
+  h += '<div class="box"><h3>Lettura automatica dei documenti</h3><p class="muted small">Quando carichi un file, l\'archivio può leggerlo e compilare titolo, intestatario, numero, ente e date. Serve la tua chiave API Anthropic: resta nel tuo archivio privato (visibile solo con il tuo account Google) e si sincronizza tra i tuoi dispositivi. Senza chiave compili i dati a mano.</p>' +
     '<label>Chiave API<input id="apikey" type="password" autocomplete="off" placeholder="sk-ant-…" value="' + esc(key) + '"></label>' +
     '<label>Modello<input id="model" value="' + esc(db.settings.model) + '"></label><button class="btn sm" data-act="salva-ai">Salva</button></div>';
-  h += '<div class="box"><h3>Password per cancellare</h3><p class="muted small">Con la password impostata, prima di cancellare qualsiasi cosa (documenti, categorie, dati, schede del personale, POS) il programma ti chiede conferma e la password. Vale per tutta la piattaforma, su questo dispositivo.</p>' +
+  h += '<div class="box"><h3>Password per cancellare</h3><p class="muted small">Con la password impostata, prima di cancellare qualsiasi cosa (documenti, categorie, dati, schede del personale, autonomi e ditte esterne) il programma ti chiede conferma e la password. Vale per tutta la piattaforma e si sincronizza tra i dispositivi.</p>' +
     (delPass() ? '<p class="small">Password attiva.</p><div class="bar-actions"><button class="btn sm sec2" data-act="pass-cambia">Cambia password</button><button class="btn sm dng" data-act="pass-togli">Togli password</button></div>' : '<div class="bar-actions"><button class="btn sm" data-act="pass-imposta">Imposta password</button></div><p class="hint">Senza password ti chiede comunque conferma.</p>') + '</div>';
   var fr = +localStorage.getItem('archivio_auto_freq') || 7, last = +localStorage.getItem('archivio_auto_last') || 0;
   h += '<div class="box"><h3>Backup automatico</h3>' + (!FSA ?
@@ -295,7 +295,7 @@ function viewAltro() {
   h += '<div class="box"><h3>Backup e ripristino</h3><p class="muted small">Il backup è un file ZIP con tutti i dati e i documenti. Serve anche per passare l\'archivio a un altro dispositivo.</p>' +
     '<div class="bar-actions"><button class="btn sm" data-act="backup">Scarica il backup</button><button class="btn sm sec2" data-act="importa">Ripristina da file</button></div>' +
     '<p class="hint">' + (db.settings.lastBackup ? 'Ultimo backup: ' + new Date(db.settings.lastBackup).toLocaleDateString('it-IT') : 'Nessun backup fatto finora') + '</p></div>';
-  h += '<div class="box"><h3>Prossimi passi</h3><ul class="road"><li><b>Sincronizzazione</b> dei documenti tra telefono e PC</li><li><b>Personale</b>: scheda per ogni lavoratore con i suoi attestati</li><li><b>Cantieri</b>: documenti richiesti per ogni cantiere</li><li><b>Fatture</b> smistate a cantiere o magazzino</li></ul></div>';
+  h += '<div class="box"><h3>Prossimi passi</h3><ul class="road"><li><b>POS</b>: da rimettere in un programma dedicato</li><li><b>Cantieri</b>: documenti richiesti per ogni cantiere</li><li><b>Fatture</b> smistate a cantiere o magazzino</li></ul></div>';
   h += '<div class="box"><h3>Dati</h3><p class="muted small">' + db.docs.length + ' documenti · ' + db.ditta.length + ' dati ditta</p><button class="btn dng sm" data-act="reset">Cancella tutto</button></div>';
   return h;
 }
@@ -777,9 +777,11 @@ var ACT = {
     }, '<button type="button" class="btn dng sm" data-act="delcat" data-v="' + d.v + '">Elimina</button>');
   },
   delcat: function (d) {
-    var vecchio = CATS[+d.v][0], base = CATS_BASE.some(function (c) { return c[0] === vecchio; }), k = db.docs.filter(function (x) { return x.categoria === vecchio; }).length;
-    confermaElimina('Eliminare la categoria «' + vecchio + '»?' + (k ? ' I ' + k + ' documenti passano nella categoria Altro.' : ''), function () {
-      db.docs.forEach(function (x) { if (x.categoria === vecchio) x.categoria = 'Altro'; });
+    var vecchio = CATS[+d.v][0], base = CATS_BASE.some(function (c) { return c[0] === vecchio; }), dc = db.docs.filter(function (x) { return x.categoria === vecchio; }), k = dc.length;
+    confermaElimina('Eliminare la categoria «' + vecchio + '»?' + (k ? ' Verranno eliminati anche i suoi ' + k + (k === 1 ? ' documento' : ' documenti') + ' e i relativi file. Non si può annullare.' : ''), function () {
+      var ids = dc.map(function (x) { return x.id; });
+      db.docs = db.docs.filter(function (x) { return x.categoria !== vecchio; });
+      ids.forEach(function (id) { fdel(id).catch(function () { }); });
       if (base) { if (db.nascoste.indexOf(vecchio) < 0) db.nascoste.push(vecchio); } else db.cats = db.cats.filter(function (n) { return n !== vecchio; });
       rebuildCats(db.cats, db.nascoste); ui.catSel = null; save(); toast('Categoria eliminata');
     });
@@ -836,7 +838,16 @@ var ACT = {
   ics: ics, backup: backup, importa: importa,
   'salva-avviso': function () { var v = parseInt($('#avviso').value, 10); if (!(v > 0)) { toast('Inserisci un numero di giorni'); return; } db.settings.avviso = v; save(); toast('Salvato'); },
   'salva-ai': function () { var k = $('#apikey').value.trim(); try { if (k) localStorage.setItem(AKEY, k); else localStorage.removeItem(AKEY); } catch (e) { } db.settings.model = $('#model').value.trim() || MODEL_DEFAULT; save(); toast('Salvato'); },
-  reset: function () { confirmBox('Cancellare tutti i documenti, i file e i dati ditta da questo dispositivo?', function () { var ids = db.docs.map(function (d) { return d.id; }); db = empty(); Promise.all(ids.map(function (i) { return fdel(i).catch(function () { }); })).then(function () { save(); toast('Dati cancellati'); }); }, 'Cancella tutto'); }
+  reset: function () {
+    var sync = false; try { sync = localStorage.getItem('sync_on') === '1'; } catch (e) { }
+    openModal('<h2>Cancella tutto</h2><p>Verranno eliminati tutti i documenti, i file e i dati ditta dell\'Archivio.' + (sync ? ' <b>La sincronizzazione è attiva: verranno cancellati anche online e su tutti gli altri dispositivi.</b>' : '') + ' Non si può annullare. Prima di procedere scarica un backup.</p>' +
+      '<label>Per confermare scrivi CANCELLA<input id="rs-t" autocomplete="off"></label><div class="foot"><button class="btn sec2" data-act="chiudi">Annulla</button><button class="btn dng" id="rs-go">Cancella tutto</button></div>');
+    $('#rs-go').addEventListener('click', function () {
+      if ($('#rs-t').value.trim().toUpperCase() !== 'CANCELLA') { toast('Scrivi CANCELLA per confermare'); return; }
+      closeModal();
+      confirmBox('Ultima conferma: cancellare tutto l\'Archivio Ditta?', function () { var ids = db.docs.map(function (d) { return d.id; }); db = empty(); Promise.all(ids.map(function (i) { return fdel(i).catch(function () { }); })).then(function () { save(); toast('Dati cancellati'); }); }, 'Cancella tutto');
+    });
+  },
 };
 document.addEventListener('click', function (ev) {
   var t = ev.target.closest('[data-act]'); if (!t) { if (ev.target.id === 'modal') closeModal(); return; }
