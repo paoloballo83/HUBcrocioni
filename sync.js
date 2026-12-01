@@ -82,6 +82,23 @@ function invia() {
   });
   return Promise.all(p).then(function () { lsSet('sync_ultimo', String(Date.now())); mostra('ok'); return sincFile(); }, function () { mostra('errore'); });
 }
+/* Allineamento completo (ogni ora): confronta ogni dato con quello online, scarica il più recente o carica il proprio, poi sincronizza i file. */
+function allinea() {
+  if (S.stato !== 'attivo' || !S.db || S.allineando) return Promise.resolve();
+  S.allineando = true; var scarico = false;
+  return Promise.all(Object.keys(KEYS).map(function (k) {
+    return docRef(KEYS[k]).get({ source: 'server' }).then(function (s) {
+      var tl = tLoc(k), v = ls(k) || '';
+      if (s.exists) {
+        var d = s.data();
+        if (d.t > tl && d.v !== v) { applica(k, d.v, d.t); scarico = true; return; }
+        if (d.v === v) return;
+      }
+      if (v !== '' || s.exists) return docRef(KEYS[k]).set({ v: v, t: tl || Date.now(), by: dev() });
+    });
+  })).then(function () { lsSet('sync_ultimo', String(Date.now())); mostra('ok'); return sincFile(); })
+    .then(function () { S.allineando = false; if (scarico) ricarica(); }, function () { S.allineando = false; mostra('errore'); });
+}
 function applica(k, v, t) {
   S.applicando = true;
   try { if (v === '' || v == null) removeItem.call(localStorage, k); else setItem.call(localStorage, k, v); lsSet('sync_t_' + k, String(t)); } finally { S.applicando = false; }
@@ -174,12 +191,14 @@ function mostra(tipo, msg) {
   el.innerHTML = '<div class="box" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px"><div style="flex:1;min-width:180px"><b>Sincronizzazione</b><div class="small" style="color:' + colore + '">' + riga + '</div><div class="small" style="color:#aab6dd;margin-top:2px">' + spazio() + '</div></div>' +
     (S.stato === 'attivo' ? '<button class="btn sm sec2" id="sy-ora">Sincronizza ora</button><button class="btn sm sec2" id="sy-esci">Esci</button>' : '<button class="btn sm" id="sy-entra">Accedi con Google</button>') + '</div>';
   var b = document.getElementById('sy-entra'); if (b) b.onclick = function () { avvia(true); };
-  b = document.getElementById('sy-ora'); if (b) b.onclick = function () { invia(); };
+  b = document.getElementById('sy-ora'); if (b) b.onclick = function () { allinea(); };
   b = document.getElementById('sy-esci'); if (b) b.onclick = esci;
 }
 setInterval(function () { if (S.stato === 'attivo' && !document.hidden) sincFile(); }, 300000);
+setInterval(allinea, 3600000); // ogni ora, anche con la finestra in secondo piano
+window.addEventListener('online', function () { setTimeout(allinea, 3000); });
 document.addEventListener('visibilitychange', function () { if (!document.hidden) sincFile(); });
-window.HubSync = { files: sincFile, mostra: function () { mostra(S.stato === 'attivo' ? 'ok' : 'spento'); }, avvia: avvia };
+window.HubSync = { files: sincFile, allinea: allinea, mostra: function () { mostra(S.stato === 'attivo' ? 'ok' : 'spento'); }, avvia: avvia };
 document.addEventListener('DOMContentLoaded', function () { mostra(on() ? 'collego' : 'spento'); });
 window.addEventListener('load', function () { if (conf() && on()) avvia(false); else mostra('spento'); });
 })();
