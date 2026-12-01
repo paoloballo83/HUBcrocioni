@@ -5,8 +5,6 @@
 window.MODULI = [
   { id: 'archivio', nome: 'Archivio Ditta', desc: 'Attestati, SOA, ISO, White List e scadenze', url: 'archivio.html',
     icon: '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>' },
-  { id: 'attestati', nome: 'Attestati sicurezza', desc: 'Corsi, scadenze e schede di dipendenti e soci', url: 'attestati.html',
-    icon: '<path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>' },
   { id: 'scadenze', nome: 'Scadenze', desc: 'Elenco di tutte le scadenze, invio e-mail', url: 'scadenze.html',
     icon: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M8 3v4M16 3v4M3.5 10h17M8 14h3M13 14h3M8 17h3"/>' },
   { id: 'personale', nome: 'Personale', desc: 'Schede operai e attestati', url: 'personale.html',
