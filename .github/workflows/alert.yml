@@ -1,7 +1,7 @@
 name: Avviso scadenze
 on:
   schedule:
-    - cron: '0 6 * * *'   # ogni giorno alle 6:00 UTC (7:00 o 8:00 in Italia)
+    - cron: '17 5 * * *'   # ogni giorno alle 5:17 UTC (6:17 o 7:17 in Italia)
   workflow_dispatch:
     inputs:
       forza:
