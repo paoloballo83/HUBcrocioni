@@ -137,7 +137,7 @@ function scheda(id) {
       return '<div class="kv"><div style="cursor:default"><div class="k">' + esc(d.tipo || 'Documento') + (d.numero ? ' · n. ' + esc(d.numero) : '') + '</div><div class="v">' + (d.scadenza ? fmt(d.scadenza) : 'Nessuna scadenza') + '</div></div><span class="pill ' + col[s] + '">' + giorniTxt(d) + '</span></div>';
     }).join('') + '</div>' : '<p class="muted small">Nessuna visita medica o badge collegati a questo nome.</p>') +
     (r.man.length ? '<div class="banner amb" style="margin-bottom:12px"><div class="bt">Mancano nell\'archivio<small>' + esc(r.man.join(', ')) + '</small></div></div>' : '') +
-    '<div class="bar-actions"><button class="btn sm" data-act="pdf" data-id="' + esc(id) + '">Scarica PDF</button><a class="btn sm sec2" href="archivio.html?int=' + encodeURIComponent(p.nome) + '&tipo=' + encodeURIComponent('Giudizio di idoneità alla mansione') + '">+ Visita medica</a><a class="btn sm sec2" href="archivio.html?int=' + encodeURIComponent(p.nome) + '&tipo=' + encodeURIComponent('Cartellino badge di cantiere') + '">+ Tessera badge di cantiere</a><button class="btn sm sec2" data-act="mod" data-id="' + esc(id) + '">Modifica</button></div>' +
+    '<div class="bar-actions"><button class="btn sm" data-act="pdf" data-id="' + esc(id) + '">Scarica PDF</button><button class="btn sm sec2" data-act="allega" data-id="' + esc(id) + '" data-v="Giudizio di idoneità alla mansione">+ Visita medica</button><button class="btn sm sec2" data-act="allega" data-id="' + esc(id) + '" data-v="Cartellino badge di cantiere">+ Tessera badge di cantiere</button><button class="btn sm sec2" data-act="mod" data-id="' + esc(id) + '">Modifica</button></div>' +
     '<div class="foot" style="justify-content:space-between"><button class="btn dng sm" data-act="del" data-id="' + esc(id) + '">Elimina</button><button class="btn sec2" data-act="chiudi">Chiudi</button></div>');
 }
 /* ---- PDF */
@@ -303,6 +303,7 @@ function dialogoPdf(sel) {
 }
 
 var ACT = {
+  allega: function (d) { formAllegato(d.id, d.v, null); },
   tab: function (d) { TAB = d.v; render(); window.scrollTo(0, 0); },
   nuova: function () { form(null); },
   apri: function (d) { scheda(d.id); },
@@ -321,18 +322,22 @@ var ACT = {
 /* trascina un file sulla scheda del dipendente: lo salva in Archivio Ditta come visita medica o badge di cantiere */
 function haFile(e) { var t = e.dataTransfer && e.dataTransfer.types; return t && Array.prototype.indexOf.call(t, 'Files') >= 0; }
 function schedaAperta() { var m = $('#modal'), b = m && !m.hidden && m.querySelector('[data-act="pdf"][data-id]'); return b ? b.getAttribute('data-id') : null; }
-window.addEventListener('dragover', function (e) { if (haFile(e)) { e.preventDefault(); if (schedaAperta()) { var s = $('#modal .sheet'); if (s) s.classList.add('dropsheet'); } } });
+window.addEventListener('dragover', function (e) { if (haFile(e)) { e.preventDefault(); if (schedaAperta() || $('#modal #fin')) { var s = $('#modal .sheet'); if (s) s.classList.add('dropsheet'); } } });
 window.addEventListener('dragleave', function (e) { if (e.target === document.documentElement || e.relatedTarget === null) { var s = $('#modal .sheet'); if (s) s.classList.remove('dropsheet'); } });
-window.addEventListener('drop', function (e) {
-  if (!haFile(e)) return; var sc = $('#modal .sheet'); if (sc) sc.classList.remove('dropsheet');
-  var id = schedaAperta(); if (!id) return; e.preventDefault();
-  var f = e.dataTransfer.files[0], pers = P.persone.filter(function (x) { return x.id === id; })[0]; if (!f || !pers) return;
-  openModal('<h2>Salva il file di ' + esc(pers.nome) + '</h2><p class="muted small">' + esc(f.name) + '</p><form id="frm" novalidate>' +
-    '<label>Che documento è?<select name="tipo"><option>Giudizio di idoneità alla mansione</option><option>Cartellino badge di cantiere</option></select></label>' +
-    '<label>Scadenza (se c\'è)<input type="date" name="scadenza"></label>' +
+function formAllegato(id, tipoPre, file) {
+  var pers = P.persone.filter(function (x) { return x.id === id; })[0]; if (!pers) return;
+  var cur = { f: file || null }, tipi = ['Giudizio di idoneità alla mansione', 'Cartellino badge di cantiere'], nomiTipo = { 'Giudizio di idoneità alla mansione': 'Visita medica', 'Cartellino badge di cantiere': 'Tessera badge di cantiere' };
+  var riga = function () { return cur.f ? '<span>' + esc(cur.f.name) + '</span>' : '<span class="muted">Nessun file: scegli o trascina qui</span>'; };
+  openModal('<h2>' + esc(pers.nome) + '</h2><form id="frm" novalidate>' +
+    '<div class="filebox" id="filebox" style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px"><div id="fl">' + riga() + '</div><button type="button" class="btn sm sec2" id="scegli">Scegli file</button></div><input type="file" id="fin" accept=".pdf,image/*,application/pdf" hidden>' +
+    '<label>Documento<select name="tipo">' + tipi.map(function (t) { return '<option value="' + esc(t) + '"' + (t === tipoPre ? ' selected' : '') + '>' + nomiTipo[t] + '</option>'; }).join('') + '</select></label>' +
+    '<div class="fgrid"><label>Data emissione<input type="date" name="emissione"></label><label>Scadenza<input type="date" name="scadenza"></label></div>' +
     '<div class="foot"><button type="button" class="btn sec2" data-act="chiudi">Annulla</button><button class="btn" type="submit">Salva</button></div></form>');
+  var fin = $('#fin'); $('#scegli').onclick = function () { fin.value = ''; fin.click(); };
+  fin.onchange = function () { if (fin.files[0]) { cur.f = fin.files[0]; $('#fl').innerHTML = riga(); } };
   $('#frm').addEventListener('submit', function (ev) {
-    ev.preventDefault(); var tipo = this.elements.tipo.value, sca = this.elements.scadenza.value, did = uid();
+    ev.preventDefault(); if (!cur.f) { toast('Scegli o trascina il file'); return; }
+    var f = cur.f, tipo = this.elements.tipo.value, sca = this.elements.scadenza.value, emi = this.elements.emissione.value, did = uid();
     var r = indexedDB.open('archivio_ditta', 2);
     r.onupgradeneeded = function () { var n = r.result.objectStoreNames; if (!n.contains('files')) r.result.createObjectStore('files'); if (!n.contains('meta')) r.result.createObjectStore('meta'); };
     r.onerror = function () { toast('Salvataggio file non riuscito'); };
@@ -342,12 +347,19 @@ window.addEventListener('drop', function (e) {
       t.oncomplete = function () {
         var a; try { a = JSON.parse(localStorage.getItem(AK)) || {}; } catch (x) { a = {}; }
         if (!Array.isArray(a.docs)) a.docs = []; if (!a.v) a.v = 2;
-        a.docs.push({ id: did, createdAt: Date.now(), categoria: 'Idoneità sanitarie', tipo: tipo, titolo: tipo + ' – ' + pers.nome, intestatario: pers.nome, numero: '', ente: '', emissione: '', scadenza: sca || '', note: '', calcolata: false, file: { name: f.name, type: f.type || 'application/octet-stream', size: f.size } });
+        a.docs.push({ id: did, createdAt: Date.now(), categoria: 'Idoneità sanitarie', tipo: tipo, titolo: tipo + ' – ' + pers.nome, intestatario: pers.nome, numero: '', ente: '', emissione: emi || '', scadenza: sca || '', note: '', calcolata: false, file: { name: f.name, type: f.type || 'application/octet-stream', size: f.size } });
         try { localStorage.setItem(AK, JSON.stringify(a)); } catch (x) { toast('Memoria piena'); return; }
-        toast('Salvato in Archivio Ditta'); closeModal(); render(); scheda(id);
+        toast('Salvato'); closeModal(); render(); scheda(id);
       };
     };
   });
+}
+window.addEventListener('drop', function (e) {
+  if (!haFile(e)) return; var sc = $('#modal .sheet'); if (sc) sc.classList.remove('dropsheet');
+  var fm = $('#modal #fin');
+  if (fm) { e.preventDefault(); var f0 = e.dataTransfer.files[0]; if (f0) { var dt = new DataTransfer(); dt.items.add(f0); fm.files = dt.files; fm.onchange(); } return; }
+  var id = schedaAperta(); if (!id) return; e.preventDefault();
+  var f = e.dataTransfer.files[0]; if (f) formAllegato(id, 'Giudizio di idoneità alla mansione', f);
 });
 document.addEventListener('click', function (ev) {
   var t = ev.target.closest('[data-act]'); if (!t) { if (ev.target.id === 'modal' && !ev.target.querySelector('input,textarea,select')) closeModal(); return; }
