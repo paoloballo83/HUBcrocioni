@@ -438,6 +438,7 @@ function docForm(doc, file, info) {
   var v = doc || { categoria: ui.soc ? CAT_SOCI : (ui.catPre || 'Altro'), tipo: ui.tipoPre || '', titolo: '', intestatario: ui.int || '', numero: '', ente: '', emissione: '', scadenza: '', note: '', calcolata: false };
   ui.tipoPre = '';
   var cur = { file: file || null, keep: doc && doc.file ? doc.file : null };
+  ui.formCur = cur;
   var title = doc ? 'Modifica documento' : (info ? 'Documento ' + info.n + ' di ' + info.tot : 'Nuovo documento');
   var html = '<h2>' + esc(title) + '</h2><form id="frm" novalidate>';
   html += '<div class="filebox" id="filebox">' + fileLine(cur) + '</div><div class="aistat" id="aistat" hidden></div>';
@@ -513,7 +514,7 @@ function docForm(doc, file, info) {
 }
 function fileLine(cur) {
   var fl = cur.file ? { name: cur.file.name, size: cur.file.size } : cur.keep;
-  return fl ? '<span>' + esc(fl.name) + ' · ' + fsize(fl.size) + '</span>' : '<span class="muted">Nessun file allegato</span>';
+  return (fl ? '<span>' + esc(fl.name) + ' · ' + fsize(fl.size) + '</span>' : '<span class="muted">Nessun file allegato</span>') + ' <button type="button" class="btn sm sec2" data-act="form-file">' + (fl ? 'Cambia file' : 'Scegli file') + '</button>';
 }
 function next() {
   if (!queue.length) return;
@@ -1033,6 +1034,14 @@ var ACT = {
   nuovo: function () { ui.catPre = ''; docForm(null, null, null); },
   apri: function (d) { dettaglio(d.id); },
   modifica: function (d) { closeModal(); docForm(docById(d.id), null, null); },
+  'form-file': function () {
+    var p = $('#pick'), cur = ui.formCur; if (!cur) return;
+    var h = function () {
+      p.removeEventListener('change', h); var f = p.files[0]; if (!f) return;
+      cur.file = f; var fb = $('#filebox'); if (fb) fb.innerHTML = fileLine(cur); toast('File allegato: ' + f.name);
+    };
+    p.value = ''; p.addEventListener('change', h); p.click();
+  },
   sostituisci: function (d) {
     var p = $('#pick'), doc = docById(d.id);
     var h = function () {
