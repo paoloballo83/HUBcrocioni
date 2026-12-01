@@ -243,7 +243,7 @@ function unisciPdf(base, docs) {
   return new Promise(function (ok, ko) { if (window.PDFLib) return ok(); var t = document.createElement('script'); t.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js'; t.onload = ok; t.onerror = function () { ko(new Error('rete')); }; document.head.appendChild(t); }).then(function () {
     var PL = window.PDFLib, saltati = [];
     return PL.PDFDocument.create().then(function (out) {
-      var add = function (bytes) { return PL.PDFDocument.load(bytes, { ignoreEncryption: true }).then(function (src) { return out.copyPages(src, src.getPageIndices()); }).then(function (pp) { pp.forEach(function (p) { out.addPage(p); }); }); };
+      var add = function (bytes) { return window.aggiungiPdf(out, PL, bytes); };
       var seq = base.arrayBuffer().then(add);
       docs.forEach(function (d) {
         seq = seq.then(function () { return fget(d.id); }).then(function (b) {

@@ -703,7 +703,7 @@ function unisciPdf(base, docs) {
   return loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js').then(function () {
     var PL = window.PDFLib, saltati = 0, nomi = [];
     return PL.PDFDocument.create().then(function (out) {
-      var add = function (bytes) { return PL.PDFDocument.load(bytes, { ignoreEncryption: true }).then(function (src) { return out.copyPages(src, src.getPageIndices()); }).then(function (pp) { pp.forEach(function (p) { out.addPage(p); }); }); };
+      var add = function (bytes) { return window.aggiungiPdf(out, PL, bytes); };
       var seq = base.arrayBuffer().then(add);
       docs.forEach(function (d) {
         seq = seq.then(function () { return fget(d.id); }).then(function (b) {
@@ -815,7 +815,7 @@ function unisciAtt(base, items, o) {
     return PL.PDFDocument.create().then(function (out) {
       return Promise.all([out.embedFont(PL.StandardFonts.Helvetica), out.embedFont(PL.StandardFonts.HelveticaBold)]).then(function (F) {
         var reg = F[0], bold = F[1], BLU = PL.rgb(0.1, 0.17, 0.5), GR = PL.rgb(0.35, 0.4, 0.5);
-        var add = function (bytes) { return PL.PDFDocument.load(bytes, { ignoreEncryption: true }).then(function (src) { return out.copyPages(src, src.getPageIndices()); }).then(function (pp) { pp.forEach(function (p) { out.addPage(p); }); }); };
+        var add = function (bytes) { return window.aggiungiPdf(out, PL, bytes); };
         var sep = function (g) {
           var pg = out.addPage([595, 842]), dd = filtraAtt(g, o).filter(function (d) { return d.file; });
           pg.drawRectangle({ x: 0, y: 842 - 110, width: 595, height: 110, color: BLU });
