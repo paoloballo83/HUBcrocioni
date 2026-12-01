@@ -5,7 +5,8 @@
 var KEY = 'personale_v1', AK = 'archivio_ditta_v1';
 var TIPI_PERS = ['giudizio di idoneità alla mansione', 'cartellino badge di cantiere']; // unici documenti collegati alla scheda dipendente
 var OBBL = [
-  ['Idoneità sanitaria', ['giudizio di idoneità alla mansione']]
+  ['Idoneità sanitaria', ['giudizio di idoneità alla mansione']],
+  ['Tesserino badge di cantiere', ['cartellino badge di cantiere']]
 ];
 var CAMPI = [
   { k: 'nome', label: 'Nome e cognome', req: true }, { k: 'mansione', label: 'Mansione (es. muratore, operaio, preposto)' },
@@ -55,6 +56,7 @@ function riepilogo(p, A) {
   var man = mancanti(docs);
   var cls = sc ? 'st-scaduto' : ur ? 'st-urgente' : (man.length ? 'st-prossimo' : 'st-ok');
   var txt = sc ? sc + (sc === 1 ? ' attestato scaduto' : ' attestati scaduti') : ur ? ur + (ur === 1 ? ' in scadenza' : ' in scadenza') : man.length ? 'Mancano: ' + man.join(', ') : 'Attestati in regola';
+  if (man.length && (sc || ur)) txt += ' · Mancano: ' + man.join(', ');
   return { docs: docs, sc: sc, ur: ur, man: man, cls: cls, txt: txt, sort: sc ? 0 : ur ? 1 : man.length ? 2 : 3 };
 }
 
