@@ -239,7 +239,7 @@ function viewDoc() {
     var azioni = ui.sel
       ? '<div class="banner org" style="margin-bottom:12px"><div class="bt">' + nsel + (nsel === 1 ? ' documento selezionato' : ' documenti selezionati') + '<small>Tocca i documenti per sceglierli.</small></div><div class="ba"><button class="btn sm" data-act="spostasel"' + (nsel ? '' : ' disabled') + '>Sposta</button><button class="btn sm dng" data-act="elimsel"' + (nsel ? '' : ' disabled') + '>Elimina</button><button class="btn sm sec2" data-act="selall">Tutti</button><button class="btn sm sec2" data-act="selmode">Fine</button></div></div>'
       : '<div class="bar-actions"><button class="btn sm" data-act="carica-cat" data-v="' + catIdx + '">+ Carica file</button><button class="btn sm sec2" data-act="nuovo-cat" data-v="' + catIdx + '">+ Senza file</button><button class="btn sm sec2" data-act="nsub">+ Sottocartella</button>' + (qui.length ? '<button class="btn sm sec2" data-act="selmode">Seleziona</button>' : '') + (qui.some(function (d) { return (d.intestatario || '').trim(); }) ? '<button class="btn sm sec2" data-act="orgpers">Una cartella per persona</button>' : '') + '</div>';
-    var titoloH = sa ? '<button class="btn sec2 sm" data-act="indietro">← ' + esc(sa.parent ? subById(sa.parent).nome : (ATT ? 'Attestati sicurezza' : ui.catSel)) + '</button><h1 style="flex:1;font-size:22px">' + esc(sa.nome) + '</h1>' : (ATT ? '<h1 style="flex:1;font-size:22px">Attestati sicurezza</h1><button class="btn sm" data-act="stampa-att">Stampa PDF</button>' : '<button class="btn sec2 sm" data-act="indietro">← Categorie</button><h1 style="flex:1;font-size:22px">' + esc(ui.catSel) + '</h1>' + (ui.catSel === CAT_ATT ? '<button class="btn sm" data-act="stampa-att">Stampa PDF</button>' : ''));
+    var titoloH = sa ? '<button class="btn sec2 sm" data-act="indietro">← ' + esc(sa.parent ? subById(sa.parent).nome : (ATT ? 'Attestati sicurezza' : ui.catSel)) + '</button><h1 style="flex:1;font-size:22px">' + esc(sa.nome) + '</h1>' : (ATT ? '<h1 style="flex:1;font-size:22px">Attestati sicurezza</h1><button class="btn sm" data-act="stampa-att">Stampa PDF</button>' : '<button class="btn sec2 sm" data-act="indietro">← Categorie</button><h1 style="flex:1;font-size:22px">' + esc(ui.catSel) + '</h1>' + (ui.catSel !== 'Altro' ? '<button class="btn sm" data-act="stampa-att">Stampa PDF</button>' : ''));
     var percorso = sa ? '<p class="muted small" style="margin:-4px 0 10px">' + esc(ui.catSel + ' / ' + sottoPath(sa.id)) + '</p>' : '';
     var fondo = sa
       ? '<div class="bar-actions" style="margin-top:14px"><button class="btn sm sec2" data-act="msub" data-v="' + esc(sa.id) + '">Rinomina</button><button class="btn sm sec2" data-act="spostasub" data-v="' + esc(sa.id) + '">Sposta cartella</button><button class="btn sm dng" data-act="delsub" data-v="' + esc(sa.id) + '">Elimina cartella</button></div>'
@@ -726,8 +726,8 @@ function unisciPdf(base, docs) {
 function nomiDipendenti() { try { return ((JSON.parse(localStorage.getItem('personale_v1')) || {}).persone || []).map(function (p) { return p.nome; }).filter(Boolean); } catch (e) { return []; } }
 function tk(s) { return String(s || '').toLowerCase().replace(/[^a-zàèéìòù' ]/g, ' ').split(/\s+/).filter(Boolean); }
 function dellaPersona(nome, docs) { var t = tk(nome); if (!t.length) return []; return docs.filter(function (d) { var x = tk(d.intestatario); return x.length && t.every(function (w) { return x.indexOf(w) >= 0; }); }); }
-function gruppiAtt() {
-  var docs = db.docs.filter(function (d) { return d.categoria === CAT_ATT; }), usati = {}, out = [];
+function gruppiAtt(cat) {
+  var docs = db.docs.filter(function (d) { return d.categoria === cat; }), usati = {}, out = [];
   var ordD = function (a, b) { var x = days(a.scadenza), y = days(b.scadenza); if (x === null) return 1; if (y === null) return -1; return x - y; };
   var agg = function (nome, ruolo) {
     if (out.some(function (g) { return tk(g.nome).sort().join(' ') === tk(nome).sort().join(' '); })) return;
@@ -741,9 +741,9 @@ function gruppiAtt() {
   return out;
 }
 function dialogoPdfAtt() {
-  var G = gruppiAtt(), chk = function (nm, val, lab, on) { return '<label><input type="checkbox" name="' + nm + '" value="' + esc(val) + '"' + (on ? ' checked' : '') + '>' + esc(lab) + '</label>'; };
+  var CATP = ui.catSel || CAT_ATT, G = gruppiAtt(CATP), chk = function (nm, val, lab, on) { return '<label><input type="checkbox" name="' + nm + '" value="' + esc(val) + '"' + (on ? ' checked' : '') + '>' + esc(lab) + '</label>'; };
   if (!G.length) { toast('Non ci sono ancora persone né attestati'); return; }
-  openModal('<h2>Stampa attestati</h2><p class="muted small" style="margin:-8px 0 10px">Elenco dei corsi con le scadenze e, a seguire, i certificati caricati. Scegli una persona per la scheda singola, oppure più persone per l\'elenco cumulativo.</p><form id="frm" novalidate>' +
+  openModal('<h2>Stampa «' + esc(CATP) + '»</h2><p class="muted small" style="margin:-8px 0 10px">Elenco dei corsi con le scadenze e, a seguire, i certificati caricati. Scegli una persona per la scheda singola, oppure più persone per l\'elenco cumulativo.</p><form id="frm" novalidate>' +
     '<div class="bar-actions" style="margin:0 0 6px"><button type="button" class="btn sm sec2" data-act="selg" data-v="1">Seleziona tutti</button><button type="button" class="btn sm sec2" data-act="selg" data-v="0">Nessuno</button></div>' +
     '<div class="checks" style="max-height:34vh;margin-bottom:14px">' + G.map(function (g) { return chk('pe', g.id, g.nome + ' · ' + g.ruolo + ' (' + g.docs.length + ')', 1); }).join('') + '</div>' +
     '<div class="checks" style="max-height:none;margin-bottom:14px">' + chk('allega', '1', 'Allega i certificati (file PDF e foto), con un foglio di intestazione per ogni persona', 1) + chk('solo', '1', 'Solo attestati scaduti e in scadenza', 0) + chk('vuoti', '1', 'Includi anche chi non ha attestati', 1) + '</div>' +
@@ -755,24 +755,24 @@ function dialogoPdfAtt() {
     var o = { allega: vals('allega').length > 0, solo: vals('solo').length > 0, vuoti: vals('vuoti').length > 0 };
     var lista = G.filter(function (g) { return ids.indexOf(g.id) >= 0; });
     closeModal(); toast('Preparo il PDF...');
-    creaPdfAtt(lista, o).then(function (r) {
+    creaPdfAtt(lista, o, CATP).then(function (r) {
       var nome = lista.length === 1 ? 'Attestati-' + lista[0].nome.replace(/[^A-Za-z0-9]+/g, '-') + '.pdf' : 'Attestati-sicurezza-' + iso(today()) + '.pdf';
       download(r.blob, nome); toast(r.saltati.length ? 'PDF scaricato, ma ' + r.saltati.length + ' file non inclusi: ' + r.saltati.slice(0, 2).join('; ') : 'PDF scaricato');
     }).catch(function () { toast('Per creare il PDF serve la connessione a internet'); });
   });
 }
 function filtraAtt(g, o) { return g.docs.filter(function (d) { if (!o.solo) return true; var st = stato(d); return st === 'scaduto' || st === 'urgente'; }); }
-function creaPdfAtt(gruppi, o) {
+function creaPdfAtt(gruppi, o, cat) {
   return Promise.all([window.jspdf ? 0 : loadScript(PDF_CDN), logoData()]).then(function (v) {
     var logo = v[1], pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), BLU = [26, 44, 128], L = 15, R = 195, y = 14;
     if (logo) { var lh = 30, lw = lh * logo.w / logo.h; pdf.addImage(logo.d, 'PNG', L, y, lw, lh); }
     pdf.setFont('helvetica', 'bold'); pdf.setFontSize(15); pdf.setTextColor(BLU[0], BLU[1], BLU[2]); pdf.text('EDILIZIA CROCIONI snc', R, y + 12, { align: 'right' });
-    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(90, 100, 120); pdf.text('Attestati di sicurezza - dipendenti e soci', R, y + 19, { align: 'right' });
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(90, 100, 120); pdf.text(String(cat || 'Attestati di sicurezza'), R, y + 19, { align: 'right' });
     y = 52; pdf.setDrawColor(BLU[0], BLU[1], BLU[2]); pdf.setLineWidth(0.6); pdf.line(L, y - 4, R, y - 4);
     var nuova = function (h) { if (y + h > 275) { pdf.addPage(); y = 20; } };
     var tot = 0, sc = 0, ur = 0;
     gruppi.forEach(function (g) { filtraAtt(g, o).forEach(function (d) { tot++; var st = stato(d); if (st === 'scaduto') sc++; else if (st === 'urgente') ur++; }); });
-    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(18); pdf.setTextColor(20, 25, 45); pdf.text(gruppi.length === 1 ? gruppi[0].nome : 'Riepilogo attestati', L, y + 4); y += 10;
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(18); pdf.setTextColor(20, 25, 45); pdf.text(gruppi.length === 1 ? gruppi[0].nome : 'Riepilogo', L, y + 4); y += 10;
     pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(90, 100, 120);
     pdf.text(gruppi.length + (gruppi.length === 1 ? ' persona' : ' persone') + ' · ' + tot + ' attestati · ' + sc + ' scaduti · ' + ur + ' in scadenza (entro ' + db.settings.avviso + ' giorni)', L, y); y += 10;
     var cols = [[L, 'Corso'], [96, 'Emissione'], [122, 'Scadenza'], [148, 'Stato']];
