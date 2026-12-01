@@ -24,6 +24,7 @@ var CATS = CATS_BASE.slice();
 function rebuildCats(extra, hidden) { CATS = CATS_BASE.filter(function (c) { return (hidden || []).indexOf(c[0]) < 0; }).concat((extra || []).map(function (n) { return [n, n]; })); }
 function catTipo(t) { var n = CATS_BASE[t[0]][0]; return CATS.some(function (c) { return c[0] === n; }) ? n : 'Altro'; }
 var CAT_SOCI = 'Documenti personali soci';
+var ATT = window.MODO === 'att', CAT_ATT = 'Corsi e attestati sicurezza';
 function isSocio(d) { return d.categoria === CAT_SOCI || /identit|patente|tessera sanitaria|passaporto|documento personale/i.test(d.tipo || ''); }
 var TIPI = [ // [categoria, tipo, mesi di validità predefinita (0 = nessuna scadenza fissa)]
   [0, 'Formazione generale lavoratori', 0], [0, 'Formazione specifica lavoratori', 60], [0, 'Aggiornamento formazione lavoratori', 60],
@@ -126,6 +127,9 @@ function publish() {
     db.docs.forEach(function (d) { cn[stato(d)]++; });
     var pross = db.docs.filter(function (d) { return d.scadenza; }).sort(function (a, b) { return days(a.scadenza) - days(b.scadenza); }).slice(0, 8)
       .map(function (d) { return { t: d.tipo + (d.intestatario ? ' – ' + d.intestatario : ''), s: stato(d), g: giorniTxt(d), d: d.scadenza }; });
+    var ia = db.docs.filter(function (d) { return d.categoria === CAT_ATT; }), itemsA = ia.filter(function (d) { var s = stato(d); return s === 'scaduto' || s === 'urgente'; })
+      .sort(function (a, b) { return days(a.scadenza) - days(b.scadenza); }).map(function (d) { return { t: d.tipo + (d.intestatario ? ' – ' + d.intestatario : ''), s: stato(d), g: giorniTxt(d), d: d.scadenza }; });
+    localStorage.setItem('piattaforma_alert_attestati', JSON.stringify({ n: ia.length, items: itemsA, ts: Date.now() }));
     localStorage.setItem('piattaforma_alert_archivio', JSON.stringify({ n: db.docs.length, items: items, pross: pross, cn: cn, ts: Date.now() }));
   } catch (e) { }
 }
@@ -231,12 +235,12 @@ function viewDoc() {
     var azioni = ui.sel
       ? '<div class="banner org" style="margin-bottom:12px"><div class="bt">' + nsel + (nsel === 1 ? ' documento selezionato' : ' documenti selezionati') + '<small>Tocca i documenti per sceglierli.</small></div><div class="ba"><button class="btn sm" data-act="spostasel"' + (nsel ? '' : ' disabled') + '>Sposta</button><button class="btn sm dng" data-act="elimsel"' + (nsel ? '' : ' disabled') + '>Elimina</button><button class="btn sm sec2" data-act="selall">Tutti</button><button class="btn sm sec2" data-act="selmode">Fine</button></div></div>'
       : '<div class="bar-actions"><button class="btn sm" data-act="carica-cat" data-v="' + catIdx + '">+ Carica file</button><button class="btn sm sec2" data-act="nuovo-cat" data-v="' + catIdx + '">+ Senza file</button><button class="btn sm sec2" data-act="nsub">+ Sottocartella</button>' + (qui.length ? '<button class="btn sm sec2" data-act="selmode">Seleziona</button>' : '') + (qui.some(function (d) { return (d.intestatario || '').trim(); }) ? '<button class="btn sm sec2" data-act="orgpers">Una cartella per persona</button>' : '') + '</div>';
-    var titoloH = sa ? '<button class="btn sec2 sm" data-act="indietro">← ' + esc(sa.parent ? subById(sa.parent).nome : ui.catSel) + '</button><h1 style="flex:1;font-size:22px">' + esc(sa.nome) + '</h1>' : '<button class="btn sec2 sm" data-act="indietro">← Categorie</button><h1 style="flex:1;font-size:22px">' + esc(ui.catSel) + '</h1>';
+    var titoloH = sa ? '<button class="btn sec2 sm" data-act="indietro">← ' + esc(sa.parent ? subById(sa.parent).nome : (ATT ? 'Attestati sicurezza' : ui.catSel)) + '</button><h1 style="flex:1;font-size:22px">' + esc(sa.nome) + '</h1>' : (ATT ? '<h1 style="flex:1;font-size:22px">Attestati sicurezza</h1><button class="btn sm" data-act="stampa-att">Stampa PDF</button>' : '<button class="btn sec2 sm" data-act="indietro">← Categorie</button><h1 style="flex:1;font-size:22px">' + esc(ui.catSel) + '</h1>');
     var percorso = sa ? '<p class="muted small" style="margin:-4px 0 10px">' + esc(ui.catSel + ' / ' + sottoPath(sa.id)) + '</p>' : '';
     var fondo = sa
       ? '<div class="bar-actions" style="margin-top:14px"><button class="btn sm sec2" data-act="msub" data-v="' + esc(sa.id) + '">Rinomina</button><button class="btn sm sec2" data-act="spostasub" data-v="' + esc(sa.id) + '">Sposta cartella</button><button class="btn sm dng" data-act="delsub" data-v="' + esc(sa.id) + '">Elimina cartella</button></div>'
-      : '<div class="bar-actions" style="margin-top:14px">' + (custom ? '<button class="btn sm sec2" data-act="mcat" data-v="' + catIdx + '">Rinomina</button>' : '') + (ui.catSel !== 'Altro' ? '<button class="btn sm dng" data-act="delcat" data-v="' + catIdx + '">Elimina categoria</button>' : (tuttiCat.length ? '<button class="btn sm dng" data-act="svuotaaltro">Elimina tutti i documenti</button>' : '')) + '</div>';
-    return h + '<div class="dhead" style="align-items:center">' + titoloH + '</div>' + percorso + azioni + griglia +
+      : ATT ? '' : '<div class="bar-actions" style="margin-top:14px">' + (custom ? '<button class="btn sm sec2" data-act="mcat" data-v="' + catIdx + '">Rinomina</button>' : '') + (ui.catSel !== 'Altro' ? '<button class="btn sm dng" data-act="delcat" data-v="' + catIdx + '">Elimina categoria</button>' : (tuttiCat.length ? '<button class="btn sm dng" data-act="svuotaaltro">Elimina tutti i documenti</button>' : '')) + '</div>';
+    return (ATT ? '' : h) + '<div class="dhead" style="align-items:center">' + titoloH + '</div>' + percorso + azioni + griglia +
       (kids.length && qui.length ? '<h3 style="margin:4px 0 8px">Documenti</h3>' : '') +
       (qui.length ? '<div class="list">' + qui.map(riga).join('') + '</div>' : (kids.length ? '' : '<div class="empty"><h3>Vuota</h3><p>Carica un file, oppure crea una sottocartella.</p></div>')) + fondo;
   }
@@ -255,6 +259,7 @@ function viewDoc() {
   var icona = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>';
   h += '<div class="cgrid">' + CATS.map(function (cat, i) {
     if (cat[0] === CAT_SOCI) return '';
+    if (cat[0] === CAT_ATT && !ATT) return '';
     if (cat[0] === 'Altro' && !visibili.some(function (d) { return d.categoria === 'Altro'; })) return '';
     var t = visibili.filter(function (d) { return d.categoria === cat[0]; }), sc = t.filter(function (d) { return stato(d) === 'scaduto'; }).length, ur = t.filter(function (d) { return stato(d) === 'urgente'; }).length;
     return '<button class="ctile' + (sc ? ' rosso' : ur ? ' arancio' : '') + '" data-act="apricat" data-v="' + i + '">' + icona + '<span class="cname">' + esc(cat[0]) + '</span><span class="cinfo">' + t.length + (t.length === 1 ? ' documento' : ' documenti') + '</span>' +
@@ -351,6 +356,7 @@ function viewAltro() {
 }
 
 function render() {
+  if (ATT) { ui.tab = 'doc'; ui.catSel = CAT_ATT; ui.q = ''; ui.stato = null; $('#nav').hidden = true; }
   var c = conteggi(), b = c.scaduto + c.urgente;
   $('#nav').innerHTML = NAV.map(function (n) {
     return '<button data-act="goto" data-v="' + n[0] + '" class="' + (ui.tab === n[0] ? 'on' : '') + '"' + (ui.tab === n[0] ? ' aria-current="page"' : '') + '><svg viewBox="0 0 24 24" aria-hidden="true">' + ICON[n[0]] + '</svg>' + n[1] + (n[0] === 'doc' && b ? '<span class="badge">' + b + '</span>' : '') + '</button>';
@@ -711,6 +717,135 @@ function unisciPdf(base, docs) {
   });
 }
 
+/* ---------------------------------------------------------------- stampa attestati (dipendenti e soci) */
+function nomiDipendenti() { try { return ((JSON.parse(localStorage.getItem('personale_v1')) || {}).persone || []).map(function (p) { return p.nome; }).filter(Boolean); } catch (e) { return []; } }
+function tk(s) { return String(s || '').toLowerCase().replace(/[^a-zàèéìòù' ]/g, ' ').split(/\s+/).filter(Boolean); }
+function dellaPersona(nome, docs) { var t = tk(nome); if (!t.length) return []; return docs.filter(function (d) { var x = tk(d.intestatario); return x.length && t.every(function (w) { return x.indexOf(w) >= 0; }); }); }
+function gruppiAtt() {
+  var docs = db.docs.filter(function (d) { return d.categoria === CAT_ATT; }), usati = {}, out = [];
+  var ordD = function (a, b) { var x = days(a.scadenza), y = days(b.scadenza); if (x === null) return 1; if (y === null) return -1; return x - y; };
+  var agg = function (nome, ruolo) {
+    if (out.some(function (g) { return tk(g.nome).sort().join(' ') === tk(nome).sort().join(' '); })) return;
+    var dd = dellaPersona(nome, docs); dd.forEach(function (d) { usati[d.id] = 1; }); out.push({ id: 'g' + out.length, nome: nome, ruolo: ruolo, docs: dd.sort(ordD) });
+  };
+  nomiDipendenti().sort(function (a, b) { return a.localeCompare(b, 'it'); }).forEach(function (n) { agg(n, 'Dipendente'); });
+  db.legali.persone.forEach(function (p) { agg(p.nome, 'Socio'); });
+  var altri = {};
+  docs.filter(function (d) { return !usati[d.id]; }).forEach(function (d) { var n = (d.intestatario || '').trim() || 'Senza intestatario'; (altri[n] = altri[n] || []).push(d); });
+  Object.keys(altri).sort().forEach(function (n) { out.push({ id: 'g' + out.length, nome: n, ruolo: 'Altro intestatario', docs: altri[n].sort(ordD) }); });
+  return out;
+}
+function dialogoPdfAtt() {
+  var G = gruppiAtt(), chk = function (nm, val, lab, on) { return '<label><input type="checkbox" name="' + nm + '" value="' + esc(val) + '"' + (on ? ' checked' : '') + '>' + esc(lab) + '</label>'; };
+  if (!G.length) { toast('Non ci sono ancora persone né attestati'); return; }
+  openModal('<h2>Stampa attestati</h2><p class="muted small" style="margin:-8px 0 10px">Elenco dei corsi con le scadenze e, a seguire, i certificati caricati. Scegli una persona per la scheda singola, oppure più persone per l\'elenco cumulativo.</p><form id="frm" novalidate>' +
+    '<div class="bar-actions" style="margin:0 0 6px"><button type="button" class="btn sm sec2" data-act="selg" data-v="1">Seleziona tutti</button><button type="button" class="btn sm sec2" data-act="selg" data-v="0">Nessuno</button></div>' +
+    '<div class="checks" style="max-height:34vh;margin-bottom:14px">' + G.map(function (g) { return chk('pe', g.id, g.nome + ' · ' + g.ruolo + ' (' + g.docs.length + ')', 1); }).join('') + '</div>' +
+    '<div class="checks" style="max-height:none;margin-bottom:14px">' + chk('allega', '1', 'Allega i certificati (file PDF e foto), con un foglio di intestazione per ogni persona', 1) + chk('solo', '1', 'Solo attestati scaduti e in scadenza', 0) + chk('vuoti', '1', 'Includi anche chi non ha attestati', 1) + '</div>' +
+    '<div class="foot"><button type="button" class="btn sec2" data-act="chiudi">Annulla</button><button class="btn" type="submit">Scarica PDF</button></div></form>');
+  $('#frm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var vals = function (nm) { return Array.prototype.slice.call(document.querySelectorAll('#frm input[name="' + nm + '"]:checked')).map(function (i) { return i.value; }); };
+    var ids = vals('pe'); if (!ids.length) { toast('Scegli almeno una persona'); return; }
+    var o = { allega: vals('allega').length > 0, solo: vals('solo').length > 0, vuoti: vals('vuoti').length > 0 };
+    var lista = G.filter(function (g) { return ids.indexOf(g.id) >= 0; });
+    closeModal(); toast('Preparo il PDF...');
+    creaPdfAtt(lista, o).then(function (r) {
+      var nome = lista.length === 1 ? 'Attestati-' + lista[0].nome.replace(/[^A-Za-z0-9]+/g, '-') + '.pdf' : 'Attestati-sicurezza-' + iso(today()) + '.pdf';
+      download(r.blob, nome); toast(r.saltati.length ? 'PDF scaricato, ma ' + r.saltati.length + ' file non inclusi: ' + r.saltati.slice(0, 2).join('; ') : 'PDF scaricato');
+    }).catch(function () { toast('Per creare il PDF serve la connessione a internet'); });
+  });
+}
+function filtraAtt(g, o) { return g.docs.filter(function (d) { if (!o.solo) return true; var st = stato(d); return st === 'scaduto' || st === 'urgente'; }); }
+function creaPdfAtt(gruppi, o) {
+  return Promise.all([window.jspdf ? 0 : loadScript(PDF_CDN), logoData()]).then(function (v) {
+    var logo = v[1], pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), BLU = [26, 44, 128], L = 15, R = 195, y = 14;
+    if (logo) { var lh = 30, lw = lh * logo.w / logo.h; pdf.addImage(logo.d, 'PNG', L, y, lw, lh); }
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(15); pdf.setTextColor(BLU[0], BLU[1], BLU[2]); pdf.text('EDILIZIA CROCIONI snc', R, y + 12, { align: 'right' });
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(90, 100, 120); pdf.text('Attestati di sicurezza - dipendenti e soci', R, y + 19, { align: 'right' });
+    y = 52; pdf.setDrawColor(BLU[0], BLU[1], BLU[2]); pdf.setLineWidth(0.6); pdf.line(L, y - 4, R, y - 4);
+    var nuova = function (h) { if (y + h > 275) { pdf.addPage(); y = 20; } };
+    var tot = 0, sc = 0, ur = 0;
+    gruppi.forEach(function (g) { filtraAtt(g, o).forEach(function (d) { tot++; var st = stato(d); if (st === 'scaduto') sc++; else if (st === 'urgente') ur++; }); });
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(18); pdf.setTextColor(20, 25, 45); pdf.text(gruppi.length === 1 ? gruppi[0].nome : 'Riepilogo attestati', L, y + 4); y += 10;
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(90, 100, 120);
+    pdf.text(gruppi.length + (gruppi.length === 1 ? ' persona' : ' persone') + ' · ' + tot + ' attestati · ' + sc + ' scaduti · ' + ur + ' in scadenza (entro ' + db.settings.avviso + ' giorni)', L, y); y += 10;
+    var cols = [[L, 'Corso'], [96, 'Emissione'], [122, 'Scadenza'], [148, 'Stato']];
+    gruppi.forEach(function (g) {
+      var dd = filtraAtt(g, o); if (!dd.length && !o.vuoti) return;
+      nuova(30);
+      pdf.setFillColor(BLU[0], BLU[1], BLU[2]); pdf.rect(L, y - 5, R - L, 8, 'F');
+      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(11); pdf.setTextColor(255, 255, 255); pdf.text(g.nome, L + 2, y + 0.5);
+      pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.text(g.ruolo, R - 2, y + 0.5, { align: 'right' }); y += 8;
+      if (!dd.length) { pdf.setFont('helvetica', 'italic'); pdf.setFontSize(9.5); pdf.setTextColor(120, 125, 140); pdf.text('Nessun attestato caricato.', L + 2, y + 2); y += 11; return; }
+      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8.5); pdf.setTextColor(110, 118, 140); cols.forEach(function (c) { pdf.text(c[1], c[0] + 2, y); }); y += 4;
+      dd.forEach(function (d, i) {
+        var st = stato(d), col = st === 'scaduto' ? [200, 30, 30] : st === 'urgente' ? [210, 110, 0] : st === 'valido' ? [20, 130, 60] : [110, 118, 140];
+        var nome = pdf.splitTextToSize(String(d.tipo || d.titolo || 'Attestato') + (d.numero ? ' - n. ' + d.numero : ''), 76), stt = pdf.splitTextToSize(st === 'senza' ? 'Senza scadenza' : giorniTxt(d), 44);
+        var n = Math.max(nome.length, stt.length), h = n * 4.5 + 3; nuova(h);
+        if (i % 2 === 0) { pdf.setFillColor(242, 244, 250); pdf.rect(L, y - 3.4, R - L, h, 'F'); }
+        pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(20, 25, 45); pdf.text(nome, L + 2, y);
+        pdf.setFont('helvetica', 'normal'); pdf.text(d.emissione ? fmt(d.emissione) : '-', cols[1][0] + 2, y); pdf.text(d.scadenza ? fmt(d.scadenza) : '-', cols[2][0] + 2, y);
+        pdf.setFont('helvetica', 'bold'); pdf.setTextColor(col[0], col[1], col[2]); pdf.text(stt, cols[3][0] + 2, y); y += h;
+      });
+      y += 7;
+    });
+    var oggi = new Date(), data = ('0' + oggi.getDate()).slice(-2) + '/' + ('0' + (oggi.getMonth() + 1)).slice(-2) + '/' + oggi.getFullYear(), np = pdf.getNumberOfPages();
+    for (var k = 1; k <= np; k++) {
+      pdf.setPage(k); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor(130, 135, 150); pdf.setDrawColor(200, 205, 220); pdf.setLineWidth(0.3); pdf.line(15, 284, 195, 284);
+      pdf.text('Edilizia Crocioni snc - Generato il ' + data, 15, 289); pdf.text('Pagina ' + k + ' di ' + np, 195, 289, { align: 'right' });
+    }
+    var base = pdf.output('blob');
+    if (!o.allega) return { blob: base, saltati: [] };
+    var items = []; gruppi.forEach(function (g) { var dd = filtraAtt(g, o).filter(function (d) { return d.file; }); if (dd.length) { items.push({ sep: g }); dd.forEach(function (d) { items.push({ doc: d, g: g }); }); } });
+    return unisciAtt(base, items, o);
+  });
+}
+function lat1(s) { return String(s == null ? '' : s).replace(/[^ -ÿ]/g, '?'); }
+function unisciAtt(base, items, o) {
+  return loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js').then(function () {
+    var PL = window.PDFLib, saltati = [];
+    return PL.PDFDocument.create().then(function (out) {
+      return Promise.all([out.embedFont(PL.StandardFonts.Helvetica), out.embedFont(PL.StandardFonts.HelveticaBold)]).then(function (F) {
+        var reg = F[0], bold = F[1], BLU = PL.rgb(0.1, 0.17, 0.5), GR = PL.rgb(0.35, 0.4, 0.5);
+        var add = function (bytes) { return PL.PDFDocument.load(bytes, { ignoreEncryption: true }).then(function (src) { return out.copyPages(src, src.getPageIndices()); }).then(function (pp) { pp.forEach(function (p) { out.addPage(p); }); }); };
+        var sep = function (g) {
+          var pg = out.addPage([595, 842]), dd = filtraAtt(g, o).filter(function (d) { return d.file; });
+          pg.drawRectangle({ x: 0, y: 842 - 110, width: 595, height: 110, color: BLU });
+          pg.drawText(lat1('ATTESTATI'), { x: 40, y: 842 - 50, size: 12, font: reg, color: PL.rgb(0.8, 0.85, 1) });
+          pg.drawText(lat1(g.nome), { x: 40, y: 842 - 85, size: 26, font: bold, color: PL.rgb(1, 1, 1) });
+          pg.drawText(lat1(g.ruolo + ' - ' + dd.length + (dd.length === 1 ? ' certificato allegato' : ' certificati allegati')), { x: 40, y: 842 - 150, size: 12, font: reg, color: GR });
+          var yy = 842 - 190; dd.forEach(function (d) {
+            var st = stato(d), col = st === 'scaduto' ? PL.rgb(0.78, 0.12, 0.12) : st === 'urgente' ? PL.rgb(0.82, 0.43, 0) : PL.rgb(0.08, 0.5, 0.24);
+            pg.drawText(lat1(String(d.tipo || d.titolo || 'Attestato').slice(0, 62)), { x: 40, y: yy, size: 12, font: bold, color: PL.rgb(0.1, 0.12, 0.2) });
+            pg.drawText(lat1(st === 'senza' ? 'Senza scadenza' : 'Scadenza ' + fmt(d.scadenza) + ' - ' + giorniTxt(d)), { x: 40, y: yy - 15, size: 10.5, font: reg, color: col }); yy -= 40;
+          });
+        };
+        var seq = base.arrayBuffer().then(add);
+        items.forEach(function (it) {
+          if (it.sep) { seq = seq.then(function () { sep(it.sep); }); return; }
+          var d = it.doc;
+          seq = seq.then(function () { return fget(d.id); }).then(function (b) {
+            var nome = (d.tipo || 'Attestato') + ' (' + it.g.nome + ')';
+            if (!b) { saltati.push(nome + ': file non su questo dispositivo'); return; }
+            var t = (b.type || (d.file && d.file.type) || '').toLowerCase(), nm = String((d.file && d.file.name) || '').toLowerCase();
+            if (t.indexOf('pdf') >= 0 || /\.pdf$/.test(nm)) return b.arrayBuffer().then(add).catch(function () { saltati.push(nome); });
+            if (t.indexOf('image') === 0) return immaginePng(b).then(function (im) {
+              return out.embedPng(im.bytes).then(function (img) {
+                var W = 595, H = 842, m = 28, k = Math.min((W - 2 * m) / im.w, (H - 2 * m - 24) / im.h, 1), w = im.w * k, h = im.h * k, pg = out.addPage([W, H]);
+                pg.drawImage(img, { x: (W - w) / 2, y: (H - h) / 2, width: w, height: h });
+                pg.drawText(lat1(nome), { x: m, y: 18, size: 9, font: reg, color: GR });
+              });
+            }).catch(function () { saltati.push(nome); });
+            saltati.push(nome);
+          });
+        });
+        return seq.then(function () { return out.save(); }).then(function (u8) { return { blob: new Blob([u8], { type: 'application/pdf' }), saltati: saltati }; });
+      });
+    });
+  });
+}
+
 /* ---- backup automatico in una cartella (Chrome/Edge da PC) */
 var FSA = !!window.showDirectoryPicker, AUTO = { handle: null, name: '', perm: '' };
 function autoDue() { var last = +localStorage.getItem('archivio_auto_last') || 0, f = +localStorage.getItem('archivio_auto_freq') || 7; return Date.now() - last > f * 86400000 - 3600000; }
@@ -810,7 +945,7 @@ var ACT = {
   salta: function () { closeModal(); if (queue.length) next(); },
   fstato: function (d) { ui.stato = ui.stato === d.v ? null : d.v; render(); },
   apricat: function (d) { ui.sotto = null; ui.sel = null; ui.catSel = CATS[+d.v][0]; ui.q = ''; ui.stato = null; render(); window.scrollTo(0, 0); },
-  indietro: function () { ui.sel = null; var z = ui.sotto ? subById(ui.sotto) : null; if (z) ui.sotto = z.parent || null; else { ui.sotto = null; ui.catSel = null; } render(); window.scrollTo(0, 0); },
+  indietro: function () { ui.sel = null; var z = ui.sotto ? subById(ui.sotto) : null; if (z) ui.sotto = z.parent || null; else { ui.sotto = null; if (ATT) location.href = 'index.html'; else ui.catSel = null; } render(); window.scrollTo(0, 0); },
   tcat: function (d) { var n = CATS[+d.v][0]; ui.chiuse[n] = !ui.chiuse[n]; render(); },
   'tcat-tutte': function () { var tuttiChiusi = CATS.every(function (c) { return ui.chiuse[c[0]]; }); CATS.forEach(function (c) { ui.chiuse[c[0]] = !tuttiChiusi; }); render(); },
   'carica-cat': function (d) { ui.soc = false; ui.catPre = CATS[+d.v][0]; $('#pick').value = ''; $('#pick').click(); },
@@ -946,6 +1081,8 @@ var ACT = {
     save(); toast(n ? n + ' campi aggiunti' : 'Hai già tutti i campi');
   },
   pdfditta: function () { dialogoPdfDitta(); },
+  'stampa-att': function () { dialogoPdfAtt(); },
+  selg: function (d) { Array.prototype.forEach.call(document.querySelectorAll('#frm input[name="pe"]'), function (i) { i.checked = d.v === '1'; }); },
   selg: function (d) { var g = d.v.split(':'); Array.prototype.forEach.call(document.querySelectorAll('#frm input[name="' + g[0] + '"]'), function (i) { i.checked = g[1] === '1'; }); },
   'apri-gmail': function (d) { window.open('https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(d.to || '') + '&su=' + encodeURIComponent(d.su) + '&body=' + encodeURIComponent(d.body), '_blank'); },
   'apri-posta': function (d) { location.href = 'mailto:' + (d.to || '') + '?subject=' + encodeURIComponent(d.su) + '&body=' + encodeURIComponent(d.body); },
