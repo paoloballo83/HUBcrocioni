@@ -224,8 +224,55 @@ function creaPdf(persone, o) {
     return pdf;
   });
 }
+/* ---- file degli attestati (stesso archivio locale dell'Archivio Ditta) */
+function odb() { return new Promise(function (ok, ko) { var r = indexedDB.open('archivio_ditta', 2); r.onupgradeneeded = function () { var n = r.result.objectStoreNames; if (!n.contains('files')) r.result.createObjectStore('files'); if (!n.contains('meta')) r.result.createObjectStore('meta'); }; r.onsuccess = function () { ok(r.result); }; r.onerror = function () { ko(r.error); }; }); }
+function fget(id) { return odb().then(function (d) { return new Promise(function (ok, ko) { var q = d.transaction('files', 'readonly').objectStore('files').get(id); q.onsuccess = function () { ok(q.result || null); }; q.onerror = function () { ko(q.error); }; }); }); }
+function immaginePng(blob) {
+  return new Promise(function (ok, ko) {
+    var u = URL.createObjectURL(blob), i = new Image();
+    i.onload = function () { var c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0); URL.revokeObjectURL(u); c.toBlob(function (b) { b.arrayBuffer().then(function (x) { ok({ bytes: x, w: c.width, h: c.height }); }); }, 'image/png'); };
+    i.onerror = function () { URL.revokeObjectURL(u); ko(); }; i.src = u;
+  });
+}
+function allegati(p, A, o) {
+  return docsDi(p, A).filter(function (d) { if (!d.file) return false; if (o.tipi.indexOf(String(d.tipo || 'Documento')) < 0) return false; if (o.solo) { var st = stato(d, A.avviso); return st === 'scaduto' || st === 'urgente'; } return true; })
+    .sort(function (a, b) { var x = days(a.scadenza), y = days(b.scadenza); if (x === null) return 1; if (y === null) return -1; return x - y; });
+}
+function unisciPdf(base, docs) {
+  return new Promise(function (ok, ko) { if (window.PDFLib) return ok(); var t = document.createElement('script'); t.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js'; t.onload = ok; t.onerror = function () { ko(new Error('rete')); }; document.head.appendChild(t); }).then(function () {
+    var PL = window.PDFLib, saltati = [];
+    return PL.PDFDocument.create().then(function (out) {
+      var add = function (bytes) { return PL.PDFDocument.load(bytes, { ignoreEncryption: true }).then(function (src) { return out.copyPages(src, src.getPageIndices()); }).then(function (pp) { pp.forEach(function (p) { out.addPage(p); }); }); };
+      var seq = base.arrayBuffer().then(add);
+      docs.forEach(function (d) {
+        seq = seq.then(function () { return fget(d.id); }).then(function (b) {
+          var nome = (d.tipo || 'Documento') + ' (' + (d.intestatario || '') + ')';
+          if (!b) { saltati.push(nome + ': file non ancora su questo dispositivo'); return; }
+          var t = (b.type || d.file.type || '').toLowerCase(), nm = String(d.file.name || '').toLowerCase();
+          if (t.indexOf('pdf') >= 0 || /\.pdf$/.test(nm)) return b.arrayBuffer().then(add).catch(function () { saltati.push(nome); });
+          if (t.indexOf('image') === 0) return immaginePng(b).then(function (im) {
+            return out.embedPng(im.bytes).then(function (img) {
+              var W = 595, H = 842, m = 28, k = Math.min((W - 2 * m) / im.w, (H - 2 * m) / im.h, 1), w = im.w * k, h = im.h * k, pg = out.addPage([W, H]);
+              pg.drawImage(img, { x: (W - w) / 2, y: (H - h) / 2, width: w, height: h });
+            });
+          }).catch(function () { saltati.push(nome); });
+          saltati.push(nome);
+        });
+      });
+      return seq.then(function () { return out.save(); }).then(function (u8) { return { blob: new Blob([u8], { type: 'application/pdf' }), saltati: saltati }; });
+    });
+  });
+}
+function scarica(blob, nome) { var u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 30000); }
 function scaricaPdf(persone, nomeFile, o) {
-  creaPdf(persone, o).then(function (pdf) { pdf.save(nomeFile); toast('PDF scaricato'); }, function () { toast('Per creare il PDF serve la connessione a internet'); });
+  creaPdf(persone, o).then(function (pdf) {
+    if (!o.allega) { pdf.save(nomeFile); toast('PDF scaricato'); return; }
+    var A = arch(), docs = []; persone.forEach(function (p) { docs = docs.concat(allegati(p, A, o)); });
+    toast('Aggiungo i file degli attestati...');
+    return unisciPdf(pdf.output('blob'), docs).then(function (r) {
+      scarica(r.blob, nomeFile); toast(r.saltati.length ? 'PDF scaricato, ma ' + r.saltati.length + ' file non inclusi: ' + r.saltati.slice(0, 2).join('; ') : 'PDF scaricato con i file degli attestati');
+    });
+  }).catch(function () { toast('Per creare il PDF serve la connessione a internet'); });
 }
 function slug(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, ''); }
 
@@ -239,7 +286,7 @@ function dialogoPdf(sel) {
     '<h3 style="margin:0 0 6px">Persone</h3>' + (pers.length > 1 ? tn('pe') : '') + '<div class="checks" style="max-height:24vh;margin-bottom:14px">' + pers.map(function (p) { return chk('pe', p.id, p.nome, sel.indexOf(p.id) >= 0); }).join('') + '</div>' +
     '<h3 style="margin:0 0 6px">Dati personali</h3><div class="checks" style="max-height:none;margin-bottom:14px">' +
     chk('ca', 'mansione', 'Mansione', 1) + chk('ca', 'cf', 'Codice fiscale', 1) + chk('ca', 'nascita', 'Data di nascita', 1) + chk('ca', 'assunzione', 'Data di assunzione', 1) + chk('ca', 'telefono', 'Telefono', 1) + chk('ca', 'note', 'Note', 1) + '</div>' +
-    '<h3 style="margin:0 0 6px">Attestati</h3><div class="checks" style="max-height:none;margin-bottom:8px">' + chk('att', '1', 'Includi la tabella degli attestati', 1) + chk('solo', '1', 'Solo scaduti e in scadenza', 0) + chk('man', '1', 'Mostra cosa manca (formazione e idoneità)', 1) + '</div>' +
+    '<h3 style="margin:0 0 6px">Attestati</h3><div class="checks" style="max-height:none;margin-bottom:8px">' + chk('att', '1', 'Includi la tabella degli attestati', 1) + chk('allega', '1', 'Allega i file degli attestati (PDF e foto, in un unico PDF)', 1) + chk('solo', '1', 'Solo scaduti e in scadenza', 0) + chk('man', '1', 'Mostra cosa manca (formazione e idoneità)', 1) + '</div>' +
     (tipi.length ? '<p class="muted small" style="margin:8px 0 6px">Quali attestati includere:</p>' + tn('ti') + '<div class="checks" style="margin-bottom:14px">' + tipi.map(function (t) { return chk('ti', t, t, 1); }).join('') + '</div>' : '') +
     '<div class="foot"><button type="button" class="btn sec2" data-act="chiudi">Annulla</button><button class="btn" type="submit">Scarica PDF</button></div></form>');
   $('#frm').addEventListener('submit', function (ev) {
@@ -247,7 +294,7 @@ function dialogoPdf(sel) {
     var vals = function (nm) { return Array.prototype.slice.call(document.querySelectorAll('#frm input[name="' + nm + '"]:checked')).map(function (i) { return i.value; }); };
     var ids = vals('pe'); if (!ids.length) { toast('Scegli almeno una persona'); return; }
     var campi = {}; vals('ca').forEach(function (k) { campi[k] = true; });
-    var o = { campi: campi, att: vals('att').length > 0, solo: vals('solo').length > 0, man: vals('man').length > 0, tipi: vals('ti') };
+    var o = { campi: campi, allega: vals('allega').length > 0, att: vals('att').length > 0, solo: vals('solo').length > 0, man: vals('man').length > 0, tipi: vals('ti') };
     var lista = pers.filter(function (p) { return ids.indexOf(p.id) >= 0; });
     closeModal();
     scaricaPdf(lista, lista.length === 1 ? 'Scheda-' + slug(lista[0].nome) + '.pdf' : 'Schede-personale-Crocioni.pdf', o);
