@@ -189,7 +189,7 @@ function viewDoc() {
     return h + '<div class="dhead" style="align-items:center"><button class="btn sec2 sm" data-act="indietro">← Categorie</button><h1 style="flex:1;font-size:22px">' + esc(ui.catSel) + '</h1></div>' +
       '<div class="bar-actions"><button class="btn sm" data-act="carica-cat" data-v="' + catIdx + '">+ Carica file</button><button class="btn sm sec2" data-act="nuovo-cat" data-v="' + catIdx + '">+ Senza file</button></div>' +
       (tutti.length ? '<div class="list">' + tutti.map(riga).join('') + '</div>' : '<div class="empty"><h3>Nessun documento</h3><p>Carica il primo file in questa categoria.</p></div>') +
-      '<div class="bar-actions" style="margin-top:14px">' + (custom ? '<button class="btn sm sec2" data-act="mcat" data-v="' + catIdx + '">Rinomina</button>' : '') + (ui.catSel !== 'Altro' ? '<button class="btn sm dng" data-act="delcat" data-v="' + catIdx + '">Elimina categoria</button>' : '') + '</div>';
+      '<div class="bar-actions" style="margin-top:14px">' + (custom ? '<button class="btn sm sec2" data-act="mcat" data-v="' + catIdx + '">Rinomina</button>' : '') + (ui.catSel !== 'Altro' ? '<button class="btn sm dng" data-act="delcat" data-v="' + catIdx + '">Elimina categoria</button>' : (tutti.length ? '<button class="btn sm dng" data-act="svuotaaltro">Elimina tutti i documenti</button>' : '')) + '</div>';
   }
   h += '<div class="tiles">' + [['scaduto', 'Scaduti'], ['urgente', 'In scadenza'], ['valido', 'Validi'], ['senza', 'Senza scadenza']].map(function (t) {
     var cls = { scaduto: 't-scaduto', urgente: 't-urgente', valido: 't-prossimo', senza: 't-nodata' }[t[0]];
@@ -206,6 +206,7 @@ function viewDoc() {
   var icona = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>';
   h += '<div class="cgrid">' + CATS.map(function (cat, i) {
     if (cat[0] === CAT_SOCI) return '';
+    if (cat[0] === 'Altro' && !visibili.some(function (d) { return d.categoria === 'Altro'; })) return '';
     var t = visibili.filter(function (d) { return d.categoria === cat[0]; }), sc = t.filter(function (d) { return stato(d) === 'scaduto'; }).length, ur = t.filter(function (d) { return stato(d) === 'urgente'; }).length;
     return '<button class="ctile' + (sc ? ' rosso' : ur ? ' arancio' : '') + '" data-act="apricat" data-v="' + i + '">' + icona + '<span class="cname">' + esc(cat[0]) + '</span><span class="cinfo">' + t.length + (t.length === 1 ? ' documento' : ' documenti') + '</span>' +
       (sc || ur ? '<span class="cbadge ' + (sc ? 'r' : 'o') + '">' + (sc || ur) + '</span>' : '') + '</button>';
@@ -785,6 +786,15 @@ var ACT = {
       if (base) { if (db.nascoste.indexOf(vecchio) < 0) db.nascoste.push(vecchio); } else db.cats = db.cats.filter(function (n) { return n !== vecchio; });
       rebuildCats(db.cats, db.nascoste); ui.catSel = null; save(); toast('Categoria eliminata');
     });
+  },
+  svuotaaltro: function () {
+    var dc = db.docs.filter(function (x) { return x.categoria === 'Altro'; }), k = dc.length; if (!k) return;
+    confermaElimina('Eliminare tutti i ' + k + (k === 1 ? ' documento' : ' documenti') + ' della cartella Altro e i relativi file? Non si può annullare.', function () {
+      var ids = dc.map(function (x) { return x.id; });
+      db.docs = db.docs.filter(function (x) { return x.categoria !== 'Altro'; });
+      ids.forEach(function (id) { fdel(id).catch(function () { }); });
+      ui.catSel = null; save(); toast('Cartella Altro svuotata');
+    }, 'Elimina tutto');
   },
   annulla: function () { var f = ui.undo; ui.undo = null; $('#toast').hidden = true; if (f) f(); },
   ripristinacat: function () { db.nascoste = []; rebuildCats(db.cats, db.nascoste); save(); toast('Categorie standard ripristinate'); },
