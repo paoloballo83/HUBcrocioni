@@ -183,3 +183,21 @@ window.HubSync = { files: sincFile, mostra: function () { mostra(S.stato === 'at
 document.addEventListener('DOMContentLoaded', function () { mostra(on() ? 'collego' : 'spento'); });
 window.addEventListener('load', function () { if (conf() && on()) avvia(false); else mostra('spento'); });
 })();
+
+/* aggiornamento automatico dell'app: quando c'è una versione nuova la ricarica da sola (anche l'app installata sul PC) */
+(function () {
+  if (!('serviceWorker' in navigator) || location.protocol.indexOf('http') !== 0) return;
+  var aveva = !!navigator.serviceWorker.controller, inAttesa = false;
+  function occupato() { var m = document.getElementById('modal'), ae = document.activeElement; return (m && !m.hidden) || (ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName)); }
+  function ricarica() {
+    var u = +sessionStorage.getItem('sw_reload') || 0; if (Date.now() - u < 20000) return;
+    if (occupato()) { if (!inAttesa) { inAttesa = true; var t = setInterval(function () { if (!occupato()) { clearInterval(t); inAttesa = false; ricarica(); } }, 4000); } return; }
+    try { sessionStorage.setItem('sw_reload', String(Date.now())); } catch (e) { }
+    location.reload();
+  }
+  navigator.serviceWorker.addEventListener('controllerchange', function () { if (!aveva) { aveva = true; return; } ricarica(); });
+  function controlla() { navigator.serviceWorker.getRegistration().then(function (r) { if (r) r.update(); }).catch(function () { }); }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) controlla(); });
+  setInterval(controlla, 15 * 60 * 1000);
+  window.addEventListener('focus', controlla);
+})();
