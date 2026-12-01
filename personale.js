@@ -3,9 +3,8 @@
 (function () {
 'use strict';
 var KEY = 'personale_v1', AK = 'archivio_ditta_v1';
+var TIPI_PERS = ['giudizio di idoneità alla mansione', 'cartellino badge di cantiere']; // unici documenti collegati alla scheda dipendente
 var OBBL = [
-  ['Formazione generale', ['formazione generale lavoratori']],
-  ['Formazione specifica', ['formazione specifica lavoratori', 'aggiornamento formazione lavoratori']],
   ['Idoneità sanitaria', ['giudizio di idoneità alla mansione']]
 ];
 var CAMPI = [
@@ -38,7 +37,7 @@ function arch() { try { var a = JSON.parse(localStorage.getItem(AK)) || {}; retu
 function toks(s) { return String(s || '').toLowerCase().replace(/[^a-zàèéìòù' ]/g, ' ').split(/\s+/).filter(Boolean); }
 function docsDi(p, A) {
   var t = toks(p.nome); if (!t.length) return [];
-  return A.docs.filter(function (d) { var x = toks(d.intestatario); return x.length && t.every(function (w) { return x.indexOf(w) >= 0; }); });
+  return A.docs.filter(function (d) { if (TIPI_PERS.indexOf(String(d.tipo || '').trim().toLowerCase()) < 0) return false; var x = toks(d.intestatario); return x.length && t.every(function (w) { return x.indexOf(w) >= 0; }); });
 }
 function stato(d, avv) { var g = days(d.scadenza); if (g === null) return 'senza'; if (g < 0) return 'scaduto'; return g <= avv ? 'urgente' : 'valido'; }
 function giorniTxt(d) {
@@ -78,13 +77,13 @@ function render() {
   A.docs.forEach(function (d) {
     var n = (d.intestatario || '').trim(); if (!n) return;
     var cat = String(d.categoria || '');
-    if (!/Corsi|Idoneit/.test(cat)) return;
+    if (!/Idoneit/.test(cat)) return;
     if (P.persone.some(function (p) { return docsDi(p, { docs: [d] }).length; })) return;
     var kk = toks(n).sort().join(' '); if (!noti[kk]) { noti[kk] = 1; nuovi.push(n); }
   });
   if (nuovi.length) h += '<div class="box"><h3>Trovati negli attestati</h3><p class="muted small">Queste persone hanno attestati nell\'archivio ma non sono ancora nell\'elenco.</p><div class="tags">' +
     nuovi.map(function (n) { return '<button class="chip" data-act="agg" data-v="' + esc(n) + '">+ ' + esc(n) + '</button>'; }).join('') + '</div></div>';
-  if (!righe.length) { $('#main').innerHTML = h + '<div class="empty"><h3>Nessuna persona in elenco</h3><p>Aggiungi i lavoratori. Gli attestati caricati nell\'Archivio Ditta si collegano da soli, se il nome dell\'intestatario coincide.</p><button class="btn" data-act="nuova">Aggiungi la prima persona</button></div>'; return; }
+  if (!righe.length) { $('#main').innerHTML = h + '<div class="empty"><h3>Nessuna persona in elenco</h3><p>Aggiungi i lavoratori. La visita medica e il badge di cantiere caricati nell\'Archivio Ditta si collegano da soli, se il nome dell\'intestatario coincide.</p><button class="btn" data-act="nuova">Aggiungi la prima persona</button></div>'; return; }
   righe.sort(function (a, b) { return a.r.sort - b.r.sort || a.p.nome.localeCompare(b.p.nome, 'it'); });
   $('#main').innerHTML = h + '<div class="list">' + righe.map(function (x) {
     return '<div class="row ' + x.r.cls + '" data-act="apri" data-id="' + esc(x.p.id) + '" style="cursor:pointer"><div class="bar"></div><div class="rmain"><div class="rt">' + esc(x.p.nome) + '</div><div class="rs">' + esc(x.p.mansione || '—') + ' · ' + x.r.docs.length + (x.r.docs.length === 1 ? ' attestato' : ' attestati') + '</div></div>' +
@@ -134,9 +133,9 @@ function scheda(id) {
     (docs.length ? '<div class="list" style="margin-bottom:12px">' + docs.map(function (d) {
       var s = stato(d, A.avviso);
       return '<div class="kv"><div style="cursor:default"><div class="k">' + esc(d.tipo || 'Documento') + (d.numero ? ' · n. ' + esc(d.numero) : '') + '</div><div class="v">' + (d.scadenza ? fmt(d.scadenza) : 'Nessuna scadenza') + '</div></div><span class="pill ' + col[s] + '">' + giorniTxt(d) + '</span></div>';
-    }).join('') + '</div>' : '<p class="muted small">Nessun attestato collegato a questo nome.</p>') +
+    }).join('') + '</div>' : '<p class="muted small">Nessuna visita medica o badge collegati a questo nome.</p>') +
     (r.man.length ? '<div class="banner amb" style="margin-bottom:12px"><div class="bt">Mancano nell\'archivio<small>' + esc(r.man.join(', ')) + '</small></div></div>' : '') +
-    '<div class="bar-actions"><button class="btn sm" data-act="pdf" data-id="' + esc(id) + '">Scarica PDF</button><a class="btn sm sec2" href="archivio.html?int=' + encodeURIComponent(p.nome) + '">Carica attestato</a><button class="btn sm sec2" data-act="mod" data-id="' + esc(id) + '">Modifica</button></div>' +
+    '<div class="bar-actions"><button class="btn sm" data-act="pdf" data-id="' + esc(id) + '">Scarica PDF</button><a class="btn sm sec2" href="archivio.html?int=' + encodeURIComponent(p.nome) + '">Carica visita medica / badge</a><button class="btn sm sec2" data-act="mod" data-id="' + esc(id) + '">Modifica</button></div>' +
     '<div class="foot" style="justify-content:space-between"><button class="btn dng sm" data-act="del" data-id="' + esc(id) + '">Elimina</button><button class="btn sec2" data-act="chiudi">Chiudi</button></div>');
 }
 /* ---- PDF */

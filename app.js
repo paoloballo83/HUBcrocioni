@@ -36,6 +36,7 @@ var TIPI = [ // [categoria, tipo, mesi di validità predefinita (0 = nessuna sca
   [3, 'Polizza RCT/RCO', 12], [3, 'Polizza CAR', 0], [3, 'Fideiussione', 0],
   [4, 'Visura camerale', 6], [4, 'Iscrizione Albo gestori ambientali', 60], [4, 'Iscrizione Cassa Edile', 0],
   [5, 'Giudizio di idoneità alla mansione', 12],
+  [5, 'Cartellino badge di cantiere', 0],
   [6, 'Revisione', 24], [6, 'Assicurazione RCA', 12], [6, 'Verifica periodica', 12],
   [7, 'Carta d\'identità', 0], [7, 'Patente di guida', 0], [7, 'Tessera sanitaria / codice fiscale', 0], [7, 'Passaporto', 0], [7, 'Altro documento personale', 0]
 ];
@@ -1161,6 +1162,7 @@ $('#pick').addEventListener('change', function (ev) { if (!ev.target.dataset.ski
 
 /* ---------------------------------------------------------------- avvio */
 try { ui.int = (new URLSearchParams(location.search).get('int') || '').trim(); } catch (e) { }
+if (ui.int) ui.catPre = 'Idoneità sanitarie';
 load(); publish(); render(); autoInit();
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { }
 if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(function () { });
