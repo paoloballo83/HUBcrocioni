@@ -1254,15 +1254,25 @@ document.addEventListener('input', function (ev) {
 (function () {
   var ov = document.createElement('div'); ov.className = 'dropov'; ov.hidden = true; ov.innerHTML = '<div><b>Rilascia i file per caricarli</b><span>Il programma li legge e prepara la scheda di ciascuno</span></div>'; document.body.appendChild(ov);
   var n = 0, hasFiles = function (e) { var t = e.dataTransfer && e.dataTransfer.types; return t && Array.prototype.indexOf.call(t, 'Files') >= 0; };
-  var ok = function () { return ui.tab === 'doc' && !$('#modal').innerHTML; };
-  window.addEventListener('dragenter', function (e) { if (!hasFiles(e) || !ok()) return; e.preventDefault(); n++; ov.hidden = false; });
+  var ok = function () { return !$('#modal').innerHTML; };
+  var inForm = function () { return !$('#modal').hidden && $('#filebox') && ui.formCur; };
+  var inScheda = function () { return !$('#modal').hidden && $('#modal [data-act="sostituisci"]'); };
+  window.addEventListener('dragenter', function (e) { if (!hasFiles(e)) return; if (inForm() || inScheda()) { var sh = $('#modal .sheet'); if (sh) sh.classList.add('dropsheet'); return; } if (!ok()) return; e.preventDefault(); n++; ov.hidden = false; });
   window.addEventListener('dragover', function (e) { if (hasFiles(e)) e.preventDefault(); });
-  window.addEventListener('dragleave', function (e) { if (!hasFiles(e)) return; n = Math.max(0, n - 1); if (!n) ov.hidden = true; });
+  window.addEventListener('dragleave', function (e) { if (!hasFiles(e)) return; n = Math.max(0, n - 1); if (!n) { ov.hidden = true; var sh2 = $('#modal .sheet'); if (sh2) sh2.classList.remove('dropsheet'); } });
   window.addEventListener('drop', function (e) {
     if (!hasFiles(e)) return; e.preventDefault(); n = 0; ov.hidden = true;
-    if (!ok()) { toast('Apri la scheda Documenti per caricare i file'); return; }
+    var shd = $('#modal .sheet'); if (shd) shd.classList.remove('dropsheet');
+    if (inForm()) { var f0 = e.dataTransfer.files[0]; if (f0) { ui.formCur.file = f0; $('#filebox').innerHTML = fileLine(ui.formCur); toast('File allegato: ' + f0.name); } return; }
+    if (inScheda()) {
+      var bt = $('#modal [data-act="sostituisci"]'), dc = docById(bt.getAttribute('data-id')), f1 = e.dataTransfer.files[0]; if (!dc || !f1) return;
+      fput(dc.id, f1).then(function () { dc.file = { name: f1.name, type: f1.type || 'application/octet-stream', size: f1.size }; save(); closeModal(); toast('File aggiornato'); }, function () { toast('Salvataggio file non riuscito'); });
+      return;
+    }
+    if (!ok()) { toast('Chiudi la finestra aperta per caricare i file'); return; }
     var fl = Array.prototype.filter.call(e.dataTransfer.files, function (f) { return /^(application\/pdf|image\/)/.test(f.type) || /\.(pdf|jpe?g|png|heic|webp)$/i.test(f.name); });
     if (!fl.length) { toast('Trascina file PDF o immagini'); return; }
+    if (ui.tab !== 'doc') { ui.tab = 'doc'; ui.catSel = null; }
     ui.soc = false; ui.catPre = ui.catSel || ''; startQueue(fl);
   });
 })();

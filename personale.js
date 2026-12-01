@@ -318,6 +318,37 @@ var ACT = {
   cp: function (d) { copy(d.v); },
   chiudi: closeModal
 };
+/* trascina un file sulla scheda del dipendente: lo salva in Archivio Ditta come visita medica o badge di cantiere */
+function haFile(e) { var t = e.dataTransfer && e.dataTransfer.types; return t && Array.prototype.indexOf.call(t, 'Files') >= 0; }
+function schedaAperta() { var m = $('#modal'), b = m && !m.hidden && m.querySelector('[data-act="pdf"][data-id]'); return b ? b.getAttribute('data-id') : null; }
+window.addEventListener('dragover', function (e) { if (haFile(e)) { e.preventDefault(); if (schedaAperta()) { var s = $('#modal .sheet'); if (s) s.classList.add('dropsheet'); } } });
+window.addEventListener('dragleave', function (e) { if (e.target === document.documentElement || e.relatedTarget === null) { var s = $('#modal .sheet'); if (s) s.classList.remove('dropsheet'); } });
+window.addEventListener('drop', function (e) {
+  if (!haFile(e)) return; var sc = $('#modal .sheet'); if (sc) sc.classList.remove('dropsheet');
+  var id = schedaAperta(); if (!id) return; e.preventDefault();
+  var f = e.dataTransfer.files[0], pers = P.persone.filter(function (x) { return x.id === id; })[0]; if (!f || !pers) return;
+  openModal('<h2>Salva il file di ' + esc(pers.nome) + '</h2><p class="muted small">' + esc(f.name) + '</p><form id="frm" novalidate>' +
+    '<label>Che documento è?<select name="tipo"><option>Giudizio di idoneità alla mansione</option><option>Cartellino badge di cantiere</option></select></label>' +
+    '<label>Scadenza (se c\'è)<input type="date" name="scadenza"></label>' +
+    '<div class="foot"><button type="button" class="btn sec2" data-act="chiudi">Annulla</button><button class="btn" type="submit">Salva</button></div></form>');
+  $('#frm').addEventListener('submit', function (ev) {
+    ev.preventDefault(); var tipo = this.elements.tipo.value, sca = this.elements.scadenza.value, did = uid();
+    var r = indexedDB.open('archivio_ditta', 2);
+    r.onupgradeneeded = function () { var n = r.result.objectStoreNames; if (!n.contains('files')) r.result.createObjectStore('files'); if (!n.contains('meta')) r.result.createObjectStore('meta'); };
+    r.onerror = function () { toast('Salvataggio file non riuscito'); };
+    r.onsuccess = function () {
+      var t = r.result.transaction('files', 'readwrite'); t.objectStore('files').put(f, did);
+      t.onerror = function () { toast('Salvataggio file non riuscito'); };
+      t.oncomplete = function () {
+        var a; try { a = JSON.parse(localStorage.getItem(AK)) || {}; } catch (x) { a = {}; }
+        if (!Array.isArray(a.docs)) a.docs = []; if (!a.v) a.v = 2;
+        a.docs.push({ id: did, createdAt: Date.now(), categoria: 'Idoneità sanitarie', tipo: tipo, titolo: tipo + ' – ' + pers.nome, intestatario: pers.nome, numero: '', ente: '', emissione: '', scadenza: sca || '', note: '', calcolata: false, file: { name: f.name, type: f.type || 'application/octet-stream', size: f.size } });
+        try { localStorage.setItem(AK, JSON.stringify(a)); } catch (x) { toast('Memoria piena'); return; }
+        toast('Salvato in Archivio Ditta'); closeModal(); render(); scheda(id);
+      };
+    };
+  });
+});
 document.addEventListener('click', function (ev) {
   var t = ev.target.closest('[data-act]'); if (!t) { if (ev.target.id === 'modal' && !ev.target.querySelector('input,textarea,select')) closeModal(); return; }
   var a = ACT[t.getAttribute('data-act')]; if (!a) return; ev.preventDefault();
