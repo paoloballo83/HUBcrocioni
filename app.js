@@ -435,7 +435,8 @@ function leggiAI(file) {
 /* ---------------------------------------------------------------- scheda documento */
 function intestatari() { var s = {}; db.docs.forEach(function (d) { if (d.intestatario) s[d.intestatario] = 1; }); return Object.keys(s).sort(); }
 function docForm(doc, file, info) {
-  var v = doc || { categoria: ui.soc ? CAT_SOCI : (ui.catPre || 'Altro'), tipo: '', titolo: '', intestatario: ui.int || '', numero: '', ente: '', emissione: '', scadenza: '', note: '', calcolata: false };
+  var v = doc || { categoria: ui.soc ? CAT_SOCI : (ui.catPre || 'Altro'), tipo: ui.tipoPre || '', titolo: '', intestatario: ui.int || '', numero: '', ente: '', emissione: '', scadenza: '', note: '', calcolata: false };
+  ui.tipoPre = '';
   var cur = { file: file || null, keep: doc && doc.file ? doc.file : null };
   var title = doc ? 'Modifica documento' : (info ? 'Documento ' + info.n + ' di ' + info.tot : 'Nuovo documento');
   var html = '<h2>' + esc(title) + '</h2><form id="frm" novalidate>';
@@ -1163,7 +1164,9 @@ $('#pick').addEventListener('change', function (ev) { if (!ev.target.dataset.ski
 /* ---------------------------------------------------------------- avvio */
 try { ui.int = (new URLSearchParams(location.search).get('int') || '').trim(); } catch (e) { }
 if (ui.int) ui.catPre = 'Idoneità sanitarie';
+try { ui.tipoPre = (new URLSearchParams(location.search).get('tipo') || '').trim(); } catch (e) { }
 load(); publish(); render(); autoInit();
+if (ui.int && ui.tipoPre) setTimeout(function () { docForm(null, null, null); }, 250);
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { }
 if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(function () { });
 })();
