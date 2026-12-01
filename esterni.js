@@ -174,5 +174,13 @@ function reg() {
   };
   A.esfiltro = function (d) { F = d.v; vistaScadenze(); };
 }
+/* trascina un file sulla scheda aperta per aggiungere un documento */
+window.addEventListener('dragover', function (e) { var b = document.querySelector('#modal [data-act="dnuovo"]'); if (b && e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0) e.preventDefault(); });
+window.addEventListener('drop', function (e) {
+  var b = document.querySelector('#modal [data-act="dnuovo"]'); if (!b || !e.dataTransfer || !e.dataTransfer.files.length) return;
+  e.preventDefault(); var p = b.getAttribute('data-v').split(':'), s = trova(p[0], p[1]); if (!s) return;
+  formDoc(p[0], s, null);
+  try { $('#frm').elements.file.files = e.dataTransfer.files; var nm = e.dataTransfer.files[0].name.replace(/\.[^.]+$/, ''); if (!$('#frm').elements.tipo.value) $('#frm').elements.tipo.focus(); C().toast('File pronto: ' + e.dataTransfer.files[0].name); } catch (x) { }
+});
 window.Esterni = { render: render, reg: reg, aggiorna: aggiornaAlert };
 })();

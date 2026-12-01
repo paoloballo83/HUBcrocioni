@@ -153,7 +153,7 @@ var CLIP = '<svg class="clip" viewBox="0 0 24 24" aria-label="con file"><path d=
 
 function viewDoc() {
   var c = conteggi(), n = db.docs.filter(function (d) { return !isSocio(d); }).length;
-  var h = '<div class="dhead" style="align-items:center"><h1 style="flex:1">Documenti</h1><button class="btn sec2 sm" data-act="nuovo">Senza file</button><button class="btn" data-act="carica">+ Carica file</button></div>';
+  var h = '<div class="dhead" style="align-items:center"><h1 style="flex:1">Documenti</h1><button class="btn sec2 sm" data-act="nuovo">Senza file</button><button class="btn" data-act="carica">+ Carica file</button></div><div class="dropz" data-act="carica"><b>Trascina qui i file</b><span>PDF o foto, anche più di uno. Oppure tocca per sceglierli.</span></div>';
   if (ui.int) h += '<div class="banner org"><div class="bt">Stai caricando attestati per ' + esc(ui.int) + '<small>Il nome viene inserito da solo in ogni documento nuovo.</small></div><div class="ba"><button class="btn sm sec2" data-act="noint">Smetti</button></div></div>';
   if (!n) {
     h += '<div class="empty"><h3>Qui metti tutti i documenti della ditta</h3><p>Attestati dei corsi, SOA, ISO, White List, DURC, polizze, visure. Carichi i file e l\'archivio legge i dati e le scadenze, poi ti avvisa prima che scadano.</p>' +
@@ -490,11 +490,15 @@ function ics() {
   download(new Blob([L.join('\r\n')], { type: 'text/calendar' }), 'scadenze-crocioni.ics'); toast(l.length + ' scadenze nel file del calendario');
 }
 var JSZIP = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+/* documenti di lavoratori autonomi e ditte esterne (dentro personale_v1) */
+function extDocs(pj) { try { var p = JSON.parse(pj) || {}, o = []; ['autonomi', 'ditte'].forEach(function (k) { (Array.isArray(p[k]) ? p[k] : []).forEach(function (x) { (Array.isArray(x.docs) ? x.docs : []).forEach(function (d) { o.push(d); }); }); }); return o; } catch (e) { return []; } }
 function persLS() { try { return localStorage.getItem('personale_v1') || ''; } catch (e) { return ''; } }
 function creaZip() {
   return loadScript(JSZIP).then(function () {
     var z = new window.JSZip(); z.file('dati.json', JSON.stringify(db, null, 1)); z.file('personale.json', persLS() || '{"persone":[]}');
-    return Promise.all(db.docs.filter(function (d) { return d.file; }).map(function (d) { return fget(d.id).then(function (b) { if (b) z.file('files/' + d.id, b); }); })).then(function () { return z.generateAsync({ type: 'blob' }); });
+    var ex = {}; ['piattaforma_email', 'piattaforma_delpass'].forEach(function (k) { try { var v = localStorage.getItem(k); if (v) ex[k] = v; } catch (e) { } });
+    z.file('impostazioni.json', JSON.stringify(ex));
+    return Promise.all(db.docs.concat(extDocs(persLS())).filter(function (d) { return d.file; }).map(function (d) { return fget(d.id).then(function (b) { if (b) z.file('files/' + d.id, b); }); })).then(function () { return z.generateAsync({ type: 'blob' }); });
   });
 }
 function backup() {
@@ -699,10 +703,16 @@ function importa() {
         var j = z.file('dati.json'); if (!j) throw new Error('x');
         return j.async('string').then(function (t) {
           var nuovo = normalize(JSON.parse(t)), files = {};
-          var pz = z.file('personale.json');
-          return Promise.all(nuovo.docs.filter(function (d) { return d.file && z.file('files/' + d.id); }).map(function (d) {
-            return z.file('files/' + d.id).async('blob').then(function (b) { files[d.id] = new Blob([b], { type: d.file.type }); });
-          })).then(function () { return pz ? pz.async('string') : null; }).then(function (pj) { go(nuovo, files, pj); });
+          var pz = z.file('personale.json'), iz = z.file('impostazioni.json');
+          return (pz ? pz.async('string') : Promise.resolve(null)).then(function (pj) {
+            var tutti = nuovo.docs.concat(pj ? extDocs(pj) : []);
+            return Promise.all(tutti.filter(function (d) { return d.file && z.file('files/' + d.id); }).map(function (d) {
+              return z.file('files/' + d.id).async('blob').then(function (b) { files[d.id] = new Blob([b], { type: d.file.type }); });
+            })).then(function () { return iz ? iz.async('string') : null; }).then(function (ij) {
+              if (ij) { try { var ex = JSON.parse(ij); Object.keys(ex).forEach(function (k) { if (/^piattaforma_(email|delpass)$/.test(k) && !localStorage.getItem(k)) localStorage.setItem(k, ex[k]); }); } catch (e) { } }
+              go(nuovo, files, pj);
+            });
+          });
         });
       }).catch(function () { toast('File di backup non valido o rete assente'); });
     }
@@ -839,6 +849,22 @@ document.addEventListener('change', function (ev) { if (ev.target.id === 'freq')
 document.addEventListener('input', function (ev) {
   if (ev.target.id === 'q') { ui.q = ev.target.value; var pos = ev.target.selectionStart; render(); var q = $('#q'); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (e) { } } }
 });
+/* trascina i file sulla pagina per caricarli */
+(function () {
+  var ov = document.createElement('div'); ov.className = 'dropov'; ov.hidden = true; ov.innerHTML = '<div><b>Rilascia i file per caricarli</b><span>Il programma li legge e prepara la scheda di ciascuno</span></div>'; document.body.appendChild(ov);
+  var n = 0, hasFiles = function (e) { var t = e.dataTransfer && e.dataTransfer.types; return t && Array.prototype.indexOf.call(t, 'Files') >= 0; };
+  var ok = function () { return ui.tab === 'doc' && !$('#modal').innerHTML; };
+  window.addEventListener('dragenter', function (e) { if (!hasFiles(e) || !ok()) return; e.preventDefault(); n++; ov.hidden = false; });
+  window.addEventListener('dragover', function (e) { if (hasFiles(e)) e.preventDefault(); });
+  window.addEventListener('dragleave', function (e) { if (!hasFiles(e)) return; n = Math.max(0, n - 1); if (!n) ov.hidden = true; });
+  window.addEventListener('drop', function (e) {
+    if (!hasFiles(e)) return; e.preventDefault(); n = 0; ov.hidden = true;
+    if (!ok()) { toast('Apri la scheda Documenti per caricare i file'); return; }
+    var fl = Array.prototype.filter.call(e.dataTransfer.files, function (f) { return /^(application\/pdf|image\/)/.test(f.type) || /\.(pdf|jpe?g|png|heic|webp)$/i.test(f.name); });
+    if (!fl.length) { toast('Trascina file PDF o immagini'); return; }
+    ui.soc = false; ui.catPre = ui.catSel || ''; startQueue(fl);
+  });
+})();
 $('#pick').addEventListener('change', function (ev) { if (!ev.target.dataset.skip && ev.target.files.length && !$('#modal').innerHTML) startQueue(ev.target.files); });
 
 /* ---------------------------------------------------------------- avvio */

@@ -201,3 +201,10 @@ label{display:block;font-size:13px;color:var(--mut);margin-bottom:11px}
 .tiles .tile{aspect-ratio:1/1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px;text-align:center}
 .tiles .tile b{font-size:26px;line-height:1}
 .tiles .tile span{font-size:11.5px;line-height:1.1}
+
+.dropz{display:flex;flex-direction:column;gap:2px;align-items:center;text-align:center;border:2px dashed var(--line);border-radius:var(--r);padding:14px 12px;margin:0 0 14px;color:var(--mut);cursor:pointer;background:rgba(75,102,240,.05)}
+.dropz b{color:var(--tx);font-size:15px}.dropz span{font-size:13.5px}
+.dropz:hover{border-color:var(--acc)}
+.dropov{position:fixed;inset:0;z-index:90;background:rgba(8,14,36,.88);display:flex;align-items:center;justify-content:center;border:4px dashed var(--acc);margin:10px;border-radius:18px;pointer-events:none}
+.dropov[hidden]{display:none}
+.dropov div{text-align:center;display:flex;flex-direction:column;gap:6px;color:#fff}.dropov b{font-size:24px}.dropov span{color:var(--mut)}
