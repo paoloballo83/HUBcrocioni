@@ -158,6 +158,10 @@ var ICON = {
 var NAV = [['doc', 'Documenti'], ['ditta', 'Dati ditta'], ['altro', 'Altro']];
 var CLIP = '<svg class="clip" viewBox="0 0 24 24" aria-label="con file"><path d="M21 12l-8.5 8.5a5 5 0 01-7-7L14 5a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 8"/></svg>';
 
+/* ---- documenti nella cartella Attestati che non sono corsi */
+function tipiCorso() { return TIPI.filter(function (t) { return t[0] === 0; }).map(function (t) { return t[1].toLowerCase(); }); }
+function nonCorsi() { var tc = tipiCorso(); return db.docs.filter(function (d) { var t = String(d.tipo || '').trim().toLowerCase(); return d.categoria === CAT_ATT && tc.indexOf(t) < 0 && !/corso|formazione|attestat|addett|abilitazion|aggiornament|patentino|preposto|\brls\b|rspp|antincendio|soccorso|ponteggi|quota|dpi|sicurezza|lavoratori/.test(t); }); }
+function destNonCorso(d) { var t = TIPI.filter(function (x) { return x[1].toLowerCase() === String(d.tipo || '').trim().toLowerCase(); })[0]; var n = t ? CATS_BASE[t[0]][0] : 'Altro'; return n !== CAT_ATT && CATS.some(function (c) { return c[0] === n; }) ? n : 'Altro'; }
 /* ---- sottocartelle annidate */
 function figli(cat, parent) { return db.sub.filter(function (z) { return z.cat === cat && (z.parent || '') === (parent || ''); }).sort(function (a, b) { return a.nome.localeCompare(b.nome, 'it'); }); }
 function discendenti(id) { var o = [id]; db.sub.forEach(function (z) { if (z.parent === id) o = o.concat(discendenti(z.id)); }); return o; }
@@ -240,7 +244,9 @@ function viewDoc() {
     var fondo = sa
       ? '<div class="bar-actions" style="margin-top:14px"><button class="btn sm sec2" data-act="msub" data-v="' + esc(sa.id) + '">Rinomina</button><button class="btn sm sec2" data-act="spostasub" data-v="' + esc(sa.id) + '">Sposta cartella</button><button class="btn sm dng" data-act="delsub" data-v="' + esc(sa.id) + '">Elimina cartella</button></div>'
       : ATT ? '' : '<div class="bar-actions" style="margin-top:14px">' + (custom ? '<button class="btn sm sec2" data-act="mcat" data-v="' + catIdx + '">Rinomina</button>' : '') + (ui.catSel !== 'Altro' ? '<button class="btn sm dng" data-act="delcat" data-v="' + catIdx + '">Elimina categoria</button>' : (tuttiCat.length ? '<button class="btn sm dng" data-act="svuotaaltro">Elimina tutti i documenti</button>' : '')) + '</div>';
-    return (ATT ? '' : h) + '<div class="dhead" style="align-items:center">' + titoloH + '</div>' + percorso + azioni + griglia +
+    var fuori = ATT && !ui.sel ? nonCorsi() : [];
+    var bannerFuori = fuori.length ? '<div class="banner org"><div class="bt">' + fuori.length + (fuori.length === 1 ? ' documento non è un attestato di corso' : ' documenti non sono attestati di corsi') + '<small>Sono finiti in questa cartella ma non c\'entrano: puoi spostarli nelle loro cartelle.</small></div><div class="ba"><button class="btn sm" data-act="attfuori">Controlla</button></div></div>' : '';
+    return (ATT ? '' : h) + '<div class="dhead" style="align-items:center">' + titoloH + '</div>' + percorso + bannerFuori + azioni + griglia +
       (kids.length && qui.length ? '<h3 style="margin:4px 0 8px">Documenti</h3>' : '') +
       (qui.length ? '<div class="list">' + qui.map(riga).join('') + '</div>' : (kids.length ? '' : '<div class="empty"><h3>Vuota</h3><p>Carica un file, oppure crea una sottocartella.</p></div>')) + fondo;
   }
@@ -429,7 +435,7 @@ function leggiAI(file) {
 /* ---------------------------------------------------------------- scheda documento */
 function intestatari() { var s = {}; db.docs.forEach(function (d) { if (d.intestatario) s[d.intestatario] = 1; }); return Object.keys(s).sort(); }
 function docForm(doc, file, info) {
-  var v = doc || { categoria: ui.soc ? CAT_SOCI : (ui.catPre || CATS[0][0]), tipo: '', titolo: '', intestatario: ui.int || '', numero: '', ente: '', emissione: '', scadenza: '', note: '', calcolata: false };
+  var v = doc || { categoria: ui.soc ? CAT_SOCI : (ui.catPre || 'Altro'), tipo: '', titolo: '', intestatario: ui.int || '', numero: '', ente: '', emissione: '', scadenza: '', note: '', calcolata: false };
   var cur = { file: file || null, keep: doc && doc.file ? doc.file : null };
   var title = doc ? 'Modifica documento' : (info ? 'Documento ' + info.n + ' di ' + info.tot : 'Nuovo documento');
   var html = '<h2>' + esc(title) + '</h2><form id="frm" novalidate>';
@@ -1082,6 +1088,16 @@ var ACT = {
   },
   pdfditta: function () { dialogoPdfDitta(); },
   'stampa-att': function () { dialogoPdfAtt(); },
+  attfuori: function () {
+    var L = nonCorsi(); if (!L.length) return;
+    openModal('<h2>Documenti da spostare</h2><p class="muted small" style="margin:-8px 0 10px">Questi documenti non sono attestati di corsi. Vengono spostati nella cartella adatta al loro tipo, oppure in «Altro». Niente viene cancellato.</p><div class="list" style="max-height:44vh;overflow:auto;margin-bottom:12px">' +
+      L.map(function (d) { return '<div class="kv"><div><div class="k">' + esc(d.titolo || d.tipo || 'Documento') + '</div><div class="v">' + esc([d.tipo, d.intestatario].filter(Boolean).join(' · ') || '—') + '</div></div><span class="muted small">→ ' + esc(destNonCorso(d)) + '</span></div>'; }).join('') + '</div>' +
+      '<div class="foot"><button class="btn sec2" data-act="chiudi">Annulla</button><button class="btn" data-act="attfuori-ok">Sposta ' + L.length + '</button></div>');
+  },
+  'attfuori-ok': function () {
+    var L = nonCorsi(); L.forEach(function (d) { d.categoria = destNonCorso(d); delete d.sotto; });
+    closeModal(); ui.sotto = null; save(); toast(L.length + (L.length === 1 ? ' documento spostato' : ' documenti spostati'));
+  },
   selg: function (d) { Array.prototype.forEach.call(document.querySelectorAll('#frm input[name="pe"]'), function (i) { i.checked = d.v === '1'; }); },
   selg: function (d) { var g = d.v.split(':'); Array.prototype.forEach.call(document.querySelectorAll('#frm input[name="' + g[0] + '"]'), function (i) { i.checked = g[1] === '1'; }); },
   'apri-gmail': function (d) { window.open('https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(d.to || '') + '&su=' + encodeURIComponent(d.su) + '&body=' + encodeURIComponent(d.body), '_blank'); },
