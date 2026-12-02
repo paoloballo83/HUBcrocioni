@@ -292,7 +292,7 @@ function vCant(c) {
 function dl(l, v) { return v ? '<dt>' + esc(l) + '</dt><dd>' + esc(v) + '</dd>' : '<dt>' + esc(l) + '</dt><dd class="p-wa">non trovato</dd>'; }
 function tPsc(c) {
   if (busy === 'psc') return carico(ui.prog || 'Leggo il PSC…');
-  if (!c.psc) return (ui.err ? '<div class="p-box" style="border-color:#7f1d1d"><h3 class="p-ko">Lettura non riuscita</h3><p style="margin:0">' + esc(ui.err) + '</p><p class="muted" style="margin:8px 0 0">Riprova: i blocchi già letti vengono rifatti da capo.</p></div>' : '') + '<div class="p-drop" data-drop="psc"><b>Trascina qui il PSC (PDF)</b>oppure tocca per sceglierlo · anche PSC lunghi (letto a blocchi)</div><p class="muted">Il PDF resta solo su questo dispositivo; si sincronizzano i dati estratti. Il PSC è il documento guida: tutto il POS parte da qui.</p>';
+  if (!c.psc) return (ui.err ? '<div class="p-box" style="border-color:#7f1d1d"><h3 class="p-ko">Lettura non riuscita</h3><p style="margin:0">' + esc(ui.err) + '</p><p class="muted" style="margin:8px 0 0">Riprova: i blocchi già letti vengono rifatti da capo.</p></div>' : '') + '<div class="p-drop" data-drop="psc"><b>Trascina qui il PSC (PDF)</b>oppure tocca per sceglierlo · anche PSC lunghi (letto a blocchi)</div><div class="p-box" style="margin-top:12px"><h3>Senza credito API (gratis)</h3><p class="muted" style="margin-top:0">Fai leggere il PSC a Claude in chat e incolla qui il risultato.</p><div class="p-bar"><button class="btn sec2" data-act="copiaprompt">1. Copia istruzioni</button><button class="btn sec2" data-act="incolla">2. Incolla dati</button></div></div><p class="muted">Il PDF resta solo su questo dispositivo; si sincronizzano i dati estratti. Il PSC è il documento guida: tutto il POS parte da qui.</p>';
   if (ui.edit) return formPsc(c);
   var e = c.psc.e, o = e.opera;
   var h = '<div class="p-box"><h3>Dati del cantiere letti dal PSC</h3><dl class="p-k">' + dl('Opera', o.descrizione) + dl('Indirizzo', o.indirizzo) + dl('Committente', o.committente) + dl('Resp. lavori', o.responsabile_lavori) + dl('CSP', o.csp) + dl('CSE', o.cse) + dl('Dir. lavori', o.direttore_lavori) + dl('Impresa affidataria', o.impresa_affidataria) + dl('Inizio', o.data_inizio ? fmt(o.data_inizio) : '') + dl('Durata', o.durata) + dl('Importo lavori', o.importo_lavori) + dl('Costi sicurezza', o.costi_sicurezza) + dl('Max lavoratori', o.max_lavoratori) + '</dl></div>';
@@ -431,6 +431,20 @@ var ACT = {
   annpsc: function () { ui.edit = false; render(); },
   repsc: function () { if (confirm('Sostituire il PSC? I dati letti verranno rifatti (le sezioni del POS già scritte restano).')) $('#fpsc').click(); },
   delpsc: function () { var c = cur(); if (confirm('Eliminare il PSC caricato e i dati letti? Le sezioni del POS già scritte restano.')) { c.psc = null; ui.err = ''; save(); idb().then(function (d) { d.transaction('files', 'readwrite').objectStore('files').delete('pos_psc_' + c.id); }).catch(function () { }); render(); toast('PSC eliminato'); } },
+  copiaprompt: function () {
+    var t = PROMPT_PSC + '\nSe il PSC ha più di 100 pagine, caricalo in più parti e unisci tu i risultati in un solo oggetto JSON. Rispondi con un unico blocco di codice JSON.';
+    function ok() { toast('Istruzioni copiate: incollale in una chat con Claude e carica il PSC'); }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, function () { openModal('<h2>Copia le istruzioni</h2><textarea rows="10" onfocus="this.select()">' + esc(t) + '</textarea><div class="foot"><button class="btn" data-act="chiudi">Chiudi</button></div>'); });
+    else openModal('<h2>Copia le istruzioni</h2><textarea rows="10" onfocus="this.select()">' + esc(t) + '</textarea><div class="foot"><button class="btn" data-act="chiudi">Chiudi</button></div>');
+  },
+  incolla: function () { openModal('<h2>Incolla i dati del PSC</h2><p class="muted">Incolla la risposta che ti ha dato Claude in chat (il blocco JSON).</p><textarea id="pjson" rows="10" placeholder="{ ... }"></textarea><div class="foot"><button class="btn sec2" data-act="chiudi">Annulla</button><button class="btn" data-act="importa">Importa</button></div>'); },
+  chiudi: closeModal,
+  importa: function () {
+    var c = cur(), t = $('#pjson').value, m = t.match(/\{[\s\S]*\}/); if (!m) { toast('Non trovo i dati: incolla tutto il blocco JSON'); return; }
+    var j; try { j = JSON.parse(m[0]); } catch (e) { toast('Dati incompleti o con errori: chiedi a Claude di rifarli'); return; }
+    c.psc = { nome: 'Importato da chat', letto: Date.now(), e: normPsc(j) }; if (!c.nome && c.psc.e.opera.descrizione) c.nome = (c.psc.e.opera.indirizzo || c.psc.e.opera.descrizione).slice(0, 60);
+    save(); closeModal(); ui.err = ''; render(); toast('Dati importati: controllali e correggi se serve');
+  },
   addlav: function () { var c = cur(); leggiForm(c); c.psc.e.lavorazioni.push({ nome: 'Nuova lavorazione', fase: '', rif: '', rischi: [], misure: [], dpi: [] }); save(); render(); },
   dellav: function (d) { var c = cur(); leggiForm(c); c.psc.e.lavorazioni.splice(+d.i, 1); save(); render(); },
   rileggi: function () { var c = cur(), im = impresaDa(arch()); Object.keys(im).forEach(function (k) { if (k === 'datore') c.ruoli.datore = im.datore || c.ruoli.datore; else c.impresa[k] = im[k]; }); save(); render(); toast('Dati riletti da Archivio Ditta'); },
