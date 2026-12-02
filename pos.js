@@ -372,8 +372,10 @@ function creaPdf(c) {
     doc.setFillColor(255, 155, 33); doc.rect(L, y, W, 1.6, 'F'); y += 10;
     [['Impresa esecutrice', c.impresa.ragione], ['Cantiere', c.nome], ['Opera', o.descrizione], ['Indirizzo', o.indirizzo], ['Committente', o.committente], ['Coordinatore esecuzione', o.cse], ['Data redazione', fmt(new Date().toISOString().slice(0, 10))]].forEach(function (x) { if (!x[1]) return; riga(x[0].toUpperCase(), 8, true, [120, 120, 120]); riga(x[1], 12, false); y += 2; });
     y += 12; riga('Firma del datore di lavoro: ______________________________', 11, false); y += 6; riga('Firma del RSPP: ______________________________', 11, false); y += 6; riga('Firma del RLS: ______________________________', 11, false);
-    SEZ.forEach(function (s) {
-      var t = c.sez[s.k]; if (!t) return; np();
+    np(); var indice = [];
+    SEZ.forEach(function (s, si) {
+      var t = c.sez[s.k]; if (!t) return; if (si === 0) np(); else if (y > 225) np(); else y += 8;
+      indice.push([s.t, doc.getNumberOfPages()]);
       doc.setFillColor(255, 155, 33); doc.rect(L, y - 6, W, 9, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(26, 16, 0); doc.text(doc.splitTextToSize(s.t, W - 4)[0], L + 2, y); y += 10;
       String(t).split('\n').forEach(function (ln) {
         if (!ln.trim()) { y += 2.5; return; } var da = /\[DA (COMPLETARE|VERIFICARE)/.test(ln), col = da ? [200, 30, 30] : [20, 20, 20];
@@ -382,6 +384,9 @@ function creaPdf(c) {
         else riga(ln, 10, /^(Rischi|Dal PSC|Misura integrativa dell|DPI):/.test(ln), col);
       });
     });
+    doc.setPage(2); y = 24; doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.setTextColor(20, 20, 20); doc.text('INDICE', L, y); y += 4; doc.setFillColor(255, 155, 33); doc.rect(L, y, W, 1.2, 'F'); y += 10;
+    indice.forEach(function (x) { doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.text(doc.splitTextToSize(x[0], W - 20)[0], L, y); doc.text(String(x[1]), L + W, y, { align: 'right' }); y += 8; });
+    y += 6; doc.setFontSize(9); doc.setTextColor(110); doc.splitTextToSize('Le parti contrassegnate [DA COMPLETARE] o [DA VERIFICARE] devono essere completate o verificate dal datore di lavoro e dal RSPP prima della firma. Le parti indicate «Dal PSC» riportano il contenuto del Piano di Sicurezza e di Coordinamento del cantiere.', W).forEach(function (l) { doc.text(l, L, y); y += 4.5; });
     var n = doc.getNumberOfPages(); for (var i = 1; i <= n; i++) { doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(120); doc.text('POS – ' + (c.nome || '') + ' – ' + c.impresa.ragione, L, 289); doc.text('pag. ' + i + ' di ' + n, 192, 289, { align: 'right' }); }
     return doc.output('arraybuffer');
   });
