@@ -25,12 +25,26 @@ function giorniTxt(d) {
   if (g < 0) return 'scaduto da ' + (-g) + (g === -1 ? ' giorno' : ' giorni'); if (g === 0) return 'scade oggi';
   return 'tra ' + g + (g === 1 ? ' giorno' : ' giorni');
 }
-function riep(s) {
-  var docs = Array.isArray(s.docs) ? s.docs : [], sc = 0, ur = 0;
+
+/* documenti richiesti per ogni tipo di soggetto (modificabili) e quelli mancanti */
+function richiesti(t) {
+  var P = C().P, r = P.richiesti && Array.isArray(P.richiesti[t]) ? P.richiesti[t] : null;
+  return r || TIPI[t].docs.filter(function (x) { return x !== 'Altro'; });
+}
+function mancanti(t, s) {
+  var ha = {}; (s.docs || []).forEach(function (d) { ha[String(d.tipo || '').trim().toLowerCase()] = 1; });
+  return richiesti(t).filter(function (x) { return !ha[String(x).trim().toLowerCase()]; });
+}
+function riep(s, t) {
+  var docs = Array.isArray(s.docs) ? s.docs : [], sc = 0, ur = 0, man = t ? mancanti(t, s) : [];
   docs.forEach(function (d) { var x = stato(d); if (x === 'scaduto') sc++; else if (x === 'urgente') ur++; });
-  var cls = sc ? 'st-scaduto' : ur ? 'st-urgente' : !docs.length ? 'st-prossimo' : 'st-ok';
-  var txt = sc ? sc + (sc === 1 ? ' documento scaduto' : ' documenti scaduti') : ur ? ur + ' in scadenza' : !docs.length ? 'Nessun documento caricato' : docs.length + (docs.length === 1 ? ' documento in regola' : ' documenti in regola');
-  return { docs: docs, sc: sc, ur: ur, cls: cls, txt: txt, sort: sc ? 0 : ur ? 1 : !docs.length ? 2 : 3 };
+  var cls = sc ? 'st-scaduto' : ur ? 'st-urgente' : (!docs.length || man.length) ? 'st-prossimo' : 'st-ok';
+  var parti = [];
+  if (sc) parti.push(sc + (sc === 1 ? ' documento scaduto' : ' documenti scaduti'));
+  if (ur) parti.push(ur + ' in scadenza');
+  if (man.length) parti.push('Mancano: ' + man.slice(0, 2).join(', ') + (man.length > 2 ? ' e altri ' + (man.length - 2) : ''));
+  if (!parti.length) parti.push(!docs.length ? 'Nessun documento caricato' : docs.length + (docs.length === 1 ? ' documento in regola' : ' documenti in regola'));
+  return { docs: docs, sc: sc, ur: ur, man: man, cls: cls, txt: parti.join(' · '), sort: sc ? 0 : ur ? 1 : (!docs.length || man.length) ? 2 : 3 };
 }
 /* tutti i documenti di tutti i soggetti */
 function tutti(tt) {
@@ -73,7 +87,7 @@ function fdel(id) { return ftx('readwrite', function (s) { return s.delete(id); 
 /* ---- viste */
 function barra(tab) { return C().barra(tab); }
 function rigaSogg(t, s) {
-  var r = riep(s);
+  var r = riep(s, t);
   return '<div class="row ' + r.cls + '" data-act="esapri" data-v="' + t + ':' + esc(s.id) + '" style="cursor:pointer"><div class="bar"></div><div class="rmain"><div class="rt">' + esc(s.nome) + '</div><div class="rs">' +
     esc([s.ditta, s.referente, s.piva ? 'P.IVA ' + s.piva : '', s.telefono].filter(Boolean).join(' · ') || '—') + '</div></div><div class="rd"><span>' + esc(r.txt) + '</span></div></div>';
 }
@@ -82,7 +96,7 @@ function render(tab) {
   if (V && V.t !== tab) V = null;
   if (V) return renderScheda();
   if (tab === 'sca') return vistaScadenze();
-  var T = TIPI[tab], L = lista(tab), h = barra(tab) + '<div class="dhead" style="align-items:center"><h1 style="flex:1">' + T.titolo + '</h1><button class="btn sec2" data-act="espdftutti" data-v="' + tab + '">PDF di tutti</button><button class="btn" data-act="esnuovo" data-v="' + tab + '">' + T.nuovo + '</button></div>';
+  var T = TIPI[tab], L = lista(tab), h = barra(tab) + '<div class="dhead" style="align-items:center"><h1 style="flex:1">' + T.titolo + '</h1><button class="btn sec2" data-act="edocr" data-v="' + tab + '">Documenti richiesti</button><button class="btn sec2" data-act="espdftutti" data-v="' + tab + '">PDF di tutti</button><button class="btn" data-act="esnuovo" data-v="' + tab + '">' + T.nuovo + '</button></div>';
   var urg = tutti([tab]).filter(function (x) { return x.st === 'scaduto' || x.st === 'urgente'; });
   if (urg.length) {
     h += '<div class="box"><h3>Scadenze – ' + T.titolo + '</h3><div class="list">' + urg.slice(0, 8).map(function (x) {
@@ -90,7 +104,7 @@ function render(tab) {
     }).join('') + '</div>' + (urg.length > 8 ? '<p class="muted small" style="margin:8px 0 0">…e altre ' + (urg.length - 8) + '. Vedi tutto in «Scadenze».</p>' : '') + '</div>';
   }
   if (!L.length) { $('#main').innerHTML = h + '<div class="empty"><h3>Nessun elemento</h3><p>Aggiungi ' + (tab === 'aut' ? 'i lavoratori autonomi' : 'le ditte esterne') + ' e carica i loro documenti con la scadenza.</p><button class="btn" data-act="esnuovo" data-v="' + tab + '">' + T.nuovo + '</button></div>'; return; }
-  var righe = L.slice().sort(function (a, b) { return riep(a).sort - riep(b).sort || a.nome.localeCompare(b.nome, 'it'); });
+  var righe = L.slice().sort(function (a, b) { return riep(a, tab).sort - riep(b, tab).sort || a.nome.localeCompare(b.nome, 'it'); });
   $('#main').innerHTML = h + '<div class="list">' + righe.map(function (s) { return rigaSogg(tab, s); }).join('') + '</div>';
 }
 function vistaScadenze() {
@@ -126,6 +140,8 @@ function renderScheda() {
     '<div class="dhead" style="align-items:center;flex-wrap:wrap;gap:8px"><h1 style="flex:1;min-width:200px">' + esc(s.nome) + (cart ? ' <span class="muted" style="font-size:.6em">› ' + esc(cart) + '</span>' : '') + '</h1>' +
     '<button class="btn" data-act="dnuovo" data-v="' + sv + '">+ Documento</button>' + (cart ? '' : '<button class="btn sec2" data-act="cnuova" data-v="' + sv + '">+ Cartella</button>') + '<button class="btn sec2" data-act="espdf" data-v="' + sv + '">Scarica PDF</button></div>' +
     '<p class="muted small" style="margin:-4px 0 12px">' + (t === 'aut' ? 'Lavoratore autonomo' + (s.ditta ? ' · ditta ' + esc(s.ditta) : '') : 'Ditta esterna' + (s.referente ? ' · ' + esc(s.referente) : '')) + ' · ' + docs.length + (docs.length === 1 ? ' documento' : ' documenti') + (tot.sc ? ' · <b style="color:#ff8f8f">' + tot.sc + ' scaduti</b>' : '') + (tot.ur ? ' · <b style="color:#ffb066">' + tot.ur + ' in scadenza</b>' : '') + '</p>';
+  var man = mancanti(t, s);
+  if (man.length) h += '<div class="banner amb" style="margin-bottom:12px"><div class="bt">Documenti mancanti nelle cartelle (' + man.length + ')<small>' + esc(man.join(', ')) + '</small></div></div><div class="bar-actions" style="margin:-4px 0 12px">' + man.map(function (x) { return '<button class="btn sm sec2" data-act="dnuovo" data-v="' + sv + '" data-id="' + esc(x) + '">+ ' + esc(x) + '</button>'; }).join('') + '</div>';
   if (!cart) {
     h += '<div class="box"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><h3 style="margin:0;flex:1">Dati</h3><button class="btn sm sec2" data-act="esmod" data-v="' + sv + '">Modifica dati</button></div>' +
       (T.campi.some(function (c) { return valCampo(c, s); }) ? '<dl class="dl">' + T.campi.map(kv).join('') + '</dl>' : '<p class="muted small">Nessun dato inserito.</p>') + '</div>';
@@ -157,7 +173,7 @@ function formSogg(t, s) {
   });
 }
 function formDoc(t, s, d) {
-  var T = TIPI[t], v = d || { tipo: '', numero: '', ente: '', emissione: '', scadenza: '', note: '' }, pre = d ? (d.cartella || '') : (ui.ultCart != null ? ui.ultCart : (V && V.id === s.id ? V.cart : ''));
+  var T = TIPI[t], v = d || { tipo: ui.tipoPre || '', numero: '', ente: '', emissione: '', scadenza: '', note: '' }; ui.tipoPre = ''; var pre = d ? (d.cartella || '') : (ui.ultCart != null ? ui.ultCart : (V && V.id === s.id ? V.cart : ''));
   C().openModal('<h2>' + (d ? 'Modifica documento' : 'Nuovo documento') + '</h2><p class="muted" style="margin:-8px 0 10px">' + esc(s.nome) + '</p><form id="frm" novalidate>' +
     '<label>' + (d && d.file ? 'Sostituisci il file (' + esc(d.file.name) + ')' : 'File (PDF o foto): lo leggo io e compilo i campi') + '<input name="file" type="file" accept="application/pdf,image/*"></label><div class="aistat" id="aistat" hidden></div>' +
     '<label>Cartella di destinazione<select name="cartella" id="sel-cart"><option value="">Cartella principale (fuori cartella)</option>' + cartelle(s).map(function (c) { return '<option value="' + esc(c) + '"' + (c === pre ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '<option value="__nuova">+ Crea nuova cartella…</option></select></label><label id="nc-wrap" hidden>Nome della nuova cartella<input name="nuovacartella" placeholder="Es. Documenti 2026"></label>' +
@@ -214,6 +230,13 @@ function paginaEst(pdf, t, s, logo) {
   });
   y += 6;
   var nuova = function (h) { if (y + h > 275) { pdf.addPage(); y = 20; } };
+  var manc = mancanti(t, s);
+  if (manc.length) {
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(12); pdf.setTextColor(200, 30, 30); pdf.text('DOCUMENTI MANCANTI', L, y); pdf.setDrawColor(200, 205, 220); pdf.setLineWidth(0.3); pdf.line(L, y + 1.8, R, y + 1.8); y += 8;
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(20, 25, 45);
+    manc.forEach(function (x) { nuova(7); pdf.text('- ' + l1(x), L + 2, y); y += 5.5; });
+    y += 6;
+  }
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(12); pdf.setTextColor(BLU[0], BLU[1], BLU[2]); pdf.text('DOCUMENTI E SCADENZE', L, y); pdf.setDrawColor(200, 205, 220); pdf.setLineWidth(0.3); pdf.line(L, y + 1.8, R, y + 1.8); y += 8;
   var grp = perCartella(s);
   if (!grp.length) { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(110, 118, 140); pdf.text('Nessun documento caricato.', L, y); return; }
@@ -280,6 +303,19 @@ function reg() {
   };
   A.esindietro = function (d) { V = null; C().go(d.v || 'aut'); };
   A.ecart = function (d) { var p = sp(d.v); scheda(p[0], p[1], d.id || ''); };
+  A.edocr = function (d) {
+    var t = d.v, T = TIPI[t], rich = richiesti(t), tutti = T.docs.filter(function (x) { return x !== 'Altro'; });
+    rich.forEach(function (x) { if (tutti.indexOf(x) < 0) tutti.push(x); });
+    C().openModal('<h2>Documenti richiesti</h2><p class="muted small" style="margin:-8px 0 10px">Se uno di questi non è presente in nessuna cartella di un ' + T.sing + ', la scheda e l\'elenco lo segnalano come mancante.</p><form id="frm" novalidate><div class="checks" style="max-height:44vh;margin-bottom:10px">' +
+      tutti.map(function (x) { return '<label><input type="checkbox" name="dr" value="' + esc(x) + '"' + (rich.indexOf(x) >= 0 ? ' checked' : '') + '>' + esc(x) + '</label>'; }).join('') + '</div>' +
+      '<label>Aggiungi altri documenti richiesti (separati da virgola)<input name="altri" placeholder="Es. Patentino gru, Libretto ponteggio" autocomplete="off"></label>' +
+      '<div class="foot"><button type="button" class="btn sec2" data-act="chiudi">Annulla</button><button class="btn" type="submit">Salva</button></div></form>');
+    $('#frm').addEventListener('submit', function (ev) {
+      ev.preventDefault(); var v = Array.prototype.slice.call(document.querySelectorAll('#frm input[name="dr"]:checked')).map(function (i) { return i.value; });
+      $('#frm').elements.altri.value.split(',').map(function (x) { return x.trim(); }).filter(Boolean).forEach(function (x) { if (v.indexOf(x) < 0) v.push(x); });
+      var P = C().P; P.richiesti = P.richiesti || {}; P.richiesti[t] = v; C().closeModal(); C().save(); C().toast('Salvato');
+    });
+  };
   A.espdf = function (d) { var p = sp(d.v); dialogoPdfEst(p[0], [p[1]]); };
   A.espdftutti = function (d) { dialogoPdfEst(d.v, null); };
   A.cnuova = function (d) {
@@ -294,7 +330,7 @@ function reg() {
       n.forEach(function (x) { if (x.file) fdel(x.id); }); s.docs = (s.docs || []).filter(function (x) { return x.cartella !== nome; }); s.cartelle = (s.cartelle || []).filter(function (c) { return c !== nome; }); C().save(); C().toast('Cartella eliminata'); scheda(p[0], s.id, '');
     });
   };
-  A.dnuovo = function (d) { var p = sp(d.v); ui.ultCart = null; formDoc(p[0], trova(p[0], p[1]), null); };
+  A.dnuovo = function (d) { var p = sp(d.v); ui.ultCart = null; ui.tipoPre = d.id || ''; formDoc(p[0], trova(p[0], p[1]), null); };
   A.dmod = function (d) { var p = sp(d.v), s = trova(p[0], p[1]); formDoc(p[0], s, (s.docs || []).filter(function (x) { return x.id === p[2]; })[0]); };
   A.ddel = function (d) {
     var p = sp(d.v), s = trova(p[0], p[1]), x = (s.docs || []).filter(function (z) { return z.id === p[2]; })[0];
