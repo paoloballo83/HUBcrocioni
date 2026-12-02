@@ -56,15 +56,56 @@ var PROMPT_PSC = 'Leggi questo PSC (Piano di Sicurezza e Coordinamento) di un ca
   '"sostanze":["sostanze o prodotti pericolosi citati"],"rumore":"","orari":"","note":""}\n' +
   'Sii completo sulle lavorazioni e sulle prescrizioni (sono la base del POS) ma sintetico: ogni voce al massimo una o due frasi.';
 
+function unisciPsc(parti) {
+  var r = normPsc({});
+  function prima(a, b) { return a || b || ''; }
+  parti.forEach(function (j) {
+    j = normPsc(j);
+    Object.keys(r.opera).forEach(function (k) { r.opera[k] = prima(r.opera[k], j.opera[k]); });
+    Object.keys(r.emergenze).forEach(function (k) { r.emergenze[k] = prima(r.emergenze[k], j.emergenze[k]); });
+    Object.keys(r.organizzazione).forEach(function (k) { r.organizzazione[k] = prima(r.organizzazione[k], j.organizzazione[k]); });
+    function agg(k, chiave) { j[k].forEach(function (x) { var v = (typeof x === 'string' ? x : x[chiave] || '').trim().toLowerCase(); if (!v) return; if (!r[k].some(function (y) { return (typeof y === 'string' ? y : y[chiave] || '').trim().toLowerCase() === v; })) r[k].push(x); }); }
+    agg('imprese'); agg('sostanze'); agg('lavorazioni', 'nome'); agg('apprestamenti', 'nome'); agg('prescrizioni', 'testo'); agg('interferenze', 'testo');
+    r.rumore = prima(r.rumore, j.rumore); r.orari = prima(r.orari, j.orari); r.note = prima(r.note, j.note);
+  });
+  return r;
+}
+/* Divide il PSC in blocchi di poche pagine (l'AI legge al massimo 100 pagine e richieste piccole per volta) */
+function dividiPdf(file, per) {
+  return file.arrayBuffer().then(function (ab) {
+    return (window.PDFLib ? Promise.resolve() : loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js')).then(function () {
+      return PDFLib.PDFDocument.load(ab, { ignoreEncryption: true });
+    }).then(function (src) {
+      var n = src.getPageCount(); if (n <= per && file.size < 12 * 1048576) return { n: n, parti: [file] };
+      var out = [], seq = Promise.resolve();
+      for (var i = 0; i < n; i += per) (function (i) {
+        seq = seq.then(function () { return PDFLib.PDFDocument.create(); }).then(function (d) {
+          var idx = []; for (var k = i; k < Math.min(n, i + per); k++) idx.push(k);
+          return d.copyPages(src, idx).then(function (pp) { pp.forEach(function (p) { d.addPage(p); }); return d.save(); });
+        }).then(function (bytes) { out.push(new Blob([bytes], { type: 'application/pdf' })); });
+      })(i);
+      return seq.then(function () { return { n: n, parti: out }; });
+    });
+  }).catch(function () { return { n: 0, parti: [file] }; });
+}
 function leggiPsc(c, file) {
-  if (file.size > 22 * 1048576) { toast('Il PSC supera 22 MB: riducilo o dividilo in due parti'); return; }
-  busy = 'psc'; render();
+  ui.err = ''; busy = 'psc'; ui.prog = 'Preparo il PSC…'; render();
   fput('pos_psc_' + c.id, file).catch(function () { });
-  b64(file).then(function (d) { return aiJson([docBlock(file, d), { type: 'text', text: PROMPT_PSC }], 12000); }).then(function (j) {
-    c.psc = { nome: file.name, letto: Date.now(), e: normPsc(j) };
-    if (!c.nome && c.psc.e.opera.descrizione) c.nome = (c.psc.e.opera.indirizzo || c.psc.e.opera.descrizione).slice(0, 60);
+  dividiPdf(file, 45).then(function (r) {
+    var parti = r.parti, risultati = [], tot = parti.length, seq = Promise.resolve();
+    if (parti.some(function (p) { return p.size > 24 * 1048576; })) throw new Error('Una parte del PSC supera 24 MB: comprimi il PDF (immagini troppo pesanti) e riprova');
+    parti.forEach(function (p, i) {
+      seq = seq.then(function () { ui.prog = 'Leggo il PSC: parte ' + (i + 1) + ' di ' + tot + (r.n ? ' (' + r.n + ' pagine)' : '') + '…'; render(); return b64(p); })
+        .then(function (d) { var nota = tot > 1 ? '\nQuesta è la parte ' + (i + 1) + ' di ' + tot + ' del PSC: estrai solo ciò che trovi in queste pagine.' : ''; return aiJson([docBlock(p, d), { type: 'text', text: PROMPT_PSC + nota }], 9000); })
+        .then(function (j) { risultati.push(j); });
+    });
+    return seq.then(function () { return risultati; });
+  }).then(function (ris) {
+    var e = ris.length > 1 ? unisciPsc(ris) : normPsc(ris[0]);
+    c.psc = { nome: file.name, letto: Date.now(), e: e };
+    if (!c.nome && e.opera.descrizione) c.nome = (e.opera.indirizzo || e.opera.descrizione).slice(0, 60);
     save(); busy = ''; ui.tab = 'psc'; ui.edit = false; render(); toast('PSC letto: controlla i dati e correggi se serve');
-  }).catch(function (e) { busy = ''; render(); toast('Lettura non riuscita: ' + e.message); });
+  }).catch(function (e) { busy = ''; ui.err = e.message || String(e); render(); });
 }
 function normPsc(j) {
   var e = j || {}; e.opera = e.opera || {}; ['descrizione', 'indirizzo', 'committente', 'responsabile_lavori', 'csp', 'cse', 'direttore_lavori', 'impresa_affidataria', 'data_inizio', 'durata', 'importo_lavori', 'costi_sicurezza', 'max_lavoratori'].forEach(function (k) { e.opera[k] = e.opera[k] || ''; });
@@ -78,9 +119,8 @@ function normPsc(j) {
 
 /* ---- stile dei POS già fatti */
 function leggiStile(file) {
-  if (file.size > 22 * 1048576) { toast('File oltre 22 MB'); return; }
   busy = 'stile'; render();
-  b64(file).then(function (d) { return ai([docBlock(file, d), { type: 'text', text: 'Questo è un POS (Piano Operativo di Sicurezza) già redatto dall\'impresa. Ricava una "traccia di stile" in italiano, in testo semplice (max 1500 parole), che serva a scrivere altri POS nello stesso modo: 1) ordine e titoli dei capitoli; 2) per ogni capitolo, come è scritto (tono, lunghezza, elenchi/tabelle) con 2-3 frasi tipo anonimizzate; 3) formule ricorrenti per misure di prevenzione, DPI, procedure; 4) come sono presentate le schede per lavorazione. NON riportare dati specifici di un cantiere (indirizzi, committenti, nomi di persone, importi).' }], 4500); })
+  dividiPdf(file, 45).then(function (r) { return b64(r.parti[0]); }).then(function (d) { return ai([docBlock(file, d), { type: 'text', text: 'Questo è un POS (Piano Operativo di Sicurezza) già redatto dall\'impresa. Ricava una "traccia di stile" in italiano, in testo semplice (max 1500 parole), che serva a scrivere altri POS nello stesso modo: 1) ordine e titoli dei capitoli; 2) per ogni capitolo, come è scritto (tono, lunghezza, elenchi/tabelle) con 2-3 frasi tipo anonimizzate; 3) formule ricorrenti per misure di prevenzione, DPI, procedure; 4) come sono presentate le schede per lavorazione. NON riportare dati specifici di un cantiere (indirizzi, committenti, nomi di persone, importi).' }], 4500); })
     .then(function (t) { P.stili.push({ id: uid(), nome: file.name, testo: t.trim(), data: Date.now() }); save(); busy = ''; render(); toast('Stile salvato: lo userò nei prossimi POS'); })
     .catch(function (e) { busy = ''; render(); toast('Lettura non riuscita: ' + e.message); });
 }
@@ -251,14 +291,14 @@ function vCant(c) {
 }
 function dl(l, v) { return v ? '<dt>' + esc(l) + '</dt><dd>' + esc(v) + '</dd>' : '<dt>' + esc(l) + '</dt><dd class="p-wa">non trovato</dd>'; }
 function tPsc(c) {
-  if (busy === 'psc') return carico('Leggo il PSC e ne estraggo i dati…');
-  if (!c.psc) return '<div class="p-drop" data-drop="psc"><b>Trascina qui il PSC (PDF)</b>oppure tocca per sceglierlo · max 22 MB</div><p class="muted">Il PDF resta solo su questo dispositivo; si sincronizzano i dati estratti. Il PSC è il documento guida: tutto il POS parte da qui.</p>';
+  if (busy === 'psc') return carico(ui.prog || 'Leggo il PSC…');
+  if (!c.psc) return (ui.err ? '<div class="p-box" style="border-color:#7f1d1d"><h3 class="p-ko">Lettura non riuscita</h3><p style="margin:0">' + esc(ui.err) + '</p><p class="muted" style="margin:8px 0 0">Riprova: i blocchi già letti vengono rifatti da capo.</p></div>' : '') + '<div class="p-drop" data-drop="psc"><b>Trascina qui il PSC (PDF)</b>oppure tocca per sceglierlo · anche PSC lunghi (letto a blocchi)</div><p class="muted">Il PDF resta solo su questo dispositivo; si sincronizzano i dati estratti. Il PSC è il documento guida: tutto il POS parte da qui.</p>';
   if (ui.edit) return formPsc(c);
   var e = c.psc.e, o = e.opera;
   var h = '<div class="p-box"><h3>Dati del cantiere letti dal PSC</h3><dl class="p-k">' + dl('Opera', o.descrizione) + dl('Indirizzo', o.indirizzo) + dl('Committente', o.committente) + dl('Resp. lavori', o.responsabile_lavori) + dl('CSP', o.csp) + dl('CSE', o.cse) + dl('Dir. lavori', o.direttore_lavori) + dl('Impresa affidataria', o.impresa_affidataria) + dl('Inizio', o.data_inizio ? fmt(o.data_inizio) : '') + dl('Durata', o.durata) + dl('Importo lavori', o.importo_lavori) + dl('Costi sicurezza', o.costi_sicurezza) + dl('Max lavoratori', o.max_lavoratori) + '</dl></div>';
   h += '<div class="p-box"><h3>Cosa il POS dovrà recepire</h3><div class="p-row"><span>Lavorazioni</span><span class="g"><b>' + e.lavorazioni.length + '</b></span></div><div class="p-row"><span>Apprestamenti e opere provvisionali</span><span class="g"><b>' + e.apprestamenti.length + '</b></span></div><div class="p-row"><span>Prescrizioni per le imprese</span><span class="g"><b>' + e.prescrizioni.length + '</b></span></div><div class="p-row"><span>Interferenze</span><span class="g"><b>' + e.interferenze.length + '</b></span></div>' +
     (e.lavorazioni.length ? '<p class="muted" style="margin:10px 0 0">' + e.lavorazioni.slice(0, 12).map(function (l) { return esc(l.nome); }).join(' · ') + (e.lavorazioni.length > 12 ? ' …' : '') + '</p>' : '') + '</div>';
-  h += '<div class="p-bar"><button class="btn" data-act="editpsc">Controlla e correggi i dati</button><button class="btn sec2" data-act="repsc">Sostituisci PSC</button><button class="btn sec2" data-act="tab" data-v="sq">Avanti: squadra →</button></div><p class="muted">Letto da «' + esc(c.psc.nome) + '». Se un dato è sbagliato o manca, correggilo: il POS userà i dati corretti.</p>';
+  h += '<div class="p-bar"><button class="btn" data-act="editpsc">Controlla e correggi i dati</button><button class="btn sec2" data-act="repsc">Sostituisci PSC</button><button class="btn dng" data-act="delpsc">Elimina PSC</button><button class="btn sec2" data-act="tab" data-v="sq">Avanti: squadra →</button></div><p class="muted">Letto da «' + esc(c.psc.nome) + '». Se un dato è sbagliato o manca, correggilo: il POS userà i dati corretti.</p>';
   return h;
 }
 function formPsc(c) {
@@ -380,11 +420,12 @@ var ACT = {
   apri: function (d) { ui.id = d.id; ui.v = 'cant'; ui.tab = 'psc'; ui.edit = false; render(); },
   lista: function () { ui.v = 'lista'; render(); },
   tab: function (d) { ui.tab = d.v; ui.edit = false; render(); },
-  delcant: function () { var c = cur(); if (confirm('Eliminare il POS «' + (c.nome || 'senza nome') + '» e i suoi dati?')) { P.cantieri = P.cantieri.filter(function (x) { return x.id !== c.id; }); save(); ui.v = 'lista'; render(); toast('Eliminato'); } },
+  delcant: function () { var c = cur(); if (confirm('Eliminare il POS «' + (c.nome || 'senza nome') + '» e i suoi dati?')) { idb().then(function (d) { d.transaction('files', 'readwrite').objectStore('files').delete('pos_psc_' + c.id); }).catch(function () { }); P.cantieri = P.cantieri.filter(function (x) { return x.id !== c.id; }); save(); ui.v = 'lista'; render(); toast('Eliminato'); } },
   delstile: function (d) { if (confirm('Eliminare questo stile di esempio?')) { P.stili = P.stili.filter(function (s) { return s.id !== d.id; }); save(); render(); } },
   editpsc: function () { ui.edit = true; render(); },
   annpsc: function () { ui.edit = false; render(); },
   repsc: function () { if (confirm('Sostituire il PSC? I dati letti verranno rifatti (le sezioni del POS già scritte restano).')) $('#fpsc').click(); },
+  delpsc: function () { var c = cur(); if (confirm('Eliminare il PSC caricato e i dati letti? Le sezioni del POS già scritte restano.')) { c.psc = null; ui.err = ''; save(); idb().then(function (d) { d.transaction('files', 'readwrite').objectStore('files').delete('pos_psc_' + c.id); }).catch(function () { }); render(); toast('PSC eliminato'); } },
   addlav: function () { var c = cur(); leggiForm(c); c.psc.e.lavorazioni.push({ nome: 'Nuova lavorazione', fase: '', rif: '', rischi: [], misure: [], dpi: [] }); save(); render(); },
   dellav: function (d) { var c = cur(); leggiForm(c); c.psc.e.lavorazioni.splice(+d.i, 1); save(); render(); },
   rileggi: function () { var c = cur(), im = impresaDa(arch()); Object.keys(im).forEach(function (k) { if (k === 'datore') c.ruoli.datore = im.datore || c.ruoli.datore; else c.impresa[k] = im[k]; }); save(); render(); toast('Dati riletti da Archivio Ditta'); },
