@@ -82,7 +82,7 @@ function render(tab) {
   if (V && V.t !== tab) V = null;
   if (V) return renderScheda();
   if (tab === 'sca') return vistaScadenze();
-  var T = TIPI[tab], L = lista(tab), h = barra(tab) + '<div class="dhead" style="align-items:center"><h1 style="flex:1">' + T.titolo + '</h1><button class="btn sec2" data-act="dati-csv">Estrai dati</button><button class="btn sec2" data-act="espdftutti" data-v="' + tab + '">PDF di tutti</button><button class="btn" data-act="esnuovo" data-v="' + tab + '">' + T.nuovo + '</button></div>';
+  var T = TIPI[tab], L = lista(tab), h = barra(tab) + '<div class="dhead" style="align-items:center"><h1 style="flex:1">' + T.titolo + '</h1><button class="btn sec2" data-act="espdftutti" data-v="' + tab + '">PDF di tutti</button><button class="btn" data-act="esnuovo" data-v="' + tab + '">' + T.nuovo + '</button></div>';
   var urg = tutti([tab]).filter(function (x) { return x.st === 'scaduto' || x.st === 'urgente'; });
   if (urg.length) {
     h += '<div class="box"><h3>Scadenze – ' + T.titolo + '</h3><div class="list">' + urg.slice(0, 8).map(function (x) {

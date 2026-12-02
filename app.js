@@ -357,7 +357,6 @@ function viewAltro() {
     '<div class="bar-actions"><button class="btn sm" data-act="backup">Scarica il backup</button><button class="btn sm sec2" data-act="importa">Ripristina da file</button></div>' +
     '<p class="hint">' + (db.settings.lastBackup ? 'Ultimo backup: ' + new Date(db.settings.lastBackup).toLocaleDateString('it-IT') : 'Nessun backup fatto finora') + '</p></div>';
   h += '<div class="box"><h3>Prossimi passi</h3><ul class="road"><li><b>POS</b>: da rimettere in un programma dedicato</li><li><b>Cantieri</b>: documenti richiesti per ogni cantiere</li><li><b>Fatture</b> smistate a cantiere o magazzino</li></ul></div>';
-  h += '<div class="box"><h3>Estrai i dati</h3><p class="muted small">Tutti i dati di Edilizia Crocioni (capofila), soci, dipendenti, lavoratori autonomi e ditte esterne in un solo file, sempre aggiornato. Serve per Excel e, in seguito, per compilare i modelli Word.</p><div class="bar-actions"><button class="btn sm" data-act="dati-csv">Scarica per Excel</button><button class="btn sm sec2" data-act="dati-json">Scarica completo (JSON)</button></div></div>';
   h += '<div class="box"><h3>Dati</h3><p class="muted small">' + db.docs.length + ' documenti · ' + db.ditta.length + ' dati ditta</p><button class="btn dng sm" data-act="reset">Cancella tutto</button></div>';
   return h;
 }

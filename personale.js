@@ -75,7 +75,7 @@ function barra(tab) {
 }
 function render() {
   if (TAB !== 'dip' && window.Esterni) { window.Esterni.render(TAB); return; }
-  var A = arch(), h = barra('dip') + '<div class="dhead" style="align-items:center"><h1 style="flex:1">Personale</h1>' + '<button class="btn sec2 sm" data-act="dati-csv">Estrai dati</button>' + (P.persone.length ? '<button class="btn sec2 sm" data-act="pdftutti">PDF di tutti</button>' : '') + '<button class="btn" data-act="nuova">+ Persona</button></div>';
+  var A = arch(), h = barra('dip') + '<div class="dhead" style="align-items:center"><h1 style="flex:1">Personale</h1>' + (P.persone.length ? '<button class="btn sec2 sm" data-act="pdftutti">PDF di tutti</button>' : '') + '<button class="btn" data-act="nuova">+ Persona</button></div>';
   var righe = P.persone.map(function (p) { return { p: p, r: riepilogo(p, A) }; });
   var prob = righe.filter(function (x) { return x.r.sc || x.r.ur; }).length;
   if (prob) h += '<div class="banner ' + (righe.some(function (x) { return x.r.sc; }) ? 'red' : 'org') + '"><div class="bt">' + prob + (prob === 1 ? ' persona con attestati scaduti o in scadenza' : ' persone con attestati scaduti o in scadenza') + '<small>Apri la scheda per vedere quali.</small></div></div>';
