@@ -207,10 +207,10 @@ function paginaEst(pdf, t, s, logo) {
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(20); pdf.setTextColor(20, 25, 45); pdf.text(l1(s.nome), L, y + 4); y += 12;
   T.campi.forEach(function (c) {
     if (c[0] === 'nome' || !s[c[0]]) return;
-    var tx = pdf.splitTextToSize(l1(c[4] === 'd' ? C().fmt(s[c[0]]) : s[c[0]]), 120), h = tx.length * 5;
+    var lab = pdf.splitTextToSize(l1(String(c[1]).replace(/\s*\(.*?\)\s*/g, ' ').trim()), 52), tx = pdf.splitTextToSize(l1(c[4] === 'd' ? C().fmt(s[c[0]]) : s[c[0]]), 120), h = Math.max(lab.length, tx.length) * 5;
     if (y + h > 275) { pdf.addPage(); y = 20; }
-    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.setTextColor(90, 100, 120); pdf.text(l1(c[1]), L, y);
-    pdf.setFont('helvetica', 'normal'); pdf.setTextColor(20, 25, 45); pdf.text(tx, L + 45, y); y += h + 1.5;
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.setTextColor(90, 100, 120); pdf.text(lab, L, y);
+    pdf.setFont('helvetica', 'normal'); pdf.setTextColor(20, 25, 45); pdf.text(tx, L + 58, y); y += h + 1.5;
   });
   y += 6;
   var nuova = function (h) { if (y + h > 275) { pdf.addPage(); y = 20; } };
