@@ -103,7 +103,7 @@ function scheda(t, id) {
       var st = stato(d);
       return '<div class="kv"><div style="cursor:default"><div class="k">' + esc(d.tipo || 'Documento') + (d.numero ? ' · n. ' + esc(d.numero) : '') + '</div><div class="v">' + (d.scadenza ? C().fmt(d.scadenza) + ' · ' + esc(giorniTxt(d)) : 'Nessuna scadenza') + '</div></div>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">' + (d.file ? '<button class="btn sm sec2" data-act="dfile" data-v="' + t + ':' + esc(s.id) + ':' + esc(d.id) + '">Apri file</button>' : '') +
-        '<button class="btn sm sec2" data-act="dmod" data-v="' + t + ':' + esc(s.id) + ':' + esc(d.id) + '">Modifica</button></div>' +
+        '<button class="btn sm sec2" data-act="dmod" data-v="' + t + ':' + esc(s.id) + ':' + esc(d.id) + '">Modifica</button><button class="btn sm dng" data-act="ddel" data-v="' + t + ':' + esc(s.id) + ':' + esc(d.id) + '">Elimina</button></div>' +
         (pill[st] !== undefined ? '' : '') + '</div>';
     }).join('') + '</div>' : '<p class="muted small">Nessun documento ancora.</p>') +
     '<div class="bar-actions"><button class="btn sm" data-act="dnuovo" data-v="' + t + ':' + esc(s.id) + '">+ Documento</button><button class="btn sm sec2" data-act="esmod" data-v="' + t + ':' + esc(s.id) + '">Modifica dati</button></div>' +

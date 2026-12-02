@@ -771,7 +771,7 @@ function apriScad() {
         out += '<div class="kv" style="flex-wrap:wrap;gap:6px"><div style="flex:1;min-width:150px"><div class="k">' + esc(x.pers) + '</div><div class="v">' + (x.d.emissione ? 'emesso il ' + fmt(x.d.emissione) : 'data di emissione non inserita') + '</div></div>' +
           '<input type="date" data-scad-id="' + esc(x.d.id) + '" value="' + esc(x.d.scadenza || '') + '" style="max-width:150px" aria-label="Scadenza">' +
           '<span class="pill ' + col[st] + '">' + (x.d.scadenza ? giorniTxt(x.d) : 'senza scadenza') + '</span>' +
-          '<button class="btn sm sec2" data-act="scad-mod" data-id="' + esc(x.d.id) + '">Modifica</button></div>';
+          '<button class="btn sm sec2" data-act="scad-mod" data-id="' + esc(x.d.id) + '">Modifica</button><button class="btn sm dng" data-act="scad-del" data-id="' + esc(x.d.id) + '">Elimina</button></div>';
       });
       return out;
     })() + '</div>' : '<p class="muted">Nessun documento in questa cartella.</p>') +
@@ -1193,6 +1193,7 @@ var ACT = {
   pdfditta: function () { dialogoPdfDitta(); },
   'stampa-att': function () { dialogoPdfAtt(); },
   'scad-ord': function (d) { ui.scadOrd = d.v; ui.scadScroll = 0; apriScad(); },
+  'scad-del': function (d) { var x = docById(d.id); if (!x) return; confirmBox('Eliminare «' + (x.titolo || x.tipo || 'documento') + '» e il suo file? Non si può annullare.', function () { db.docs = db.docs.filter(function (z) { return z.id !== d.id; }); fdel(d.id).catch(function () { }); save(); toast('Eliminato'); apriScad(); }, 'Elimina'); },
   'scad-mod': function (d) { closeModal(); docForm(docById(d.id), null, null); },
   'scad-pdf': function () { var cat = ui.scadCat || ui.catSel; toast('Preparo il PDF…'); creaPdfScad(cat, righeScad(cat)).then(function (pdf) { download(pdf.output('blob'), 'Scadenziario-' + cat.replace(/[^A-Za-z0-9]+/g, '-') + '-' + iso(today()) + '.pdf'); toast('PDF scaricato'); }, function () { toast('Per creare il PDF serve la connessione a internet'); }); },
   scadenziario: function () { ui.scadCat = ui.catSel; apriScad(); },

@@ -40,6 +40,10 @@ function docsDi(p, A) {
   var t = toks(p.nome); if (!t.length) return [];
   return A.docs.filter(function (d) { if (TIPI_PERS.indexOf(String(d.tipo || '').trim().toLowerCase()) < 0) return false; var x = toks(d.intestatario); return x.length && t.every(function (w) { return x.indexOf(w) >= 0; }); });
 }
+function altriDocs(p, A) {
+  var t = toks(p.nome); if (!t.length) return [];
+  return A.docs.filter(function (d) { if (TIPI_PERS.indexOf(String(d.tipo || '').trim().toLowerCase()) >= 0) return false; var x = toks(d.intestatario); return x.length && t.every(function (w) { return x.indexOf(w) >= 0; }); });
+}
 function stato(d, avv) { var g = days(d.scadenza); if (g === null) return 'senza'; if (g < 0) return 'scaduto'; return g <= avv ? 'urgente' : 'valido'; }
 function giorniTxt(d) {
   var g = days(d.scadenza); if (g === null) return 'nessuna scadenza';
@@ -136,6 +140,7 @@ function scheda(id) {
       var s = stato(d, A.avviso);
       return '<div class="kv"><div style="cursor:default"><div class="k">' + esc(d.tipo || 'Documento') + (d.numero ? ' · n. ' + esc(d.numero) : '') + '</div><div class="v">' + (d.scadenza ? fmt(d.scadenza) : 'Nessuna scadenza') + '</div></div><span class="pill ' + col[s] + '">' + giorniTxt(d) + '</span><button class="btn sm dng" data-act="elimdoc" data-id="' + esc(d.id) + '" data-v="' + esc(id) + '">Elimina</button></div>';
     }).join('') + '</div>' : '<p class="muted small">Nessuna visita medica o badge collegati a questo nome.</p>') +
+    (function () { var al = altriDocs(p, A); return al.length ? '<details style="margin-bottom:12px"><summary class="muted small" style="cursor:pointer">Altri documenti in archivio collegati a ' + esc(p.nome) + ' (' + al.length + ')</summary><div class="list">' + al.map(function (d) { return '<div class="kv"><div style="cursor:default"><div class="k">' + esc(d.tipo || d.titolo || 'Documento') + '</div><div class="v">' + (d.scadenza ? fmt(d.scadenza) : 'Nessuna scadenza') + ' · ' + esc(d.categoria || '') + '</div></div><button class="btn sm dng" data-act="elimdoc" data-id="' + esc(d.id) + '" data-v="' + esc(id) + '">Elimina</button></div>'; }).join('') + '</div></details>' : ''; })() +
     (r.man.length ? '<div class="banner amb" style="margin-bottom:12px"><div class="bt">Mancano nell\'archivio<small>' + esc(r.man.join(', ')) + '</small></div></div>' : '') +
     '<div class="bar-actions"><button class="btn sm" data-act="pdf" data-id="' + esc(id) + '">Scarica PDF</button><button class="btn sm sec2" data-act="allega" data-id="' + esc(id) + '" data-v="Giudizio di idoneità alla mansione">+ Visita medica</button><button class="btn sm sec2" data-act="allega" data-id="' + esc(id) + '" data-v="Cartellino badge di cantiere">+ Tessera badge di cantiere</button><button class="btn sm sec2" data-act="mod" data-id="' + esc(id) + '">Modifica</button></div>' +
     '<div class="foot" style="justify-content:space-between"><button class="btn dng sm" data-act="del" data-id="' + esc(id) + '">Elimina</button><button class="btn sec2" data-act="chiudi">Chiudi</button></div>');
