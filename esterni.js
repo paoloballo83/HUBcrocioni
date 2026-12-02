@@ -77,6 +77,7 @@ function perCartella(s) {
 function odb() { return new Promise(function (ok, ko) { var r = indexedDB.open('archivio_ditta', 2); r.onupgradeneeded = function () { var n = r.result.objectStoreNames; if (!n.contains('files')) r.result.createObjectStore('files'); if (!n.contains('meta')) r.result.createObjectStore('meta'); }; r.onsuccess = function () { ok(r.result); }; r.onerror = function () { ko(r.error); }; }); }
 function ftx(mode, fn) { return odb().then(function (d) { return new Promise(function (ok, ko) { var t = d.transaction('files', mode), req = fn(t.objectStore('files')); t.oncomplete = function () { ok(req && req.result); }; t.onerror = function () { ko(t.error); }; t.onabort = function () { ko(t.error); }; }); }); }
 function fput(id, b) { return ftx('readwrite', function (s) { return s.put(b, id); }); }
+function fgetOn(id) { return (window.HubSync && HubSync.prendi) ? HubSync.prendi(id) : fget(id); }
 function fget(id) { return ftx('readonly', function (s) { return s.get(id); }); }
 function fdel(id) { return ftx('readwrite', function (s) { return s.delete(id); }).catch(function () { }); }
 
@@ -325,7 +326,7 @@ function reg() {
   };
   A.dfile = function (d) {
     var p = sp(d.v), s = trova(p[0], p[1]), x = (s.docs || []).filter(function (z) { return z.id === p[2]; })[0];
-    fget(x.id).then(function (b) {
+    fgetOn(x.id).then(function (b) {
       if (!b) { C().toast('Il file non è ancora su questo dispositivo: aspetta la sincronizzazione'); return; }
       var u = URL.createObjectURL(b); var w = window.open(u, '_blank'); if (!w) { var a = document.createElement('a'); a.href = u; a.download = x.file.name || 'documento'; a.click(); }
       setTimeout(function () { URL.revokeObjectURL(u); }, 60000);

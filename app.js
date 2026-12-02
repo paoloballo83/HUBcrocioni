@@ -89,6 +89,7 @@ function odb() {
 }
 function tx(mode, fn) { return odb().then(function (d) { return new Promise(function (ok, ko) { var t = d.transaction('files', mode), st = t.objectStore('files'), req = fn(st); t.oncomplete = function () { ok(req && req.result); }; t.onerror = function () { ko(t.error); }; t.onabort = function () { ko(t.error); }; }); }); }
 function fput(id, blob) { return tx('readwrite', function (s) { return s.put(blob, id); }); }
+function fgetOn(id) { return (window.HubSync && HubSync.prendi) ? HubSync.prendi(id) : fget(id); }
 function fget(id) { return tx('readonly', function (s) { return s.get(id); }); }
 function mtx(mode, fn) { return odb().then(function (d) { return new Promise(function (ok, ko) { var t = d.transaction('meta', mode), req = fn(t.objectStore('meta')); t.oncomplete = function () { ok(req && req.result); }; t.onerror = function () { ko(t.error); }; t.onabort = function () { ko(t.error); }; }); }); }
 function fdel(id) { return tx('readwrite', function (s) { return s.delete(id); }); }
@@ -570,7 +571,7 @@ function creaZip() {
     var z = new window.JSZip(); z.file('dati.json', JSON.stringify(db, null, 1)); z.file('personale.json', persLS() || '{"persone":[]}');
     var ex = {}; ['piattaforma_email', 'piattaforma_delpass'].forEach(function (k) { try { var v = localStorage.getItem(k); if (v) ex[k] = v; } catch (e) { } });
     z.file('impostazioni.json', JSON.stringify(ex));
-    return Promise.all(db.docs.concat(extDocs(persLS())).filter(function (d) { return d.file; }).map(function (d) { return fget(d.id).then(function (b) { if (b) z.file('files/' + d.id, b); }); })).then(function () { return z.generateAsync({ type: 'blob' }); });
+    return Promise.all(db.docs.concat(extDocs(persLS())).filter(function (d) { return d.file; }).map(function (d) { return fgetOn(d.id).then(function (b) { if (b) z.file('files/' + d.id, b); }); })).then(function () { return z.generateAsync({ type: 'blob' }); });
   });
 }
 function backup() {
@@ -695,7 +696,7 @@ function dialogoPdfDitta() {
       var base = pdf.output('blob');
       if (!allega) return { files: [{ blob: base, name: nome }], saltati: 0 };
       var conFile = selC.filter(function (d) { return d.file; }); rep.senza = selC.filter(function (d) { return !d.file; }).map(function (d) { return d.titolo || d.tipo; }); rep.tot = conFile.length;
-      if (sep) return Promise.all(conFile.map(function (d) { return fget(d.id).then(function (b) { return b ? { blob: b, name: d.file.name || (d.titolo + '.pdf') } : null; }); })).then(function (l) { return { files: [{ blob: base, name: nome }].concat(l.filter(Boolean)), saltati: 0 }; });
+      if (sep) return Promise.all(conFile.map(function (d) { return fgetOn(d.id).then(function (b) { return b ? { blob: b, name: d.file.name || (d.titolo + '.pdf') } : null; }); })).then(function (l) { return { files: [{ blob: base, name: nome }].concat(l.filter(Boolean)), saltati: 0 }; });
       return unisciPdf(base, conFile).then(function (r) { return { files: [{ blob: r.blob, name: nome }], saltati: r.saltati, nomi: r.nomi }; });
     }).then(function (r) {
       if (allega) { var np = r.nomi || []; if (rep.senza.length || np.length) setTimeout(function () { openModal('<h2>Attenzione sugli allegati</h2>' + (rep.senza.length ? '<p><b>Senza file caricato in archivio</b> (non c\'è nulla da allegare):<br>' + rep.senza.map(esc).join('<br>') + '</p>' : '') + (np.length ? '<p><b>Non inseriti nel PDF</b> (formato non unibile o file rovinato, allegali a parte):<br>' + np.map(esc).join('<br>') + '</p>' : '') + '<div class="foot"><button class="btn" data-act="chiudi">Ho capito</button></div>'); }, 900); }
@@ -734,7 +735,7 @@ function unisciPdf(base, docs) {
       var add = function (bytes) { return window.aggiungiPdf(out, PL, bytes); };
       var seq = base.arrayBuffer().then(add);
       docs.forEach(function (d) {
-        seq = seq.then(function () { return fget(d.id); }).then(function (b) {
+        seq = seq.then(function () { return fgetOn(d.id); }).then(function (b) {
           if (!b) { saltati++; nomi.push((d.titolo || d.tipo) + ' (file mancante su questo dispositivo)'); return; }
           var t = (b.type || (d.file && d.file.type) || '').toLowerCase(), nm = ((d.file && d.file.name) || '').toLowerCase();
           if (t.indexOf('pdf') >= 0 || /\.pdf$/.test(nm)) return b.arrayBuffer().then(add).catch(function () { saltati++; nomi.push(d.titolo || d.tipo); });
@@ -936,7 +937,7 @@ function unisciAtt(base, items, o) {
         items.forEach(function (it) {
           if (it.sep) { seq = seq.then(function () { sep(it.sep); }); return; }
           var d = it.doc;
-          seq = seq.then(function () { return fget(d.id); }).then(function (b) {
+          seq = seq.then(function () { return fgetOn(d.id); }).then(function (b) {
             var nome = (d.tipo || 'Attestato') + ' (' + it.g.nome + ')';
             if (!b) { saltati.push(nome + ': file non su questo dispositivo'); return; }
             var t = (b.type || (d.file && d.file.type) || '').toLowerCase(), nm = String((d.file && d.file.name) || '').toLowerCase();
@@ -1028,7 +1029,7 @@ function importa() {
 /* ---------------------------------------------------------------- eventi */
 function openFile(id, dl) {
   var d = docById(id);
-  fget(id).then(function (b) {
+  fgetOn(id).then(function (b) {
     if (!b) { toast('File non trovato su questo dispositivo: ripristina il backup'); return; }
     var url = URL.createObjectURL(b.type ? b : new Blob([b], { type: d.file.type })), a = document.createElement('a');
     a.href = url; if (dl) a.download = d.file.name; else a.target = '_blank';

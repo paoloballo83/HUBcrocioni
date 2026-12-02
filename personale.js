@@ -233,6 +233,7 @@ function creaPdf(persone, o) {
 }
 /* ---- file degli attestati (stesso archivio locale dell'Archivio Ditta) */
 function odb() { return new Promise(function (ok, ko) { var r = indexedDB.open('archivio_ditta', 2); r.onupgradeneeded = function () { var n = r.result.objectStoreNames; if (!n.contains('files')) r.result.createObjectStore('files'); if (!n.contains('meta')) r.result.createObjectStore('meta'); }; r.onsuccess = function () { ok(r.result); }; r.onerror = function () { ko(r.error); }; }); }
+function fgetOn(id) { return (window.HubSync && HubSync.prendi) ? HubSync.prendi(id) : fget(id); }
 function fget(id) { return odb().then(function (d) { return new Promise(function (ok, ko) { var q = d.transaction('files', 'readonly').objectStore('files').get(id); q.onsuccess = function () { ok(q.result || null); }; q.onerror = function () { ko(q.error); }; }); }); }
 function immaginePng(blob) {
   /* ridimensiona e comprime (JPEG) le foto allegate: pagina A4 a ~150 dpi bastano per leggere i documenti */
@@ -266,7 +267,7 @@ function unisciPdf(base, docs, gruppi) {
             return out.copyPages(src, idx).then(function (pp) { pp.forEach(function (pg) { out.addPage(pg); }); });
           });
           (g.docs || []).forEach(function (d) {
-            seq = seq.then(function () { return fget(d.id); }).then(function (b) {
+            seq = seq.then(function () { return fgetOn(d.id); }).then(function (b) {
               var nome = (d.tipo || 'Documento') + ' (' + (d.intestatario || '') + ')';
               if (!b) { saltati.push(nome + ': file non ancora su questo dispositivo'); return; }
               var t = (b.type || d.file.type || '').toLowerCase(), nm = String(d.file.name || '').toLowerCase();

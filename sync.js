@@ -59,18 +59,18 @@ function sincFile() {
   docs.forEach(function (d) {
     seq = seq.then(function () {
       return Promise.all([S.db.collection('azienda_filemeta').doc(d.id).get(), fget(d.id)]).then(function (r) {
-        var m = r[0].exists ? r[0].data() : null, loc = r[1], locOk = loc && loc.size === d.file.size, remOk = m && m.size === d.file.size;
-        if (locOk && !remOk) { mostra('file', 'Carico i file online… ' + d.file.name); return (m ? cancellaRemoto(d.id, m.n) : Promise.resolve()).then(function () { return su(d, loc); }).then(function () { fatti++; }); }
+        var m = r[0].exists ? r[0].data() : null, loc = r[1], locOk = !!loc, remOk = !!m && !!loc ? m.size === loc.size : !!m;
+        if (locOk && !remOk) { mostra('file', 'Carico i file online… ' + d.file.name); return (m ? cancellaRemoto(d.id, m.n) : Promise.resolve()).then(function () { d.file.size = loc.size; return su({ id: d.id, file: { size: loc.size, name: d.file.name, type: d.file.type } }, loc); }).then(function () { fatti++; }); }
         if (!locOk && remOk) { mostra('file', 'Scarico i file… ' + d.file.name); return giu(d, m).then(function () { fatti++; }); }
       });
-    }).catch(function () { S.fileErr = true; });
+    }).catch(function (e) { S.fileErr = true; (S.fileKo = S.fileKo || []).push(d.file.name || d.id); });
   });
   /* pulizia: file online di documenti che non esistono più */
   if (tutti.length) seq = seq.then(function () { return S.db.collection('azienda_filemeta').get(); }).then(function (q) {
     var ids = {}; tutti.forEach(function (d) { ids[d.id] = 1; }); var p = [];
-    q.forEach(function (s) { if (!ids[s.id]) p.push(cancellaRemoto(s.id, s.data().n || 1)); }); return Promise.all(p);
+    q.forEach(function (s) { if (!ids[s.id] && Date.now() - (s.data().t || 0) > 30 * 86400000) p.push(cancellaRemoto(s.id, s.data().n || 1)); }); return Promise.all(p);
   }).catch(function () { });
-  return seq.then(function () { S.fileBusy = false; mostra(S.fileErr ? 'errore' : 'ok', S.fileErr ? 'Alcuni file non sono stati sincronizzati: riprovo al prossimo salvataggio.' : ''); S.fileErr = false; if (S.fileAncora) { S.fileAncora = false; return sincFile(); } });
+  return seq.then(function () { S.fileBusy = false; mostra(S.fileErr ? 'errore' : 'ok', S.fileErr ? 'File non sincronizzati: ' + (S.fileKo || []).slice(0, 3).join(', ') + '. Se sono solo sul computer, aprilo e premi Sincronizza ora.' : ''); S.fileErr = false; S.fileKo = []; if (S.fileAncora) { S.fileAncora = false; return sincFile(); } });
 }
 function docRef(n) { return S.db.collection('azienda').doc(n); }
 
@@ -198,7 +198,13 @@ setInterval(function () { if (S.stato === 'attivo' && !document.hidden) sincFile
 setInterval(allinea, 3600000); // ogni ora, anche con la finestra in secondo piano
 window.addEventListener('online', function () { setTimeout(allinea, 3000); });
 document.addEventListener('visibilitychange', function () { if (!document.hidden) sincFile(); });
-window.HubSync = { files: sincFile, allinea: allinea, mostra: function () { mostra(S.stato === 'attivo' ? 'ok' : 'spento'); }, avvia: avvia };
+function prendi(id) {
+  return fget(id).then(function (b) {
+    if (b || S.stato !== 'attivo' || !S.db) return b;
+    return S.db.collection('azienda_filemeta').doc(id).get().then(function (s) { if (!s.exists) return null; return giu({ id: id }, s.data()).then(function () { return fget(id); }); }).catch(function () { return null; });
+  });
+}
+window.HubSync = { prendi: prendi, files: sincFile, allinea: allinea, mostra: function () { mostra(S.stato === 'attivo' ? 'ok' : 'spento'); }, avvia: avvia };
 document.addEventListener('DOMContentLoaded', function () { mostra(on() ? 'collego' : 'spento'); });
 window.addEventListener('load', function () { if (conf() && on()) avvia(false); else mostra('spento'); });
 })();
