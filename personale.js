@@ -11,7 +11,8 @@ var OBBL = [
 var CAMPI = [
   { k: 'nome', label: 'Nome e cognome', req: true }, { k: 'mansione', label: 'Mansione (es. muratore, operaio, preposto)' },
   { k: 'assunzione', label: 'Data di assunzione', type: 'date' }, { k: 'nascita', label: 'Data di nascita', type: 'date' },
-  { k: 'cf', label: 'Codice fiscale' }, { k: 'telefono', label: 'Telefono' }, { k: 'note', label: 'Note', area: true }
+  { k: 'cf', label: 'Codice fiscale' }, { k: 'luogo_nascita', label: 'Luogo di nascita' }, { k: 'indirizzo', label: 'Indirizzo (via e numero)' }, { k: 'comune', label: 'CAP, comune e provincia' },
+  { k: 'telefono', label: 'Telefono' }, { k: 'email', label: 'E-mail' }, { k: 'livello', label: 'Livello / qualifica' }, { k: 'matricola', label: 'Matricola' }, { k: 'note', label: 'Note', area: true }
 ];
 
 function $(s) { return document.querySelector(s); }
@@ -74,7 +75,7 @@ function barra(tab) {
 }
 function render() {
   if (TAB !== 'dip' && window.Esterni) { window.Esterni.render(TAB); return; }
-  var A = arch(), h = barra('dip') + '<div class="dhead" style="align-items:center"><h1 style="flex:1">Personale</h1>' + (P.persone.length ? '<button class="btn sec2 sm" data-act="pdftutti">PDF di tutti</button>' : '') + '<button class="btn" data-act="nuova">+ Persona</button></div>';
+  var A = arch(), h = barra('dip') + '<div class="dhead" style="align-items:center"><h1 style="flex:1">Personale</h1>' + '<button class="btn sec2 sm" data-act="dati-csv">Estrai dati</button>' + (P.persone.length ? '<button class="btn sec2 sm" data-act="pdftutti">PDF di tutti</button>' : '') + '<button class="btn" data-act="nuova">+ Persona</button></div>';
   var righe = P.persone.map(function (p) { return { p: p, r: riepilogo(p, A) }; });
   var prob = righe.filter(function (x) { return x.r.sc || x.r.ur; }).length;
   if (prob) h += '<div class="banner ' + (righe.some(function (x) { return x.r.sc; }) ? 'red' : 'org') + '"><div class="bt">' + prob + (prob === 1 ? ' persona con attestati scaduti o in scadenza' : ' persone con attestati scaduti o in scadenza') + '<small>Apri la scheda per vedere quali.</small></div></div>';
@@ -134,7 +135,7 @@ function scheda(id) {
   var docs = r.docs.slice().sort(function (a, b) { var x = days(a.scadenza), y = days(b.scadenza); if (x === null) return 1; if (y === null) return -1; return x - y; });
   var col = { scaduto: 'red', urgente: 'org', valido: 'grn', senza: '' };
   openModal('<h2>' + esc(p.nome) + '</h2>' + (p.mansione ? '<p class="muted" style="margin:-8px 0 12px">' + esc(p.mansione) + '</p>' : '') +
-    '<dl class="dl">' + kv('Nome', p.nome, 1) + kv('Codice fiscale', p.cf, 1) + kv('Nato il', p.nascita ? fmt(p.nascita) : '', 1) + kv('Assunto il', p.assunzione ? fmt(p.assunzione) : '', 1) + kv('Telefono', p.telefono, 1) + kv('Note', p.note, 0) + '</dl>' +
+    '<dl class="dl">' + kv('Nome', p.nome, 1) + kv('Codice fiscale', p.cf, 1) + kv('Nato il', p.nascita ? fmt(p.nascita) : '', 1) + kv('Assunto il', p.assunzione ? fmt(p.assunzione) : '', 1) + kv('Luogo di nascita', p.luogo_nascita, 1) + kv('Indirizzo', p.indirizzo, 1) + kv('CAP, comune', p.comune, 1) + kv('Telefono', p.telefono, 1) + kv('E-mail', p.email, 1) + kv('Livello', p.livello, 0) + kv('Matricola', p.matricola, 1) + kv('Note', p.note, 0) + '</dl>' +
     '<h3 style="margin:4px 0 8px">Attestati</h3>' +
     (docs.length ? '<div class="list" style="margin-bottom:12px">' + docs.map(function (d) {
       var s = stato(d, A.avviso);
@@ -319,6 +320,8 @@ function dialogoPdf(sel) {
 }
 
 var ACT = {
+  'dati-csv': function () { window.DatiAzienda.esportaCsv(); toast('Dati scaricati (apri con Excel)'); },
+  'dati-json': function () { window.DatiAzienda.esportaJson(); toast('Dati scaricati'); },
   elimdoc: function (d) {
     var A; try { A = JSON.parse(localStorage.getItem(AK)) || {}; } catch (x) { A = {}; }
     var doc = (A.docs || []).filter(function (z) { return z.id === d.id; })[0]; if (!doc) return;
