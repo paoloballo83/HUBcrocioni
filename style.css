@@ -215,3 +215,4 @@ label{display:block;font-size:13px;color:var(--mut);margin-bottom:11px}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 
 .sheet.dropsheet{outline:3px dashed #5b8cff;outline-offset:-6px;background:#1a2550}
+.row.dropsheet{outline:3px dashed #5b8cff;outline-offset:-3px;background:#1a2550}

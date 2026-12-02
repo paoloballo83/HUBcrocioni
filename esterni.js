@@ -280,13 +280,30 @@ function reg() {
   };
   A.esfiltro = function (d) { F = d.v; vistaScadenze(); };
 }
-/* trascina un file sulla scheda aperta per aggiungere un documento */
-window.addEventListener('dragover', function (e) { var b = document.querySelector('#modal [data-act="dnuovo"]'); if (b && e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0) e.preventDefault(); });
+/* trascinare i file ovunque: sulla riga di un lavoratore/ditta, sulla sua scheda, sul modulo del documento */
+function hasF(e) { var t = e.dataTransfer && e.dataTransfer.types; return t && Array.prototype.indexOf.call(t, 'Files') >= 0; }
+function inFormDoc() { var f = $('#frm'); return f && f.elements && f.elements.file && f.elements.tipo && f.elements.cartella && !$('#modal').hidden; }
+function bersaglio(e) {
+  if (inFormDoc()) return { k: 'form' };
+  var b = $('#modal:not([hidden]) [data-act="dnuovo"]'); if (b) return { k: 'scheda', v: b.getAttribute('data-v') };
+  if ($('#modal:not([hidden]) .sheet')) return null;
+  var r = e.target && e.target.closest ? e.target.closest('[data-act="esapri"]') : null; if (r) return { k: 'riga', v: r.getAttribute('data-v'), el: r };
+  return { k: 'pagina' };
+}
+function evid(x, on) { var el = x && (x.el || $('#modal .sheet')); if (el) el.classList.toggle('dropsheet', !!on); }
+var ultEv = null;
+window.addEventListener('dragover', function (e) {
+  if (!hasF(e)) return; var tg = bersaglio(e); if (!tg || $('#modal #fin')) return; e.preventDefault();
+  if (ultEv && ultEv.el !== tg.el) evid(ultEv, false); ultEv = tg; evid(tg, tg.k !== 'pagina');
+});
 window.addEventListener('drop', function (e) {
-  var b = document.querySelector('#modal [data-act="dnuovo"]'); if (!b || !e.dataTransfer || !e.dataTransfer.files.length) return;
-  e.preventDefault(); var p = b.getAttribute('data-v').split(':'), s = trova(p[0], p[1]); if (!s) return;
-  formDoc(p[0], s, null);
-  try { $('#frm').elements.file.files = e.dataTransfer.files; var nm = e.dataTransfer.files[0].name.replace(/\.[^.]+$/, ''); if (!$('#frm').elements.tipo.value) $('#frm').elements.tipo.focus(); C().toast('File pronto: ' + e.dataTransfer.files[0].name); } catch (x) { }
+  if (!hasF(e)) return; if ($('#modal #fin')) return; var tg = bersaglio(e); if (ultEv) evid(ultEv, false); ultEv = null; if (!tg) return;
+  e.preventDefault(); var fl = e.dataTransfer.files; if (!fl || !fl.length) return;
+  var mettiFile = function () { try { var dt = new DataTransfer(); dt.items.add(fl[0]); $('#frm').elements.file.files = dt.files; C().toast('File pronto: ' + fl[0].name); if (!$('#frm').elements.tipo.value) $('#frm').elements.tipo.focus(); } catch (x) { C().toast('Non riesco a leggere il file trascinato'); } };
+  if (tg.k === 'form') { mettiFile(); return; }
+  if (tg.k === 'pagina') { C().toast('Rilascia il file sul nome del lavoratore o della ditta'); return; }
+  var p = tg.v.split(':'), s = trova(p[0], p[1]); if (!s) return;
+  formDoc(p[0], s, null); mettiFile();
 });
 window.Esterni = { render: render, reg: reg, aggiorna: aggiornaAlert };
 })();

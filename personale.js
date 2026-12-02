@@ -349,7 +349,14 @@ var ACT = {
 /* trascina un file sulla scheda del dipendente: lo salva in Archivio Ditta come visita medica o badge di cantiere */
 function haFile(e) { var t = e.dataTransfer && e.dataTransfer.types; return t && Array.prototype.indexOf.call(t, 'Files') >= 0; }
 function schedaAperta() { var m = $('#modal'), b = m && !m.hidden && m.querySelector('[data-act="pdf"][data-id]'); return b ? b.getAttribute('data-id') : null; }
-window.addEventListener('dragover', function (e) { if (haFile(e)) { e.preventDefault(); if (schedaAperta() || $('#modal #fin')) { var s = $('#modal .sheet'); if (s) s.classList.add('dropsheet'); } } });
+var rigaEv = null;
+window.addEventListener('dragover', function (e) {
+  if (!haFile(e)) return; var md = $('#modal'), aperto = md && !md.hidden && md.querySelector('.sheet');
+  if (schedaAperta() || $('#modal #fin')) { e.preventDefault(); var s = $('#modal .sheet'); if (s) s.classList.add('dropsheet'); return; }
+  var rw = !aperto && e.target.closest ? e.target.closest('.row[data-act="apri"]') : null;
+  if (rigaEv && rigaEv !== rw) rigaEv.classList.remove('dropsheet'); rigaEv = rw;
+  if (rw) { e.preventDefault(); rw.classList.add('dropsheet'); }
+});
 window.addEventListener('dragleave', function (e) { if (e.target === document.documentElement || e.relatedTarget === null) { var s = $('#modal .sheet'); if (s) s.classList.remove('dropsheet'); } });
 function formAllegato(id, tipoPre, file) {
   var pers = P.persone.filter(function (x) { return x.id === id; })[0]; if (!pers) return;
@@ -385,7 +392,9 @@ window.addEventListener('drop', function (e) {
   if (!haFile(e)) return; var sc = $('#modal .sheet'); if (sc) sc.classList.remove('dropsheet');
   var fm = $('#modal #fin');
   if (fm) { e.preventDefault(); var f0 = e.dataTransfer.files[0]; if (f0) { var dt = new DataTransfer(); dt.items.add(f0); fm.files = dt.files; fm.onchange(); } return; }
-  var id = schedaAperta(); if (!id) return; e.preventDefault();
+  var id = schedaAperta(), md = $('#modal'), aperto = md && !md.hidden && md.querySelector('.sheet');
+  if (!id && !aperto) { var rw = e.target.closest && e.target.closest('.row[data-act="apri"]'); if (rw) { id = rw.getAttribute('data-id'); rw.classList.remove('dropsheet'); } }
+  if (!id) return; e.preventDefault();
   var f = e.dataTransfer.files[0]; if (f) formAllegato(id, 'Giudizio di idoneità alla mansione', f);
 });
 document.addEventListener('click', function (ev) {
