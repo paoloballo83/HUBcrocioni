@@ -8,10 +8,10 @@ var C = function () { return window.PersCtx; };
 var TIPI = {
   aut: { key: 'autonomi', titolo: 'Lavoratori autonomi', sing: 'lavoratore autonomo', nuovo: '+ Autonomo',
     docs: ['DURC / iscrizione CCIAA', 'Visura camerale', 'Assicurazione RC', 'Idoneità sanitaria', 'Formazione sicurezza', 'Idoneità tecnico-professionale', 'Documento di identità', 'Altro'],
-    campi: [['nome', 'Nome e cognome', 1], ['piva', 'Partita IVA'], ['cf', 'Codice fiscale'], ['nascita', 'Data di nascita', 0, 0, 'd'], ['luogo_nascita', 'Luogo di nascita'], ['indirizzo', 'Indirizzo (via e numero)'], ['comune', 'CAP, comune e provincia'], ['telefono', 'Telefono'], ['email', 'E-mail'], ['pec', 'PEC'], ['cciaa', 'Iscrizione CCIAA / REA'], ['ateco', 'Codice ATECO'], ['inps', 'Posizione INPS / INAIL'], ['iban', 'IBAN'], ['note', 'Note', 0, 1]] },
+    campi: [['nome', 'Nome e cognome', 1], ['ditta', 'Nome della ditta (se diverso dal nominativo)'], ['piva', 'Partita IVA'], ['cf', 'Codice fiscale'], ['nascita', 'Data di nascita', 0, 0, 'd'], ['luogo_nascita', 'Luogo di nascita'], ['indirizzo', 'Indirizzo (via e numero)'], ['comune', 'CAP, comune e provincia'], ['telefono', 'Telefono'], ['email', 'E-mail'], ['pec', 'PEC'], ['cciaa', 'Iscrizione CCIAA / REA'], ['ateco', 'Codice ATECO'], ['inps', 'Posizione INPS / INAIL'], ['iban', 'IBAN'], ['note', 'Note', 0, 1]] },
   dit: { key: 'ditte', titolo: 'Ditte esterne', sing: 'ditta', nuovo: '+ Ditta',
     docs: ['DURC', 'Visura camerale', 'Assicurazione RCT/RCO', 'Idoneità tecnico-professionale', 'DVR / POS', 'Patente a crediti', 'Formazione lavoratori', 'Idoneità sanitaria lavoratori', 'Elenco lavoratori (UNILAV)', 'Altro'],
-    campi: [['nome', 'Ragione sociale', 1], ['piva', 'Partita IVA'], ['cf', 'Codice fiscale'], ['sede', 'Sede legale (via e numero)'], ['comune', 'CAP, comune e provincia'], ['referente', 'Referente / legale rappresentante'], ['telefono', 'Telefono'], ['email', 'E-mail'], ['pec', 'PEC'], ['cciaa', 'Iscrizione CCIAA / REA'], ['ateco', 'Codice ATECO'], ['ccnl', 'CCNL applicato'], ['inps', 'Posizione INPS / INAIL'], ['cassa', 'Cassa edile'], ['iban', 'IBAN'], ['note', 'Note', 0, 1]] }
+    campi: [['nome', 'Ragione sociale', 1], ['piva', 'Partita IVA'], ['cf', 'Codice fiscale'], ['sede', 'Sede legale (via e numero)'], ['comune', 'CAP, comune e provincia'], ['referente', 'Nominativo della persona (titolare / referente)'], ['telefono', 'Telefono'], ['email', 'E-mail'], ['pec', 'PEC'], ['cciaa', 'Iscrizione CCIAA / REA'], ['ateco', 'Codice ATECO'], ['ccnl', 'CCNL applicato'], ['inps', 'Posizione INPS / INAIL'], ['cassa', 'Cassa edile'], ['iban', 'IBAN'], ['note', 'Note', 0, 1]] }
 };
 var F = 'tutti', ui = {};
 
@@ -75,7 +75,7 @@ function barra(tab) { return C().barra(tab); }
 function rigaSogg(t, s) {
   var r = riep(s);
   return '<div class="row ' + r.cls + '" data-act="esapri" data-v="' + t + ':' + esc(s.id) + '" style="cursor:pointer"><div class="bar"></div><div class="rmain"><div class="rt">' + esc(s.nome) + '</div><div class="rs">' +
-    esc([s.referente, s.piva ? 'P.IVA ' + s.piva : '', s.telefono].filter(Boolean).join(' · ') || '—') + '</div></div><div class="rd"><span>' + esc(r.txt) + '</span></div></div>';
+    esc([s.ditta, s.referente, s.piva ? 'P.IVA ' + s.piva : '', s.telefono].filter(Boolean).join(' · ') || '—') + '</div></div><div class="rd"><span>' + esc(r.txt) + '</span></div></div>';
 }
 function render(tab) {
   aggiornaAlert();
@@ -125,7 +125,7 @@ function renderScheda() {
   var h = C().barra(t) + '<div class="bar-actions" style="margin:0 0 10px"><button class="btn sm sec2" data-act="esindietro" data-v="' + t + '">← ' + T.titolo + '</button>' + (cart ? '<button class="btn sm sec2" data-act="ecart" data-v="' + sv + '" data-id="">← ' + esc(s.nome) + '</button>' : '') + '</div>' +
     '<div class="dhead" style="align-items:center;flex-wrap:wrap;gap:8px"><h1 style="flex:1;min-width:200px">' + esc(s.nome) + (cart ? ' <span class="muted" style="font-size:.6em">› ' + esc(cart) + '</span>' : '') + '</h1>' +
     '<button class="btn" data-act="dnuovo" data-v="' + sv + '">+ Documento</button>' + (cart ? '' : '<button class="btn sec2" data-act="cnuova" data-v="' + sv + '">+ Cartella</button>') + '<button class="btn sec2" data-act="espdf" data-v="' + sv + '">Scarica PDF</button></div>' +
-    '<p class="muted small" style="margin:-4px 0 12px">' + (t === 'aut' ? 'Lavoratore autonomo' : 'Ditta esterna') + ' · ' + docs.length + (docs.length === 1 ? ' documento' : ' documenti') + (tot.sc ? ' · <b style="color:#ff8f8f">' + tot.sc + ' scaduti</b>' : '') + (tot.ur ? ' · <b style="color:#ffb066">' + tot.ur + ' in scadenza</b>' : '') + '</p>';
+    '<p class="muted small" style="margin:-4px 0 12px">' + (t === 'aut' ? 'Lavoratore autonomo' + (s.ditta ? ' · ditta ' + esc(s.ditta) : '') : 'Ditta esterna' + (s.referente ? ' · ' + esc(s.referente) : '')) + ' · ' + docs.length + (docs.length === 1 ? ' documento' : ' documenti') + (tot.sc ? ' · <b style="color:#ff8f8f">' + tot.sc + ' scaduti</b>' : '') + (tot.ur ? ' · <b style="color:#ffb066">' + tot.ur + ' in scadenza</b>' : '') + '</p>';
   if (!cart) {
     h += '<div class="box"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><h3 style="margin:0;flex:1">Dati</h3><button class="btn sm sec2" data-act="esmod" data-v="' + sv + '">Modifica dati</button></div>' +
       (T.campi.some(function (c) { return valCampo(c, s); }) ? '<dl class="dl">' + T.campi.map(kv).join('') + '</dl>' : '<p class="muted small">Nessun dato inserito.</p>') + '</div>';

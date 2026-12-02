@@ -7,7 +7,7 @@ function slug(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '
 function fmtData(v) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : (v || ''); }
 var DATE = { nascita: 1, assunzione: 1 };
 var ETICHETTE = {
-  nome: 'Nome e cognome', cognome: 'Cognome', cf: 'Codice fiscale', piva: 'Partita IVA', nascita: 'Data di nascita', luogo_nascita: 'Luogo di nascita', indirizzo: 'Indirizzo', sede: 'Sede legale',
+  ditta: 'Nome della ditta', nome: 'Nome e cognome', cognome: 'Cognome', cf: 'Codice fiscale', piva: 'Partita IVA', nascita: 'Data di nascita', luogo_nascita: 'Luogo di nascita', indirizzo: 'Indirizzo', sede: 'Sede legale',
   comune: 'CAP, comune e provincia', telefono: 'Telefono', email: 'E-mail', pec: 'PEC', cciaa: 'Iscrizione CCIAA / REA', ateco: 'Codice ATECO', inps: 'Posizione INPS / INAIL', iban: 'IBAN',
   referente: 'Referente / legale rappresentante', ccnl: 'CCNL applicato', cassa: 'Cassa edile', mansione: 'Mansione', assunzione: 'Data di assunzione', livello: 'Livello / qualifica', matricola: 'Matricola', note: 'Note', residenza: 'Residenza'
 };
