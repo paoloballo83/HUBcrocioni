@@ -134,7 +134,7 @@ function scheda(id) {
     '<h3 style="margin:4px 0 8px">Attestati</h3>' +
     (docs.length ? '<div class="list" style="margin-bottom:12px">' + docs.map(function (d) {
       var s = stato(d, A.avviso);
-      return '<div class="kv"><div style="cursor:default"><div class="k">' + esc(d.tipo || 'Documento') + (d.numero ? ' · n. ' + esc(d.numero) : '') + '</div><div class="v">' + (d.scadenza ? fmt(d.scadenza) : 'Nessuna scadenza') + '</div></div><span class="pill ' + col[s] + '">' + giorniTxt(d) + '</span></div>';
+      return '<div class="kv"><div style="cursor:default"><div class="k">' + esc(d.tipo || 'Documento') + (d.numero ? ' · n. ' + esc(d.numero) : '') + '</div><div class="v">' + (d.scadenza ? fmt(d.scadenza) : 'Nessuna scadenza') + '</div></div><span class="pill ' + col[s] + '">' + giorniTxt(d) + '</span><button class="btn sm dng" data-act="elimdoc" data-id="' + esc(d.id) + '" data-v="' + esc(id) + '">Elimina</button></div>';
     }).join('') + '</div>' : '<p class="muted small">Nessuna visita medica o badge collegati a questo nome.</p>') +
     (r.man.length ? '<div class="banner amb" style="margin-bottom:12px"><div class="bt">Mancano nell\'archivio<small>' + esc(r.man.join(', ')) + '</small></div></div>' : '') +
     '<div class="bar-actions"><button class="btn sm" data-act="pdf" data-id="' + esc(id) + '">Scarica PDF</button><button class="btn sm sec2" data-act="allega" data-id="' + esc(id) + '" data-v="Giudizio di idoneità alla mansione">+ Visita medica</button><button class="btn sm sec2" data-act="allega" data-id="' + esc(id) + '" data-v="Cartellino badge di cantiere">+ Tessera badge di cantiere</button><button class="btn sm sec2" data-act="mod" data-id="' + esc(id) + '">Modifica</button></div>' +
@@ -303,6 +303,17 @@ function dialogoPdf(sel) {
 }
 
 var ACT = {
+  elimdoc: function (d) {
+    var A; try { A = JSON.parse(localStorage.getItem(AK)) || {}; } catch (x) { A = {}; }
+    var doc = (A.docs || []).filter(function (z) { return z.id === d.id; })[0]; if (!doc) return;
+    confermaElimina('Eliminare «' + (doc.tipo || doc.titolo || 'documento') + '»' + (doc.file ? ' e il suo file' : '') + '? Si cancella anche dall\'Archivio Ditta e non si può annullare.', function () {
+      A.docs = A.docs.filter(function (z) { return z.id !== d.id; });
+      try { localStorage.setItem(AK, JSON.stringify(A)); } catch (x) { toast('Memoria piena'); return; }
+      var r = indexedDB.open('archivio_ditta', 2);
+      r.onsuccess = function () { try { r.result.transaction('files', 'readwrite').objectStore('files').delete(d.id); } catch (x) { } };
+      toast('Eliminato'); render(); scheda(d.v);
+    }, 'Elimina');
+  },
   allega: function (d) { formAllegato(d.id, d.v, null); },
   tab: function (d) { TAB = d.v; render(); window.scrollTo(0, 0); },
   nuova: function () { form(null); },
