@@ -596,7 +596,7 @@ function logoData() {
 }
 function creaPdfDitta(dati, docs) {
   return Promise.all([window.jspdf ? 0 : loadScript(PDF_CDN), logoData()]).then(function (v) {
-    var logo = v[1], pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), BLU = [26, 44, 128], L = 15, R = 195, y = 14;
+    var logo = v[1], pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true }), BLU = [26, 44, 128], L = 15, R = 195, y = 14;
     if (logo) { var lh = 30, lw = lh * logo.w / logo.h; pdf.addImage(logo.d, 'PNG', L, y, lw, lh); }
     pdf.setFont('helvetica', 'bold'); pdf.setFontSize(15); pdf.setTextColor(BLU[0], BLU[1], BLU[2]); pdf.text('EDILIZIA CROCIONI snc', R, y + 12, { align: 'right' });
     pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(90, 100, 120); pdf.text('Dati e documenti dell\'impresa', R, y + 19, { align: 'right' });
@@ -716,9 +716,14 @@ function dialogoPdfDitta() {
   });
 }
 function immaginePng(blob) {
+  /* ridimensiona e comprime (JPEG) le foto allegate: pagina A4 a ~150 dpi bastano per leggere i documenti */
   return new Promise(function (ok, ko) {
     var u = URL.createObjectURL(blob), i = new Image();
-    i.onload = function () { var c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0); URL.revokeObjectURL(u); c.toBlob(function (b) { b.arrayBuffer().then(function (x) { ok({ bytes: x, w: c.width, h: c.height }); }); }, 'image/png'); };
+    i.onload = function () {
+      var k = Math.min(1, 1700 / Math.max(i.naturalWidth, i.naturalHeight)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(i.naturalWidth * k)); c.height = Math.max(1, Math.round(i.naturalHeight * k));
+      var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+      c.toBlob(function (b) { b.arrayBuffer().then(function (ab) { ok({ bytes: ab, w: c.width, h: c.height }); }); }, 'image/jpeg', 0.72);
+    };
     i.onerror = function () { URL.revokeObjectURL(u); ko(); }; i.src = u;
   });
 }
@@ -734,7 +739,7 @@ function unisciPdf(base, docs) {
           var t = (b.type || (d.file && d.file.type) || '').toLowerCase(), nm = ((d.file && d.file.name) || '').toLowerCase();
           if (t.indexOf('pdf') >= 0 || /\.pdf$/.test(nm)) return b.arrayBuffer().then(add).catch(function () { saltati++; nomi.push(d.titolo || d.tipo); });
           if (t.indexOf('image') === 0) return immaginePng(b).then(function (im) {
-            return out.embedPng(im.bytes).then(function (img) {
+            return out.embedJpg(im.bytes).then(function (img) {
               var W = 595, H = 842, m = 28, s = Math.min((W - 2 * m) / im.w, (H - 2 * m) / im.h, 1), w = im.w * s, h = im.h * s, pg = out.addPage([W, H]);
               pg.drawImage(img, { x: (W - w) / 2, y: (H - h) / 2, width: w, height: h });
             });
@@ -792,7 +797,7 @@ document.addEventListener('change', function (ev) {
 });
 function creaPdfScad(cat, righe) {
   return Promise.all([window.jspdf ? 0 : loadScript(PDF_CDN), logoData()]).then(function (v) {
-    var logo = v[1], pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), BLU = [26, 44, 128], L = 15, R = 195, y = 14;
+    var logo = v[1], pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true }), BLU = [26, 44, 128], L = 15, R = 195, y = 14;
     if (logo) { var lh = 26, lw = lh * logo.w / logo.h; pdf.addImage(logo.d, 'PNG', L, y, lw, lh); }
     pdf.setFont('helvetica', 'bold'); pdf.setFontSize(15); pdf.setTextColor(BLU[0], BLU[1], BLU[2]); pdf.text('EDILIZIA CROCIONI snc', R, y + 10, { align: 'right' });
     pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(90, 100, 120); pdf.text('Scadenziario - ' + lat1(cat), R, y + 17, { align: 'right' });
@@ -865,7 +870,7 @@ function dialogoPdfAtt() {
 function filtraAtt(g, o) { return g.docs.filter(function (d) { if (!o.solo) return true; var st = stato(d); return st === 'scaduto' || st === 'urgente'; }); }
 function creaPdfAtt(gruppi, o, cat) {
   return Promise.all([window.jspdf ? 0 : loadScript(PDF_CDN), logoData()]).then(function (v) {
-    var logo = v[1], pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), BLU = [26, 44, 128], L = 15, R = 195, y = 14;
+    var logo = v[1], pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true }), BLU = [26, 44, 128], L = 15, R = 195, y = 14;
     if (logo) { var lh = 30, lw = lh * logo.w / logo.h; pdf.addImage(logo.d, 'PNG', L, y, lw, lh); }
     pdf.setFont('helvetica', 'bold'); pdf.setFontSize(15); pdf.setTextColor(BLU[0], BLU[1], BLU[2]); pdf.text('EDILIZIA CROCIONI snc', R, y + 12, { align: 'right' });
     pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(90, 100, 120); pdf.text(String(cat || 'Attestati di sicurezza'), R, y + 19, { align: 'right' });
@@ -937,7 +942,7 @@ function unisciAtt(base, items, o) {
             var t = (b.type || (d.file && d.file.type) || '').toLowerCase(), nm = String((d.file && d.file.name) || '').toLowerCase();
             if (t.indexOf('pdf') >= 0 || /\.pdf$/.test(nm)) return b.arrayBuffer().then(add).catch(function () { saltati.push(nome); });
             if (t.indexOf('image') === 0) return immaginePng(b).then(function (im) {
-              return out.embedPng(im.bytes).then(function (img) {
+              return out.embedJpg(im.bytes).then(function (img) {
                 var W = 595, H = 842, m = 28, k = Math.min((W - 2 * m) / im.w, (H - 2 * m - 24) / im.h, 1), w = im.w * k, h = im.h * k, pg = out.addPage([W, H]);
                 pg.drawImage(img, { x: (W - w) / 2, y: (H - h) / 2, width: w, height: h });
                 pg.drawText(lat1(nome), { x: m, y: 18, size: 9, font: reg, color: GR });

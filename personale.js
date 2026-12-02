@@ -220,7 +220,7 @@ function paginaPdf(pdf, p, A, logo, num, tot, o) {
 function creaPdf(persone, o) {
   toast('Preparo il PDF...');
   return Promise.all([loadPdfLib(), logoData()]).then(function (v) {
-    var A = arch(), pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), logo = v[1], inizi = [];
+    var A = arch(), pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true }), logo = v[1], inizi = [];
     persone.forEach(function (p, i) { if (i) pdf.addPage(); inizi.push(pdf.getNumberOfPages()); paginaPdf(pdf, p, A, logo, i + 1, persone.length, o); });
     var tot = pdf.getNumberOfPages(), oggi = new Date(), data = pad(oggi.getDate()) + '/' + pad(oggi.getMonth() + 1) + '/' + oggi.getFullYear();
     for (var k = 1; k <= tot; k++) {
@@ -235,9 +235,14 @@ function creaPdf(persone, o) {
 function odb() { return new Promise(function (ok, ko) { var r = indexedDB.open('archivio_ditta', 2); r.onupgradeneeded = function () { var n = r.result.objectStoreNames; if (!n.contains('files')) r.result.createObjectStore('files'); if (!n.contains('meta')) r.result.createObjectStore('meta'); }; r.onsuccess = function () { ok(r.result); }; r.onerror = function () { ko(r.error); }; }); }
 function fget(id) { return odb().then(function (d) { return new Promise(function (ok, ko) { var q = d.transaction('files', 'readonly').objectStore('files').get(id); q.onsuccess = function () { ok(q.result || null); }; q.onerror = function () { ko(q.error); }; }); }); }
 function immaginePng(blob) {
+  /* ridimensiona e comprime (JPEG) le foto allegate: pagina A4 a ~150 dpi bastano per leggere i documenti */
   return new Promise(function (ok, ko) {
     var u = URL.createObjectURL(blob), i = new Image();
-    i.onload = function () { var c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0); URL.revokeObjectURL(u); c.toBlob(function (b) { b.arrayBuffer().then(function (x) { ok({ bytes: x, w: c.width, h: c.height }); }); }, 'image/png'); };
+    i.onload = function () {
+      var k = Math.min(1, 1700 / Math.max(i.naturalWidth, i.naturalHeight)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(i.naturalWidth * k)); c.height = Math.max(1, Math.round(i.naturalHeight * k));
+      var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+      c.toBlob(function (b) { b.arrayBuffer().then(function (ab) { ok({ bytes: ab, w: c.width, h: c.height }); }); }, 'image/jpeg', 0.72);
+    };
     i.onerror = function () { URL.revokeObjectURL(u); ko(); }; i.src = u;
   });
 }
@@ -267,7 +272,7 @@ function unisciPdf(base, docs, gruppi) {
               var t = (b.type || d.file.type || '').toLowerCase(), nm = String(d.file.name || '').toLowerCase();
               if (t.indexOf('pdf') >= 0 || /\.pdf$/.test(nm)) return b.arrayBuffer().then(add).catch(function () { saltati.push(nome); });
               if (t.indexOf('image') === 0) return immaginePng(b).then(function (im) {
-                return out.embedPng(im.bytes).then(function (img) {
+                return out.embedJpg(im.bytes).then(function (img) {
                   var W = 595, H = 842, m = 28, k = Math.min((W - 2 * m) / im.w, (H - 2 * m) / im.h, 1), w = im.w * k, h = im.h * k, pg = out.addPage([W, H]);
                   pg.drawImage(img, { x: (W - w) / 2, y: (H - h) / 2, width: w, height: h });
                 });

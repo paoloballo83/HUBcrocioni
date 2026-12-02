@@ -234,7 +234,7 @@ function paginaEst(pdf, t, s, logo) {
 }
 function creaPdfEst(lista, allega) {
   return Promise.all([C().loadPdfLib(), C().logoData()]).then(function (v) {
-    var pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), logo = v[1];
+    var pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true }), logo = v[1];
     var inizi = []; lista.forEach(function (x, i) { if (i) pdf.addPage(); inizi.push(pdf.getNumberOfPages()); paginaEst(pdf, x.t, x.s, logo); }); pdf._inizi = inizi;
     var tot = pdf.getNumberOfPages(), o = new Date(), data = C().pad(o.getDate()) + '/' + C().pad(o.getMonth() + 1) + '/' + o.getFullYear();
     for (var k = 1; k <= tot; k++) { pdf.setPage(k); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor(130, 135, 150); pdf.setDrawColor(200, 205, 220); pdf.setLineWidth(0.3); pdf.line(15, 284, 195, 284); pdf.text('Edilizia Crocioni snc - Generato il ' + data, 15, 289); pdf.text('Pagina ' + k + ' di ' + tot, 195, 289, { align: 'right' }); }

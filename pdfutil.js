@@ -20,11 +20,11 @@ function pdfComeImmagini(out, bytes) {
       var seq = Promise.resolve();
       for (var n = 1; n <= doc.numPages; n++) (function (n) {
         seq = seq.then(function () { return doc.getPage(n); }).then(function (pg) {
-          var vp0 = pg.getViewport({ scale: 1 }), sc = Math.min(2, 1600 / Math.max(vp0.width, vp0.height)), vp = pg.getViewport({ scale: sc });
+          var vp0 = pg.getViewport({ scale: 1 }), sc = Math.min(2, 1500 / Math.max(vp0.width, vp0.height)), vp = pg.getViewport({ scale: sc });
           var c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
           var cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height);
           return pg.render({ canvasContext: cx, viewport: vp }).promise.then(function () {
-            return new Promise(function (ok) { c.toBlob(ok, 'image/jpeg', 0.85); });
+            return new Promise(function (ok) { c.toBlob(ok, 'image/jpeg', 0.72); });
           }).then(function (b) { return b.arrayBuffer(); }).then(function (ab) { return out.embedJpg(ab); }).then(function (img) {
             var p = out.addPage([vp0.width, vp0.height]); p.drawImage(img, { x: 0, y: 0, width: vp0.width, height: vp0.height });
           });
