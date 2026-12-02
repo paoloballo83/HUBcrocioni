@@ -490,7 +490,8 @@ function docForm(doc, file, info) {
   // lettura AI
   var st = $('#aistat');
   function say(cls, t) { st.hidden = false; st.className = 'aistat ' + cls; st.textContent = t; }
-  if (cur.file && !doc) {
+  function leggi() {
+    if (!cur.file) return;
     if (!localStorage.getItem(AKEY)) { say('', 'Lettura automatica non attiva: compila a mano o inserisci la chiave API in Altro.'); }
     else {
       say('', 'Leggo il documento…');
@@ -512,7 +513,10 @@ function docForm(doc, file, info) {
       });
     }
   }
+  ui.leggiForm = leggi;
+  if (cur.file && !doc) leggi();
 }
+
 function fileLine(cur) {
   var fl = cur.file ? { name: cur.file.name, size: cur.file.size } : cur.keep;
   return (fl ? '<span>' + esc(fl.name) + ' · ' + fsize(fl.size) + '</span>' : '<span class="muted">Nessun file allegato</span>') + ' <button type="button" class="btn sm sec2" data-act="form-file">' + (fl ? 'Cambia file' : 'Scegli file') + '</button>';
@@ -1039,7 +1043,7 @@ var ACT = {
     var p = $('#pick'), cur = ui.formCur; if (!cur) return;
     var h = function () {
       p.removeEventListener('change', h); var f = p.files[0]; if (!f) return;
-      cur.file = f; var fb = $('#filebox'); if (fb) fb.innerHTML = fileLine(cur); toast('File allegato: ' + f.name);
+      cur.file = f; var fb = $('#filebox'); if (fb) fb.innerHTML = fileLine(cur); toast('File allegato: ' + f.name); if (ui.leggiForm) ui.leggiForm();
     };
     p.value = ''; p.addEventListener('change', h); p.click();
   },
@@ -1267,7 +1271,7 @@ document.addEventListener('input', function (ev) {
   window.addEventListener('drop', function (e) {
     if (!hasFiles(e)) return; e.preventDefault(); n = 0; ov.hidden = true;
     var shd = $('#modal .sheet'); if (shd) shd.classList.remove('dropsheet');
-    if (inForm()) { var f0 = e.dataTransfer.files[0]; if (f0) { ui.formCur.file = f0; $('#filebox').innerHTML = fileLine(ui.formCur); toast('File allegato: ' + f0.name); } return; }
+    if (inForm()) { var f0 = e.dataTransfer.files[0]; if (f0) { ui.formCur.file = f0; $('#filebox').innerHTML = fileLine(ui.formCur); toast('File allegato: ' + f0.name); if (ui.leggiForm) ui.leggiForm(); } return; }
     if (inScheda()) {
       var bt = $('#modal [data-act="sostituisci"]'), dc = docById(bt.getAttribute('data-id')), f1 = e.dataTransfer.files[0]; if (!dc || !f1) return;
       fput(dc.id, f1).then(function () { dc.file = { name: f1.name, type: f1.type || 'application/octet-stream', size: f1.size }; save(); closeModal(); toast('File aggiornato'); }, function () { toast('Salvataggio file non riuscito'); });

@@ -366,12 +366,29 @@ function formAllegato(id, tipoPre, file) {
   var cur = { f: file || null }, tipi = ['Giudizio di idoneità alla mansione', 'Cartellino badge di cantiere'], nomiTipo = { 'Giudizio di idoneità alla mansione': 'Visita medica', 'Cartellino badge di cantiere': 'Tessera badge di cantiere' };
   var riga = function () { return cur.f ? '<span>' + esc(cur.f.name) + '</span>' : '<span class="muted">Nessun file: scegli o trascina qui</span>'; };
   openModal('<h2>' + esc(pers.nome) + '</h2><form id="frm" novalidate>' +
-    '<div class="filebox" id="filebox" style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px"><div id="fl">' + riga() + '</div><button type="button" class="btn sm sec2" id="scegli">Scegli file</button></div><input type="file" id="fin" accept=".pdf,image/*,application/pdf" hidden>' +
+    '<div class="filebox" id="filebox" style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px"><div id="fl">' + riga() + '</div><button type="button" class="btn sm sec2" id="scegli">Scegli file</button></div><input type="file" id="fin" accept=".pdf,image/*,application/pdf" hidden><div class="aistat" id="aist" hidden></div>' +
     '<label>Documento<select name="tipo">' + tipi.map(function (t) { return '<option value="' + esc(t) + '"' + (t === tipoPre ? ' selected' : '') + '>' + nomiTipo[t] + '</option>'; }).join('') + '</select></label>' +
     '<div class="fgrid"><label>Data emissione<input type="date" name="emissione"></label><label>Scadenza<input type="date" name="scadenza"></label></div>' +
     '<div class="foot"><button type="button" class="btn sec2" data-act="chiudi">Annulla</button><button class="btn" type="submit">Salva</button></div></form>');
   var fin = $('#fin'); $('#scegli').onclick = function () { fin.value = ''; fin.click(); };
-  fin.onchange = function () { if (fin.files[0]) { cur.f = fin.files[0]; $('#fl').innerHTML = riga(); } };
+  var leggiF = function () {
+    var st = $('#aist'), f = cur.f, fr = $('#frm'); if (!f || !fr) return;
+    var say = function (c, t) { st.hidden = false; st.className = 'aistat ' + c; st.textContent = t; };
+    var key = ''; try { key = localStorage.getItem('archivio_ditta_apikey') || ''; } catch (x) { }
+    if (!key || !window.leggiDocumentoAI) { say('', 'Lettura automatica non attiva: scegli il documento e le date a mano.'); return; }
+    say('', 'Leggo il documento…');
+    window.leggiDocumentoAI(f, tipi.map(function (t) { return t; })).then(function (r) {
+      if (!document.body.contains(fr)) return;
+      var tx = String(r.tipo || '').toLowerCase();
+      if (/badge|cartellin|tesserin|tessera/.test(tx)) fr.elements.tipo.value = tipi[1]; else if (/idoneit|visita|medic|sanitar/.test(tx)) fr.elements.tipo.value = tipi[0];
+      var ok = function (x) { return /^\d{4}-\d{2}-\d{2}$/.test(x || '') ? x : ''; };
+      if (ok(r.data_emissione) && !fr.elements.emissione.value) fr.elements.emissione.value = r.data_emissione;
+      if (ok(r.data_scadenza) && !fr.elements.scadenza.value) fr.elements.scadenza.value = r.data_scadenza;
+      say('ok', 'Letto dal documento: controlla le date prima di salvare.' + (r.intestatario ? ' Intestatario: ' + r.intestatario + '.' : ''));
+    }).catch(function (x) { if (document.body.contains(fr)) say('err', 'Lettura non riuscita: ' + (x.message === 'nokey' ? 'chiave API mancante' : x.message) + '. Compila a mano.'); });
+  };
+  fin.onchange = function () { if (fin.files[0]) { cur.f = fin.files[0]; $('#fl').innerHTML = riga(); leggiF(); } };
+  if (cur.f) leggiF();
   $('#frm').addEventListener('submit', function (ev) {
     ev.preventDefault(); if (!cur.f) { toast('Scegli o trascina il file'); return; }
     var f = cur.f, tipo = this.elements.tipo.value, sca = this.elements.scadenza.value, emi = this.elements.emissione.value, did = uid();

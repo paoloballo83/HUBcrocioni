@@ -333,7 +333,7 @@ window.addEventListener('dragover', function (e) {
 window.addEventListener('drop', function (e) {
   if (!hasF(e)) return; if ($('#modal #fin')) return; var tg = bersaglio(e); if (ultEv) evid(ultEv, false); ultEv = null; if (!tg) return;
   e.preventDefault(); var fl = e.dataTransfer.files; if (!fl || !fl.length) return;
-  var mettiFile = function () { try { var dt = new DataTransfer(); dt.items.add(fl[0]); $('#frm').elements.file.files = dt.files; C().toast('File pronto: ' + fl[0].name); if (!$('#frm').elements.tipo.value) $('#frm').elements.tipo.focus(); } catch (x) { C().toast('Non riesco a leggere il file trascinato'); } };
+  var mettiFile = function () { try { var dt = new DataTransfer(); dt.items.add(fl[0]); $('#frm').elements.file.files = dt.files; $('#frm').elements.file.dispatchEvent(new Event('change')); C().toast('File pronto: ' + fl[0].name); if (!$('#frm').elements.tipo.value) $('#frm').elements.tipo.focus(); } catch (x) { C().toast('Non riesco a leggere il file trascinato'); } };
   if (tg.k === 'form') { mettiFile(); return; }
   if (tg.k === 'pagina') { C().toast('Rilascia il file sul nome del lavoratore o della ditta'); return; }
   var p = tg.v.split(':'), s = trova(p[0], p[1]); if (!s) return;
