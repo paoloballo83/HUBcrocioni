@@ -1,0 +1,417 @@
+/* Modulo POS: redazione del Piano Operativo di Sicurezza (classico, D.Lgs. 81/2008 All. XV p. 3.2) partendo dal PSC. */
+(function () {
+'use strict';
+var KEY = 'pos_v1', AK = 'archivio_ditta_v1', PK = 'personale_v1';
+var P = { cantieri: [], stili: [] }, ui = { v: 'lista', id: null, tab: 'psc', edit: false }, busy = '';
+function $(s) { return document.querySelector(s); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function ld(k) { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (e) { return {}; } }
+function load() { P = ld(KEY); P.cantieri = Array.isArray(P.cantieri) ? P.cantieri : []; P.stili = Array.isArray(P.stili) ? P.stili : []; }
+function save() { localStorage.setItem(KEY, JSON.stringify(P)); }
+var toastT;
+function toast(m) { var t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 3200); }
+function openModal(h) { var m = $('#modal'); m.innerHTML = '<div class="sheet" role="dialog" aria-modal="true">' + h + '</div>'; m.hidden = false; }
+function closeModal() { var m = $('#modal'); m.hidden = true; m.innerHTML = ''; }
+function pd(n) { return (n < 10 ? '0' : '') + n; }
+function parse(s) { if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null; var p = s.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+function fmt(s) { var d = parse(s); return d ? pd(d.getDate()) + '/' + pd(d.getMonth() + 1) + '/' + d.getFullYear() : (s || '—'); }
+function giorni(s) { var d = parse(s), t = new Date(); t = new Date(t.getFullYear(), t.getMonth(), t.getDate()); return d ? Math.round((d - t) / 86400000) : null; }
+function lines(t) { return String(t || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean); }
+function cur() { return P.cantieri.filter(function (c) { return c.id === ui.id; })[0]; }
+function toks(s) { return String(s || '').toLowerCase().replace(/[^a-zàèéìòù' ]/g, ' ').split(/\s+/).filter(Boolean); }
+
+/* ---- file (IndexedDB condiviso con l'Archivio; i PDF del PSC restano su questo dispositivo) */
+function idb() { return new Promise(function (ok, ko) { var r = indexedDB.open('archivio_ditta', 2); r.onupgradeneeded = function () { var n = r.result.objectStoreNames; if (!n.contains('files')) r.result.createObjectStore('files'); if (!n.contains('meta')) r.result.createObjectStore('meta'); }; r.onsuccess = function () { ok(r.result); }; r.onerror = function () { ko(r.error); }; }); }
+function fput(id, b) { return idb().then(function (d) { return new Promise(function (ok, ko) { var t = d.transaction('files', 'readwrite'); t.objectStore('files').put(b, id); t.oncomplete = ok; t.onerror = function () { ko(t.error); }; }); }); }
+function fget(id) { return idb().then(function (d) { return new Promise(function (ok, ko) { var q = d.transaction('files', 'readonly').objectStore('files').get(id); q.onsuccess = function () { ok(q.result || null); }; q.onerror = function () { ko(q.error); }; }); }); }
+function fgetOn(id) { return (window.HubSync && HubSync.prendi) ? HubSync.prendi(id) : fget(id); }
+
+/* ---- intelligenza artificiale */
+function apiKey() { try { return localStorage.getItem('archivio_ditta_apikey') || ''; } catch (e) { return ''; } }
+function modello() { var a = ld(AK); return (a.settings && a.settings.model) || 'claude-sonnet-5-5'; }
+function b64(file) { return new Promise(function (ok, ko) { var r = new FileReader(); r.onload = function () { ok(String(r.result).split(',')[1]); }; r.onerror = function () { ko(new Error('File non leggibile')); }; r.readAsDataURL(file); }); }
+function ai(content, max, tent) {
+  var key = apiKey(); if (!key) return Promise.reject(new Error('Manca la chiave API: inseriscila in Archivio Ditta → Impostazioni.'));
+  return fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+    body: JSON.stringify({ model: modello(), max_tokens: max || 4000, messages: [{ role: 'user', content: content }] }) })
+    .then(function (r) { return r.json().then(function (j) {
+      if ((r.status === 429 || r.status === 529) && !tent) return new Promise(function (ok) { setTimeout(ok, 6000); }).then(function () { return ai(content, max, 1); });
+      if (!r.ok) throw new Error((j.error && j.error.message) || 'Errore ' + r.status);
+      return (j.content || []).map(function (c) { return c.text || ''; }).join('');
+    }); });
+}
+function aiJson(content, max) { return ai(content, max).then(function (t) { var m = t.match(/[\[{][\s\S]*[\]}]/); if (!m) throw new Error('Risposta non leggibile'); try { return JSON.parse(m[0]); } catch (e) { throw new Error('Risposta troppo lunga o incompleta: riprova'); } }); }
+function docBlock(file, data) { return { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: data } }; }
+
+var PROMPT_PSC = 'Leggi questo PSC (Piano di Sicurezza e Coordinamento) di un cantiere edile italiano. Estrai i dati e rispondi SOLO con un oggetto JSON, senza altro testo, con questa struttura (stringa vuota o lista vuota se un dato non c\'è: NON inventare nulla, copia fedelmente nomi, numeri, date e importi):\n' +
+  '{"opera":{"descrizione":"","indirizzo":"","committente":"","responsabile_lavori":"","csp":"","cse":"","direttore_lavori":"","impresa_affidataria":"","data_inizio":"AAAA-MM-GG","durata":"","importo_lavori":"","costi_sicurezza":"","max_lavoratori":""},' +
+  '"imprese":["imprese e lavoratori autonomi previsti"],' +
+  '"lavorazioni":[{"nome":"","fase":"","rischi":["..."],"misure":["misure e prescrizioni del PSC per questa lavorazione"],"dpi":["..."],"rif":"pagina o capitolo"}],' +
+  '"apprestamenti":[{"nome":"ponteggi, recinzioni, baraccamenti, gru, opere provvisionali, impianti","note":"","rif":""}],' +
+  '"prescrizioni":[{"testo":"prescrizione o procedura che le imprese esecutrici devono rispettare / che il POS deve recepire","rif":""}],' +
+  '"interferenze":[{"testo":"","rif":""}],' +
+  '"emergenze":{"pronto_soccorso":"","ospedale":"","vigili_fuoco":"","altri":"","procedure":""},' +
+  '"organizzazione":{"accessi":"","recinzione":"","baraccamenti":"","servizi_igienici":"","viabilita":"","depositi":""},' +
+  '"sostanze":["sostanze o prodotti pericolosi citati"],"rumore":"","orari":"","note":""}\n' +
+  'Sii completo sulle lavorazioni e sulle prescrizioni (sono la base del POS) ma sintetico: ogni voce al massimo una o due frasi.';
+
+function leggiPsc(c, file) {
+  if (file.size > 22 * 1048576) { toast('Il PSC supera 22 MB: riducilo o dividilo in due parti'); return; }
+  busy = 'psc'; render();
+  fput('pos_psc_' + c.id, file).catch(function () { });
+  b64(file).then(function (d) { return aiJson([docBlock(file, d), { type: 'text', text: PROMPT_PSC }], 12000); }).then(function (j) {
+    c.psc = { nome: file.name, letto: Date.now(), e: normPsc(j) };
+    if (!c.nome && c.psc.e.opera.descrizione) c.nome = (c.psc.e.opera.indirizzo || c.psc.e.opera.descrizione).slice(0, 60);
+    save(); busy = ''; ui.tab = 'psc'; ui.edit = false; render(); toast('PSC letto: controlla i dati e correggi se serve');
+  }).catch(function (e) { busy = ''; render(); toast('Lettura non riuscita: ' + e.message); });
+}
+function normPsc(j) {
+  var e = j || {}; e.opera = e.opera || {}; ['descrizione', 'indirizzo', 'committente', 'responsabile_lavori', 'csp', 'cse', 'direttore_lavori', 'impresa_affidataria', 'data_inizio', 'durata', 'importo_lavori', 'costi_sicurezza', 'max_lavoratori'].forEach(function (k) { e.opera[k] = e.opera[k] || ''; });
+  e.emergenze = e.emergenze || {}; ['pronto_soccorso', 'ospedale', 'vigili_fuoco', 'altri', 'procedure'].forEach(function (k) { e.emergenze[k] = e.emergenze[k] || ''; });
+  e.organizzazione = e.organizzazione || {}; ['accessi', 'recinzione', 'baraccamenti', 'servizi_igienici', 'viabilita', 'depositi'].forEach(function (k) { e.organizzazione[k] = e.organizzazione[k] || ''; });
+  ['imprese', 'lavorazioni', 'apprestamenti', 'prescrizioni', 'interferenze', 'sostanze'].forEach(function (k) { e[k] = Array.isArray(e[k]) ? e[k] : []; });
+  e.lavorazioni.forEach(function (l) { ['rischi', 'misure', 'dpi'].forEach(function (k) { l[k] = Array.isArray(l[k]) ? l[k] : []; }); l.nome = l.nome || ''; l.rif = l.rif || ''; l.fase = l.fase || ''; });
+  e.rumore = e.rumore || ''; e.orari = e.orari || ''; e.note = e.note || '';
+  return e;
+}
+
+/* ---- stile dei POS già fatti */
+function leggiStile(file) {
+  if (file.size > 22 * 1048576) { toast('File oltre 22 MB'); return; }
+  busy = 'stile'; render();
+  b64(file).then(function (d) { return ai([docBlock(file, d), { type: 'text', text: 'Questo è un POS (Piano Operativo di Sicurezza) già redatto dall\'impresa. Ricava una "traccia di stile" in italiano, in testo semplice (max 1500 parole), che serva a scrivere altri POS nello stesso modo: 1) ordine e titoli dei capitoli; 2) per ogni capitolo, come è scritto (tono, lunghezza, elenchi/tabelle) con 2-3 frasi tipo anonimizzate; 3) formule ricorrenti per misure di prevenzione, DPI, procedure; 4) come sono presentate le schede per lavorazione. NON riportare dati specifici di un cantiere (indirizzi, committenti, nomi di persone, importi).' }], 4500); })
+    .then(function (t) { P.stili.push({ id: uid(), nome: file.name, testo: t.trim(), data: Date.now() }); save(); busy = ''; render(); toast('Stile salvato: lo userò nei prossimi POS'); })
+    .catch(function (e) { busy = ''; render(); toast('Lettura non riuscita: ' + e.message); });
+}
+function stileTesto() { var t = P.stili.map(function (s) { return s.testo; }).join('\n---\n'); return t.length > 9000 ? t.slice(0, 9000) : t; }
+
+/* ---- dati dalla piattaforma */
+function arch() { var a = ld(AK); a.docs = Array.isArray(a.docs) ? a.docs : []; a.ditta = Array.isArray(a.ditta) ? a.ditta : []; return a; }
+function pers() { var p = ld(PK); ['persone', 'autonomi', 'ditte'].forEach(function (k) { p[k] = Array.isArray(p[k]) ? p[k] : []; }); return p; }
+function dittaVal(A, lab) { var l = lab.toLowerCase(), x = A.ditta.filter(function (d) { return String(d.label || '').toLowerCase().indexOf(l) === 0; })[0]; return x ? String(x.value || '') : ''; }
+function impresaDa(A) {
+  var lg = A.legali && A.legali.persone ? (A.legali.persone.filter(function (x) { return x.id === A.legali.sel; })[0] || A.legali.persone[0]) : null;
+  return { ragione: dittaVal(A, 'Ragione sociale') || 'Edilizia Crocioni snc', sede: dittaVal(A, 'Sede legale'), piva: dittaVal(A, 'Partita IVA'), cf: dittaVal(A, 'Codice fiscale'), tel: dittaVal(A, 'Telefono'), email: dittaVal(A, 'E-mail'), pec: dittaVal(A, 'PEC'), inps: dittaVal(A, 'Posizione INPS'), inail: dittaVal(A, 'Posizione INAIL'), cassa: dittaVal(A, 'Cassa Edile'), ccnl: dittaVal(A, 'CCNL'), datore: lg ? lg.nome : dittaVal(A, 'Legale rappresentante') };
+}
+function docsDi(nome, A) { var t = toks(nome); if (!t.length) return []; return A.docs.filter(function (d) { var x = toks(d.intestatario); return x.length && t.every(function (w) { return x.indexOf(w) >= 0; }); }); }
+function statoDoc(d) { var g = giorni(d.scadenza); return g === null ? 'senza' : g < 0 ? 'scaduto' : g <= 60 ? 'urgente' : 'valido'; }
+function nuovoCantiere() {
+  var A = arch();
+  var c = { id: uid(), nome: '', creato: Date.now(), psc: null, impresa: impresaDa(A), ruoli: { datore: impresaDa(A).datore, rspp: '', rls: '', medico: '', dt: '', capocantiere: '', ps: '', antincendio: '' }, sq: { dip: [], aut: [], dit: [] }, mezzi: '', sostanze: '', rumore: '', turni: '', sez: {}, verifica: null };
+  P.cantieri.unshift(c); save(); ui.id = c.id; ui.v = 'cant'; ui.tab = 'psc'; render();
+}
+
+/* ---- sezioni del POS (Allegato XV, punto 3.2.1) */
+var SEZ = [
+  { k: 'a', t: 'a) Dati identificativi dell\'impresa esecutrice', auto: 1 },
+  { k: 'b', t: 'b) Mansioni in materia di sicurezza di ciascuna figura' },
+  { k: 'c', t: 'c) Descrizione dell\'attività di cantiere, organizzazione e turni di lavoro' },
+  { k: 'em', t: 'Gestione delle emergenze e pronto soccorso (dal PSC)', auto: 1 },
+  { k: 'd', t: 'd) Ponteggi, opere provvisionali, macchine e impianti utilizzati' },
+  { k: 'e', t: 'e) Sostanze e preparati pericolosi' },
+  { k: 'f', t: 'f) Esito della valutazione del rumore', auto: 1 },
+  { k: 'g', t: 'g) Misure preventive e protettive integrative rispetto al PSC' },
+  { k: 'h', t: 'h) Procedure complementari e di dettaglio richieste dal PSC' },
+  { k: 'i', t: 'i) Dispositivi di protezione individuale' },
+  { k: 'l', t: 'l) Documentazione su informazione e formazione dei lavoratori', auto: 1 }
+];
+function squadra(c) {
+  var p = pers(), o = [];
+  (p.persone || []).forEach(function (x) { if (c.sq.dip.indexOf(x.id) >= 0) o.push({ nome: x.nome, mansione: x.mansione || '', tipo: 'Dipendente' }); });
+  (p.autonomi || []).forEach(function (x) { if (c.sq.aut.indexOf(x.id) >= 0) o.push({ nome: x.nome || x.ditta || '', mansione: x.mansione || x.attivita || '', tipo: 'Lavoratore autonomo' }); });
+  (p.ditte || []).forEach(function (x) { if (c.sq.dit.indexOf(x.id) >= 0) o.push({ nome: x.ditta || x.nome || '', mansione: x.attivita || x.mansione || '', tipo: 'Ditta subaffidataria' }); });
+  return o;
+}
+function ctxJson(c) {
+  var e = c.psc ? c.psc.e : null;
+  return JSON.stringify({ cantiere: e ? e.opera : {}, impresa: c.impresa, figure: c.ruoli, squadra: squadra(c), mezzi_indicati: lines(c.mezzi), sostanze_indicate: lines(c.sostanze), turni: c.turni || (e && e.orari) || '', organizzazione_cantiere: e ? e.organizzazione : {}, apprestamenti_psc: e ? e.apprestamenti : [], sostanze_psc: e ? e.sostanze : [] });
+}
+var REGOLE = 'Sei un tecnico della sicurezza nei cantieri edili italiani e scrivi una parte del Piano Operativo di Sicurezza (POS) di un\'impresa esecutrice, ai sensi del D.Lgs. 81/2008 e dell\'Allegato XV punto 3.2. REGOLE: 1) Il PSC è il documento guida: riporta fedelmente i suoi dati, lavorazioni, apprestamenti e prescrizioni, senza ometterne e senza contraddirli. 2) Non inventare nomi, numeri, date, marche o modelli: se un dato necessario manca scrivi [DA COMPLETARE: cosa serve]. 3) Distingui sempre ciò che viene dal PSC ("Dal PSC:") da ciò che aggiunge l\'impresa ("Misura integrativa dell\'impresa:"). 4) Testo italiano tecnico, in testo semplice senza markdown, senza simboli # o *; per gli elenchi usa righe che iniziano con "- ". 5) Rispondi solo con il testo della sezione, senza introduzioni.';
+function promptSez(c, k, extra) {
+  var e = c.psc ? c.psc.e : { lavorazioni: [], prescrizioni: [], interferenze: [], apprestamenti: [] };
+  var stile = stileTesto(), base = REGOLE + (stile ? '\n\nTRACCIA DI STILE ricavata dai POS precedenti dell\'impresa (imita struttura e formule, non i dati):\n' + stile : '') + '\n\nDATI DEL CANTIERE E DELL\'IMPRESA (JSON):\n' + ctxJson(c) + '\n\n';
+  var cmp = {
+    b: 'SEZIONE b) Mansioni specifiche in materia di sicurezza svolte in cantiere da ciascuna figura nominata dall\'impresa (datore di lavoro, RSPP, RLS, medico competente, direttore tecnico di cantiere, capocantiere/preposto, addetti al primo soccorso, antincendio ed evacuazione). Per ogni figura indica il nominativo (dai dati) e i compiti, secondo gli obblighi del D.Lgs. 81/2008 (artt. 18, 19, 33, 25, 50). Aggiungi in coda gli obblighi dei lavoratori (art. 20).',
+    c: 'SEZIONE c) Descrizione dell\'attività di cantiere, delle modalità organizzative e dei turni di lavoro: descrivi l\'opera, le lavorazioni che l\'impresa svolge (solo quelle del PSC che le competono, elencale tutte), la sequenza, l\'organizzazione (accessi, recinzione, baraccamenti, viabilità, depositi come da PSC), il numero di lavoratori e i turni. Includi un breve paragrafo sulle interferenze con altre imprese come previsto dal PSC.\nLAVORAZIONI DEL PSC: ' + JSON.stringify(e.lavorazioni.map(function (l) { return l.nome; })) + '\nINTERFERENZE DEL PSC: ' + JSON.stringify(e.interferenze),
+    d: 'SEZIONE d) Elenco di ponteggi, ponti su ruote a torre e altre opere provvisionali di rilievo, macchine e impianti utilizzati in cantiere. Parti dagli apprestamenti del PSC e dai mezzi indicati dall\'impresa; per ogni voce riporta tipo, uso, e le verifiche/documenti richiesti (libretto, PiMUS, manutenzioni, verifiche periodiche, abilitazioni dell\'operatore) solo quando sono applicabili. Non inventare marche, matricole o modelli: usa [DA COMPLETARE].',
+    e: 'SEZIONE e) Elenco delle sostanze e dei preparati pericolosi impiegati in cantiere, con indicazione che le schede di sicurezza (SDS) sono allegate. Usa le sostanze indicate dall\'impresa e quelle del PSC; per ogni sostanza i rischi principali e le precauzioni d\'uso. Se nessuna è indicata, proponi quelle tipiche delle lavorazioni del PSC (es. malte, additivi, disarmanti, vernici, carburanti) marcandole "[DA VERIFICARE: prodotto effettivo]".\nLAVORAZIONI: ' + JSON.stringify(e.lavorazioni.map(function (l) { return l.nome; })),
+    h: 'SEZIONE h) Procedure complementari e di dettaglio richieste dal PSC. Per OGNI prescrizione del PSC elencata sotto, scrivi come l\'impresa la recepisce e la attua (chi, quando, come), partendo dal testo del PSC. Non saltarne nessuna.\nPRESCRIZIONI DEL PSC: ' + JSON.stringify(e.prescrizioni) + '\nINTERFERENZE: ' + JSON.stringify(e.interferenze),
+    i: 'SEZIONE i) Elenco dei dispositivi di protezione individuale forniti ai lavoratori: per ogni mansione/lavorazione del PSC i DPI da usare (riporta quelli indicati nel PSC e aggiungi gli altri necessari, indicando la norma EN di riferimento solo se certa), con obbligo di consegna registrata e addestramento per i DPI di III categoria.\nLAVORAZIONI E DPI DEL PSC: ' + JSON.stringify(e.lavorazioni.map(function (l) { return { nome: l.nome, dpi: l.dpi }; })),
+    g: 'SEZIONE g) Misure preventive e protettive integrative rispetto a quelle del PSC per i rischi delle lavorazioni dell\'impresa. Per OGNI lavorazione elencata sotto scrivi una scheda con: titolo, "Rischi:" (quelli del PSC più eventuali altri), "Dal PSC:" (le misure del PSC, riportate fedelmente), "Misura integrativa dell\'impresa:" (misure aggiuntive concrete: attrezzature, procedure, formazione), "DPI:". Non saltare nessuna lavorazione.\nLAVORAZIONI: ' + JSON.stringify(extra || e.lavorazioni)
+  };
+  return base + cmp[k];
+}
+function autoTesto(c, k) {
+  var im = c.impresa, r = c.ruoli, e = c.psc ? c.psc.e : null, o = e ? e.opera : {}, t = [];
+  function riga(l, v) { return l + ': ' + (v ? v : '[DA COMPLETARE]'); }
+  if (k === 'a') {
+    t.push('IMPRESA ESECUTRICE'); t.push(riga('Ragione sociale', im.ragione)); t.push(riga('Datore di lavoro', r.datore)); t.push(riga('Sede legale', im.sede)); t.push(riga('Partita IVA', im.piva)); t.push(riga('Codice fiscale', im.cf)); t.push(riga('Telefono', im.tel));
+    if (im.pec) t.push('PEC: ' + im.pec); if (im.inps) t.push('Posizione INPS: ' + im.inps); if (im.inail) t.push('Posizione INAIL: ' + im.inail); if (im.cassa) t.push('Cassa Edile: ' + im.cassa); if (im.ccnl) t.push('CCNL applicato: ' + im.ccnl);
+    t.push(''); t.push('CANTIERE (dal PSC)'); t.push(riga('Opera', o.descrizione)); t.push(riga('Indirizzo', o.indirizzo)); t.push(riga('Committente', o.committente)); t.push(riga('Responsabile dei lavori', o.responsabile_lavori)); t.push(riga('Coordinatore per la progettazione (CSP)', o.csp)); t.push(riga('Coordinatore per l\'esecuzione (CSE)', o.cse)); t.push(riga('Direttore dei lavori', o.direttore_lavori)); t.push(riga('Impresa affidataria', o.impresa_affidataria)); t.push(riga('Inizio lavori', o.data_inizio ? fmt(o.data_inizio) : '')); t.push(riga('Durata prevista', o.durata));
+    t.push(''); t.push('FIGURE DELLA SICUREZZA');
+    t.push(riga('Responsabile del servizio di prevenzione e protezione (RSPP)', r.rspp)); t.push(riga('Rappresentante dei lavoratori per la sicurezza (RLS)', r.rls)); t.push(riga('Medico competente', r.medico)); t.push(riga('Direttore tecnico di cantiere', r.dt)); t.push(riga('Capocantiere / preposto', r.capocantiere)); t.push(riga('Addetti al primo soccorso', r.ps)); t.push(riga('Addetti antincendio ed evacuazione', r.antincendio));
+    var sq = squadra(c); t.push(''); t.push('LAVORATORI IMPIEGATI IN CANTIERE (' + sq.length + ')'); sq.forEach(function (s) { t.push('- ' + s.nome + (s.mansione ? ' – ' + s.mansione : '') + ' (' + s.tipo + ')'); }); if (!sq.length) t.push('[DA COMPLETARE: selezionare i lavoratori nel passo Squadra]');
+  } else if (k === 'em' && e) {
+    var m = e.emergenze; t.push(riga('Pronto soccorso', m.pronto_soccorso)); t.push(riga('Ospedale più vicino', m.ospedale)); t.push(riga('Vigili del fuoco', m.vigili_fuoco)); if (m.altri) t.push('Altri numeri utili: ' + m.altri); if (m.procedure) { t.push(''); t.push(m.procedure); }
+    t.push(''); t.push('Addetti al primo soccorso: ' + (r.ps || '[DA COMPLETARE]')); t.push('Addetti antincendio ed evacuazione: ' + (r.antincendio || '[DA COMPLETARE]'));
+  } else if (k === 'f') { t.push(c.rumore ? c.rumore : (e && e.rumore ? 'Dal PSC: ' + e.rumore + '\n' : '') + '[DA COMPLETARE: esito della valutazione del rumore per le mansioni del cantiere (LEX,8h) con riferimento al documento di valutazione dei rischi dell\'impresa]'); }
+  else if (k === 'l') {
+    var A = arch(), sq2 = squadra(c); t.push('Ai lavoratori è stata fornita informazione e formazione ai sensi degli artt. 36 e 37 del D.Lgs. 81/2008. Gli attestati sono allegati al POS dopo la scheda di ciascun lavoratore. Elenco documenti in archivio:'); t.push('');
+    sq2.forEach(function (s) { var d = docsDi(s.nome, A); t.push(s.nome + ':'); if (!d.length) t.push('  [DA COMPLETARE: nessun attestato in archivio]'); d.forEach(function (x) { t.push('  - ' + (x.tipo || x.titolo || 'Documento') + (x.scadenza ? ' – scadenza ' + fmt(x.scadenza) + (statoDoc(x) === 'scaduto' ? ' (SCADUTO)' : '') : '')); }); });
+  }
+  return t.join('\n');
+}
+function generaSez(c, k) {
+  var s = SEZ.filter(function (x) { return x.k === k; })[0];
+  if (s.auto) { c.sez[k] = autoTesto(c, k); save(); return Promise.resolve(); }
+  if (!c.psc) return Promise.reject(new Error('Carica prima il PSC'));
+  if (k === 'g') {
+    var L = c.psc.e.lavorazioni, parti = [], i; for (i = 0; i < L.length; i += 4) parti.push(L.slice(i, i + 4)); if (!parti.length) parti.push([]);
+    var out = []; return parti.reduce(function (p, ch) { return p.then(function () { return ai([{ type: 'text', text: promptSez(c, 'g', ch) }], 6000).then(function (t) { out.push(t.trim()); }); }); }, Promise.resolve()).then(function () { c.sez.g = out.join('\n\n'); save(); });
+  }
+  return ai([{ type: 'text', text: promptSez(c, k) }], 5000).then(function (t) { c.sez[k] = t.trim(); save(); });
+}
+function generaTutto(c) {
+  if (!c.psc) { toast('Carica prima il PSC'); return; }
+  busy = 'gen'; var n = 0;
+  SEZ.reduce(function (p, s) { return p.then(function () { busy = 'gen:' + s.t; render(); return generaSez(c, s.k); }); }, Promise.resolve())
+    .then(function () { busy = ''; ui.tab = 'pos'; render(); toast('POS redatto: rivedi ogni sezione'); })
+    .catch(function (e) { busy = ''; render(); toast('Interrotto: ' + e.message); });
+}
+
+/* ---- controlli */
+var REQ = [
+  ['a.1', 'Datore di lavoro e dati dell\'impresa', function (c) { return !!c.ruoli.datore && !!c.impresa.sede; }],
+  ['a.2', 'Attività specifica e lavorazioni svolte', function (c) { return !!(c.sez.c || '').trim(); }],
+  ['a.3', 'Addetti pronto soccorso, antincendio, evacuazione e RLS', function (c) { return !!(c.ruoli.ps && c.ruoli.antincendio && c.ruoli.rls); }],
+  ['a.4', 'Medico competente', function (c) { return !!c.ruoli.medico; }],
+  ['a.5', 'RSPP', function (c) { return !!c.ruoli.rspp; }],
+  ['a.6', 'Direttore tecnico di cantiere e capocantiere', function (c) { return !!(c.ruoli.dt && c.ruoli.capocantiere); }],
+  ['a.7', 'Numero e qualifiche dei lavoratori', function (c) { return squadra(c).length > 0; }],
+  ['b', 'Mansioni in materia di sicurezza di ogni figura', function (c) { return !!(c.sez.b || '').trim(); }],
+  ['c', 'Descrizione attività, organizzazione e turni', function (c) { return !!(c.sez.c || '').trim(); }],
+  ['d', 'Ponteggi, opere provvisionali, macchine e impianti', function (c) { return !!(c.sez.d || '').trim(); }],
+  ['e', 'Sostanze e preparati pericolosi', function (c) { return !!(c.sez.e || '').trim(); }],
+  ['f', 'Valutazione del rumore', function (c) { return !!(c.rumore || '').trim(); }],
+  ['g', 'Misure preventive e protettive integrative', function (c) { return !!(c.sez.g || '').trim(); }],
+  ['h', 'Procedure complementari richieste dal PSC', function (c) { return !!(c.sez.h || '').trim(); }],
+  ['i', 'Elenco dei DPI', function (c) { return !!(c.sez.i || '').trim(); }],
+  ['l', 'Documentazione formazione e informazione', function (c) { return !!(c.sez.l || '').trim(); }]
+];
+function daCompletare(c) { var n = 0; Object.keys(c.sez).forEach(function (k) { n += (String(c.sez[k]).match(/\[DA (COMPLETARE|VERIFICARE)/g) || []).length; }); return n; }
+function sig(s) { return toks(s).filter(function (w) { return w.length > 3; }); }
+function coerenzaLocale(c) {
+  if (!c.psc) return [];
+  var testo = Object.keys(c.sez).map(function (k) { return c.sez[k]; }).join(' ').toLowerCase(), e = c.psc.e, mancano = [];
+  function cerca(tipo, nome) { var w = sig(nome); if (!w.length) return; var tr = w.filter(function (x) { return testo.indexOf(x.slice(0, Math.max(4, x.length - 2))) >= 0; }).length; if (tr / w.length < 0.6) mancano.push({ tipo: tipo, nome: nome }); }
+  e.lavorazioni.forEach(function (l) { cerca('Lavorazione', l.nome); });
+  e.apprestamenti.forEach(function (a) { cerca('Apprestamento', a.nome); });
+  e.prescrizioni.forEach(function (p) { cerca('Prescrizione', p.testo.slice(0, 90)); });
+  return mancano;
+}
+function verificaAI(c) {
+  busy = 'ver'; render();
+  var testo = SEZ.map(function (s) { return s.t + '\n' + (c.sez[s.k] || '(vuota)'); }).join('\n\n');
+  ai([{ type: 'text', text: 'Confronta il POS con il PSC del cantiere. PSC (JSON): ' + JSON.stringify(c.psc.e) + '\n\nPOS:\n' + testo + '\n\nRispondi SOLO con un array JSON di anomalie: [{"gravita":"alta|media|bassa","punto":"lavorazione/prescrizione/dato","problema":"cosa manca o contraddice il PSC","correzione":"cosa scrivere"}]. Controlla: lavorazioni del PSC non trattate, prescrizioni non recepite, apprestamenti non elencati, dati del cantiere diversi (committente, coordinatori, indirizzo, date), numeri di emergenza, contraddizioni. Se è tutto coerente rispondi [].' }], 6000)
+    .then(function (t) { var m = t.match(/\[[\s\S]*\]/); c.verifica = { data: Date.now(), voci: m ? JSON.parse(m[0]) : [] }; save(); busy = ''; render(); })
+    .catch(function (e) { busy = ''; render(); toast('Verifica non riuscita: ' + e.message); });
+}
+
+/* ---- interfaccia */
+function campo(lab, p, v, o) { o = o || {}; return '<label>' + esc(lab) + (o.area ? '<textarea ' + (o.cls ? 'class="' + o.cls + '" ' : '') + 'data-p="' + p + '" rows="' + (o.rows || 3) + '">' + esc(v) + '</textarea>' : '<input data-p="' + p + '" value="' + esc(v) + '"' + (o.list ? ' list="' + o.list + '"' : '') + (o.type ? ' type="' + o.type + '"' : '') + '>') + '</label>'; }
+function getp(c, p) { return p.split('.').reduce(function (a, k) { return a == null ? '' : a[k]; }, c); }
+function setp(c, p, v) { var a = p.split('.'), o = c; for (var i = 0; i < a.length - 1; i++) { o[a[i]] = o[a[i]] || {}; o = o[a[i]]; } o[a[a.length - 1]] = v; }
+function carico(txt) { return '<div class="p-box"><div class="p-load">' + esc(txt) + '</div><p class="muted" style="margin:8px 0 0">Può richiedere uno o due minuti: non chiudere la pagina.</p></div>'; }
+function render() {
+  var m = $('#main'); var c = ui.v === 'cant' ? cur() : null; if (ui.v === 'cant' && !c) { ui.v = 'lista'; }
+  m.innerHTML = ui.v === 'lista' ? vLista() : vCant(c); window.scrollTo(0, 0);
+}
+function vLista() {
+  var h = '<div class="p-hero"><h1>Piano Operativo <span>di Sicurezza</span></h1><p>Carica il PSC del cantiere: il POS viene redatto seguendolo fedelmente e controllato punto per punto sull\'Allegato XV del D.Lgs. 81/2008.</p><button class="btn" data-act="nuovo">+ Nuovo POS</button></div>';
+  h += '<h2 class="p-sec">I tuoi POS</h2>';
+  h += P.cantieri.length ? P.cantieri.map(function (c) {
+    var n = REQ.filter(function (r) { return r[2](c); }).length;
+    return '<a class="p-cant" data-act="apri" data-id="' + c.id + '"><div><b>' + esc(c.nome || 'Cantiere senza nome') + '</b><small>' + (c.psc ? 'PSC: ' + esc(c.psc.nome) : 'PSC non ancora caricato') + '</small></div><div class="pg">' + n + '/' + REQ.length + '<br>requisiti</div></a>';
+  }).join('') : '<div class="empty"><h3>Nessun POS</h3>Premi «Nuovo POS» e carica il PSC.</div>';
+  h += '<h2 class="p-sec" style="margin-top:22px">Esempi di POS già fatti (stile)</h2><div class="p-box"><p class="muted" style="margin-top:0">Carica i POS che hai già redatto: ne ricavo lo stile (capitoli e frasi) e lo uso nei prossimi. Si salva solo il riassunto di stile, non il PDF.</p>';
+  h += P.stili.map(function (s) { return '<div class="p-row"><span>' + esc(s.nome) + '</span><span class="g"><button class="btn sm dng" data-act="delstile" data-id="' + s.id + '">Elimina</button></span></div>'; }).join('');
+  h += busy === 'stile' ? '<div class="p-load" style="margin-top:10px">Leggo il POS di esempio…</div>' : '<div class="p-drop" data-drop="stile" style="margin-top:10px"><b>Trascina qui un tuo POS (PDF)</b>oppure tocca per sceglierlo</div>';
+  return h + '</div><input type="file" id="fstile" accept="application/pdf" hidden>';
+}
+function vCant(c) {
+  var passi = [['psc', 'Cantiere e PSC', !!c.psc], ['sq', 'Impresa e squadra', squadra(c).length > 0], ['pos', 'Redazione POS', !!(c.sez.c || c.sez.g)], ['ctl', 'Controlli e PDF', false]];
+  var h = '<div class="dhead" style="align-items:center"><a class="back" data-act="lista" aria-label="Indietro"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></a><h1 style="flex:1">' + esc(c.nome || 'Nuovo cantiere') + '</h1><button class="btn sm dng" data-act="delcant">Elimina</button></div>';
+  h += '<label>Nome del cantiere (come lo chiami tu)<input data-p="nome" value="' + esc(c.nome) + '"></label>';
+  h += '<div class="p-steps">' + passi.map(function (s, i) { return '<button data-act="tab" data-v="' + s[0] + '" class="' + (ui.tab === s[0] ? 'on' : (s[2] ? 'ok' : '')) + '"><b>' + (s[2] && ui.tab !== s[0] ? '✓' : i + 1) + '</b>' + s[1] + '</button>'; }).join('') + '</div>';
+  if (busy && busy.indexOf('gen') === 0) h += carico('Redigo: ' + (busy.slice(4) || '…'));
+  else if (busy === 'ver') h += carico('Confronto il POS con il PSC…');
+  else h += ui.tab === 'psc' ? tPsc(c) : ui.tab === 'sq' ? tSq(c) : ui.tab === 'pos' ? tPos(c) : tCtl(c);
+  return h + '<input type="file" id="fpsc" accept="application/pdf" hidden>';
+}
+function dl(l, v) { return v ? '<dt>' + esc(l) + '</dt><dd>' + esc(v) + '</dd>' : '<dt>' + esc(l) + '</dt><dd class="p-wa">non trovato</dd>'; }
+function tPsc(c) {
+  if (busy === 'psc') return carico('Leggo il PSC e ne estraggo i dati…');
+  if (!c.psc) return '<div class="p-drop" data-drop="psc"><b>Trascina qui il PSC (PDF)</b>oppure tocca per sceglierlo · max 22 MB</div><p class="muted">Il PDF resta solo su questo dispositivo; si sincronizzano i dati estratti. Il PSC è il documento guida: tutto il POS parte da qui.</p>';
+  if (ui.edit) return formPsc(c);
+  var e = c.psc.e, o = e.opera;
+  var h = '<div class="p-box"><h3>Dati del cantiere letti dal PSC</h3><dl class="p-k">' + dl('Opera', o.descrizione) + dl('Indirizzo', o.indirizzo) + dl('Committente', o.committente) + dl('Resp. lavori', o.responsabile_lavori) + dl('CSP', o.csp) + dl('CSE', o.cse) + dl('Dir. lavori', o.direttore_lavori) + dl('Impresa affidataria', o.impresa_affidataria) + dl('Inizio', o.data_inizio ? fmt(o.data_inizio) : '') + dl('Durata', o.durata) + dl('Importo lavori', o.importo_lavori) + dl('Costi sicurezza', o.costi_sicurezza) + dl('Max lavoratori', o.max_lavoratori) + '</dl></div>';
+  h += '<div class="p-box"><h3>Cosa il POS dovrà recepire</h3><div class="p-row"><span>Lavorazioni</span><span class="g"><b>' + e.lavorazioni.length + '</b></span></div><div class="p-row"><span>Apprestamenti e opere provvisionali</span><span class="g"><b>' + e.apprestamenti.length + '</b></span></div><div class="p-row"><span>Prescrizioni per le imprese</span><span class="g"><b>' + e.prescrizioni.length + '</b></span></div><div class="p-row"><span>Interferenze</span><span class="g"><b>' + e.interferenze.length + '</b></span></div>' +
+    (e.lavorazioni.length ? '<p class="muted" style="margin:10px 0 0">' + e.lavorazioni.slice(0, 12).map(function (l) { return esc(l.nome); }).join(' · ') + (e.lavorazioni.length > 12 ? ' …' : '') + '</p>' : '') + '</div>';
+  h += '<div class="p-bar"><button class="btn" data-act="editpsc">Controlla e correggi i dati</button><button class="btn sec2" data-act="repsc">Sostituisci PSC</button><button class="btn sec2" data-act="tab" data-v="sq">Avanti: squadra →</button></div><p class="muted">Letto da «' + esc(c.psc.nome) + '». Se un dato è sbagliato o manca, correggilo: il POS userà i dati corretti.</p>';
+  return h;
+}
+function formPsc(c) {
+  var e = c.psc.e, o = e.opera, h = '<form id="fpscf"><div class="p-box"><h3>Cantiere</h3><div class="p-grid">';
+  [['descrizione', 'Opera'], ['indirizzo', 'Indirizzo'], ['committente', 'Committente'], ['responsabile_lavori', 'Responsabile dei lavori'], ['csp', 'Coordinatore progettazione (CSP)'], ['cse', 'Coordinatore esecuzione (CSE)'], ['direttore_lavori', 'Direttore dei lavori'], ['impresa_affidataria', 'Impresa affidataria'], ['data_inizio', 'Inizio lavori'], ['durata', 'Durata'], ['importo_lavori', 'Importo lavori'], ['costi_sicurezza', 'Costi della sicurezza'], ['max_lavoratori', 'Max lavoratori presenti']].forEach(function (f) { h += '<label>' + f[1] + '<input name="o.' + f[0] + '"' + (f[0] === 'data_inizio' ? ' type="date"' : '') + ' value="' + esc(o[f[0]]) + '"></label>'; });
+  h += '</div></div><div class="p-box"><h3>Emergenze</h3><div class="p-grid">';
+  [['pronto_soccorso', 'Pronto soccorso'], ['ospedale', 'Ospedale'], ['vigili_fuoco', 'Vigili del fuoco'], ['altri', 'Altri numeri']].forEach(function (f) { h += '<label>' + f[1] + '<input name="m.' + f[0] + '" value="' + esc(e.emergenze[f[0]]) + '"></label>'; });
+  h += '</div><label>Procedure di emergenza<textarea name="m.procedure" rows="3">' + esc(e.emergenze.procedure) + '</textarea></label></div><div class="p-box"><h3>Organizzazione del cantiere</h3><div class="p-grid">';
+  [['accessi', 'Accessi'], ['recinzione', 'Recinzione'], ['baraccamenti', 'Baraccamenti'], ['servizi_igienici', 'Servizi igienici'], ['viabilita', 'Viabilità'], ['depositi', 'Depositi']].forEach(function (f) { h += '<label>' + f[1] + '<input name="g.' + f[0] + '" value="' + esc(e.organizzazione[f[0]]) + '"></label>'; });
+  h += '</div></div><div class="p-box"><h3>Elenchi (una voce per riga)</h3>' +
+    '<label>Imprese e autonomi previsti<textarea name="imprese" rows="3">' + esc(e.imprese.join('\n')) + '</textarea></label>' +
+    '<label>Apprestamenti e opere provvisionali (nome | note | riferimento)<textarea name="apprestamenti" rows="5">' + esc(e.apprestamenti.map(function (a) { return [a.nome, a.note, a.rif].join(' | '); }).join('\n')) + '</textarea></label>' +
+    '<label>Prescrizioni del PSC (testo | riferimento)<textarea name="prescrizioni" rows="6">' + esc(e.prescrizioni.map(function (a) { return [a.testo, a.rif].join(' | '); }).join('\n')) + '</textarea></label>' +
+    '<label>Interferenze (testo | riferimento)<textarea name="interferenze" rows="3">' + esc(e.interferenze.map(function (a) { return [a.testo, a.rif].join(' | '); }).join('\n')) + '</textarea></label>' +
+    '<label>Sostanze pericolose citate<textarea name="sostanze" rows="2">' + esc(e.sostanze.join('\n')) + '</textarea></label>' +
+    '<label>Orari / turni<input name="orari" value="' + esc(e.orari) + '"></label><label>Rumore (se indicato)<input name="rumore" value="' + esc(e.rumore) + '"></label><label>Note<textarea name="note" rows="2">' + esc(e.note) + '</textarea></label></div>';
+  h += '<div class="p-box"><h3>Lavorazioni (' + e.lavorazioni.length + ')</h3>' + e.lavorazioni.map(function (l, i) {
+    return '<div class="p-lav" data-i="' + i + '"><div class="p-grid"><label>Lavorazione<input name="l.nome" value="' + esc(l.nome) + '"></label><label>Rif. PSC<input name="l.rif" value="' + esc(l.rif) + '"></label></div>' +
+      '<label>Rischi<textarea name="l.rischi" rows="2">' + esc(l.rischi.join('\n')) + '</textarea></label><label>Misure del PSC<textarea name="l.misure" rows="3">' + esc(l.misure.join('\n')) + '</textarea></label><label>DPI<textarea name="l.dpi" rows="2">' + esc(l.dpi.join('\n')) + '</textarea></label><button type="button" class="btn sm dng" data-act="dellav" data-i="' + i + '">Elimina lavorazione</button></div>';
+  }).join('') + '<button type="button" class="btn sm sec2" data-act="addlav">+ Aggiungi lavorazione</button></div>';
+  return h + '<div class="p-bar"><button type="submit" class="btn">Salva correzioni</button><button type="button" class="btn sec2" data-act="annpsc">Annulla</button></div></form>';
+}
+function leggiForm(c) {
+  var f = $('#fpscf'), e = c.psc.e, v = function (n) { return f.elements[n] ? f.elements[n].value.trim() : ''; };
+  Object.keys(e.opera).forEach(function (k) { e.opera[k] = v('o.' + k); }); Object.keys(e.emergenze).forEach(function (k) { e.emergenze[k] = v('m.' + k); }); Object.keys(e.organizzazione).forEach(function (k) { e.organizzazione[k] = v('g.' + k); });
+  e.imprese = lines(v('imprese')); e.sostanze = lines(v('sostanze')); e.orari = v('orari'); e.rumore = v('rumore'); e.note = v('note');
+  function pair(t, n, ks) { return lines(t).map(function (r) { var p = r.split('|').map(function (x) { return x.trim(); }), o = {}; ks.forEach(function (k, i) { o[k] = p[i] || ''; }); return o; }); }
+  e.apprestamenti = pair(v('apprestamenti'), 0, ['nome', 'note', 'rif']); e.prescrizioni = pair(v('prescrizioni'), 0, ['testo', 'rif']); e.interferenze = pair(v('interferenze'), 0, ['testo', 'rif']);
+  e.lavorazioni = Array.prototype.map.call(document.querySelectorAll('.p-lav'), function (b) { var q = function (n) { return b.querySelector('[name="' + n + '"]').value; }; return { nome: q('l.nome').trim(), fase: '', rif: q('l.rif').trim(), rischi: lines(q('l.rischi')), misure: lines(q('l.misure')), dpi: lines(q('l.dpi')) }; }).filter(function (l) { return l.nome; });
+}
+function tSq(c) {
+  var p = pers(), A = arch(), h = '', nomi = (p.persone || []).map(function (x) { return x.nome; });
+  h += '<div class="p-box"><h3>Impresa esecutrice</h3><p class="muted" style="margin-top:0">Presi da Archivio Ditta; correggili se serve.</p><div class="p-grid">' + [['ragione', 'Ragione sociale'], ['sede', 'Sede legale'], ['piva', 'Partita IVA'], ['cf', 'Codice fiscale'], ['tel', 'Telefono'], ['pec', 'PEC'], ['inps', 'Posizione INPS'], ['inail', 'Posizione INAIL'], ['cassa', 'Cassa Edile'], ['ccnl', 'CCNL']].map(function (f) { return campo(f[1], 'impresa.' + f[0], c.impresa[f[0]]); }).join('') + '</div><button class="btn sm sec2" data-act="rileggi">Rileggi da Archivio Ditta</button></div>';
+  h += '<datalist id="nomi">' + nomi.map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>';
+  h += '<div class="p-box"><h3>Figure della sicurezza</h3><div class="p-grid">' + [['datore', 'Datore di lavoro'], ['rspp', 'RSPP'], ['rls', 'RLS'], ['medico', 'Medico competente'], ['dt', 'Direttore tecnico di cantiere'], ['capocantiere', 'Capocantiere / preposto'], ['ps', 'Addetti primo soccorso'], ['antincendio', 'Addetti antincendio ed evacuazione']].map(function (f) { return campo(f[1], 'ruoli.' + f[0], c.ruoli[f[0]], { list: 'nomi' }); }).join('') + '</div></div>';
+  function lista(t, arr, k, nm) { return '<div class="p-box"><h3>' + t + '</h3>' + (arr.length ? '<div class="p-chk">' + arr.map(function (x) { return '<label><input type="checkbox" data-sq="' + k + '" value="' + esc(x.id) + '"' + (c.sq[k].indexOf(x.id) >= 0 ? ' checked' : '') + '>' + esc(nm(x)) + '</label>'; }).join('') + '</div>' : '<p class="muted" style="margin:0">Nessuno in Personale.</p>') + '</div>'; }
+  h += lista('Dipendenti presenti in questo cantiere', p.persone, 'dip', function (x) { return x.nome + (x.mansione ? ' – ' + x.mansione : ''); });
+  h += lista('Lavoratori autonomi', p.autonomi, 'aut', function (x) { return x.nome || x.ditta; });
+  h += lista('Ditte esterne subaffidatarie', p.ditte, 'dit', function (x) { return x.ditta || x.nome; });
+  h += '<div class="p-box"><h3>Mezzi, sostanze, rumore, turni</h3>' + campo('Ponteggi, macchine, attrezzature e impianti che usi (uno per riga)', 'mezzi', c.mezzi, { area: 1, rows: 4 }) + campo('Sostanze e prodotti pericolosi (uno per riga)', 'sostanze', c.sostanze, { area: 1, rows: 3 }) + campo('Esito valutazione rumore (testo da inserire nel POS)', 'rumore', c.rumore, { area: 1, rows: 3 }) + campo('Turni di lavoro', 'turni', c.turni || (c.psc ? c.psc.e.orari : '')) + '</div>';
+  var sq = squadra(c); if (sq.length) { h += '<div class="p-box"><h3>Controllo attestati della squadra</h3>' + sq.map(function (s) { var d = docsDi(s.nome, A), sc = d.filter(function (x) { return statoDoc(x) === 'scaduto'; }).length, ur = d.filter(function (x) { return statoDoc(x) === 'urgente'; }).length, idn = d.some(function (x) { return /idoneit/i.test((x.tipo || '') + (x.categoria || '')); }); return '<div class="p-row"><span>' + esc(s.nome) + '</span><span class="g">' + (!d.length ? '<span class="p-ko">nessun attestato</span>' : (sc ? '<span class="p-ko">' + sc + ' scaduti</span> ' : '') + (ur ? '<span class="p-wa">' + ur + ' in scadenza</span> ' : '') + (!idn ? '<span class="p-ko">manca idoneità</span>' : (!sc && !ur ? '<span class="p-ok">in regola</span>' : ''))) + '</span></div>'; }).join('') + '</div>'; }
+  return h + '<div class="p-bar"><button class="btn" data-act="tab" data-v="pos">Avanti: redazione →</button></div>';
+}
+function tPos(c) {
+  var h = '<div class="p-bar"><button class="btn" data-act="gentutto">Redigi tutto il POS</button><button class="btn sec2" data-act="tab" data-v="ctl">Vai ai controlli →</button></div><p class="muted">Ogni sezione si può correggere a mano o rigenerare. Dove manca un dato trovi [DA COMPLETARE].</p>';
+  SEZ.forEach(function (s) { h += '<div class="p-box"><h3>' + esc(s.t) + '</h3><textarea class="p-t" data-p="sez.' + s.k + '" placeholder="(vuota)">' + esc(c.sez[s.k] || '') + '</textarea><div class="p-bar"><button class="btn sm sec2" data-act="gen" data-k="' + s.k + '">' + (c.sez[s.k] ? (s.auto ? 'Aggiorna' : 'Rigenera') : (s.auto ? 'Compila' : 'Redigi')) + '</button></div></div>'; });
+  return h;
+}
+function tCtl(c) {
+  var h = '<div class="p-box"><h3>Contenuti minimi — Allegato XV p. 3.2.1</h3>' + REQ.map(function (r) { var ok = r[2](c); return '<div class="p-row"><span class="' + (ok ? 'p-ok' : 'p-ko') + '">' + (ok ? '✓' : '✕') + '</span><span>' + esc(r[1]) + '</span><span class="g muted">' + r[0] + '</span></div>'; }).join('') + '<p class="muted" style="margin:10px 0 0">Segnalazioni [DA COMPLETARE] ancora nel testo: <b class="' + (daCompletare(c) ? 'p-wa' : 'p-ok') + '">' + daCompletare(c) + '</b></p></div>';
+  var m = coerenzaLocale(c);
+  h += '<div class="p-box"><h3>Coerenza con il PSC (controllo rapido)</h3>' + (!c.psc ? '<p class="muted" style="margin:0">Carica il PSC.</p>' : m.length ? '<p class="p-ko" style="margin-top:0">Nel POS non trovo:</p>' + m.map(function (x) { return '<div class="p-row"><span class="p-ko">✕</span><span>' + esc(x.nome) + '</span><span class="g muted">' + x.tipo + '</span></div>'; }).join('') : '<p class="p-ok" style="margin:0">Tutte le lavorazioni, gli apprestamenti e le prescrizioni del PSC compaiono nel POS.</p>') + '<div class="p-bar"><button class="btn sm sec2" data-act="ver"' + (c.psc ? '' : ' disabled') + '>Verifica approfondita con AI</button></div>';
+  if (c.verifica) h += '<p class="muted">Verifica del ' + new Date(c.verifica.data).toLocaleString('it-IT') + '</p>' + (c.verifica.voci.length ? c.verifica.voci.map(function (v) { return '<div class="p-row" style="align-items:flex-start"><span class="' + (v.gravita === 'alta' ? 'p-ko' : 'p-wa') + '">' + esc(v.gravita || '') + '</span><span><b>' + esc(v.punto) + '</b><br>' + esc(v.problema) + (v.correzione ? '<br><span class="muted">→ ' + esc(v.correzione) + '</span>' : '') + '</span></div>'; }).join('') : '<p class="p-ok">Nessuna anomalia trovata.</p>');
+  h += '</div><div class="p-box"><h3>Scarica</h3><div class="p-bar"><button class="btn" data-act="pdf">PDF del POS</button><button class="btn sec2" data-act="pdfall">PDF con attestati allegati</button></div><p class="muted" style="margin:0">Con gli attestati: dopo il POS, per ogni lavoratore, una pagina di separazione e i suoi documenti.</p></div>';
+  return h;
+}
+
+/* ---- PDF */
+function loadScript(src) { return new Promise(function (ok, ko) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { ko(new Error('Rete non disponibile')); }; document.head.appendChild(s); }); }
+function jsPdf() { return window.jspdf ? Promise.resolve() : loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'); }
+function pdfLib() { return window.PDFLib ? Promise.resolve() : loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js'); }
+function logoData() { return fetch('logo.png').then(function (r) { return r.blob(); }).then(function (b) { return new Promise(function (ok) { var im = new Image(), u = URL.createObjectURL(b); im.onload = function () { var cv = document.createElement('canvas'), k = Math.min(1, 300 / im.width); cv.width = im.width * k; cv.height = im.height * k; var x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.drawImage(im, 0, 0, cv.width, cv.height); ok({ d: cv.toDataURL('image/jpeg', .8), w: cv.width, h: cv.height }); URL.revokeObjectURL(u); }; im.onerror = function () { ok(null); }; im.src = u; }); }).catch(function () { return null; }); }
+function creaPdf(c) {
+  return Promise.all([jsPdf(), logoData()]).then(function (r) {
+    var lg = r[1], doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true }), L = 18, W = 174, y = 20, o = c.psc ? c.psc.e.opera : {};
+    function np() { doc.addPage(); y = 20; }
+    function riga(t, sz, bold, col, ind) { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(sz); doc.setTextColor.apply(doc, col || [20, 20, 20]); doc.splitTextToSize(t, W - (ind || 0)).forEach(function (l) { if (y > 277) np(); doc.text(l, L + (ind || 0), y); y += sz * 0.42 + 1.3; }); }
+    if (lg) { var hh = 24, ww = hh * lg.w / lg.h; doc.addImage(lg.d, 'JPEG', L, y - 4, ww, hh); y += hh + 8; }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(26); doc.setTextColor(20, 20, 20); doc.text('PIANO OPERATIVO', L, y); y += 11; doc.text('DI SICUREZZA', L, y); y += 9;
+    doc.setFontSize(10); doc.setFont('helvetica', 'normal'); doc.setTextColor(90); doc.text('ai sensi del D.Lgs. 81/2008, art. 89 comma 1 lett. h) e Allegato XV punto 3.2', L, y); y += 14;
+    doc.setFillColor(255, 155, 33); doc.rect(L, y, W, 1.6, 'F'); y += 10;
+    [['Impresa esecutrice', c.impresa.ragione], ['Cantiere', c.nome], ['Opera', o.descrizione], ['Indirizzo', o.indirizzo], ['Committente', o.committente], ['Coordinatore esecuzione', o.cse], ['Data redazione', fmt(new Date().toISOString().slice(0, 10))]].forEach(function (x) { if (!x[1]) return; riga(x[0].toUpperCase(), 8, true, [120, 120, 120]); riga(x[1], 12, false); y += 2; });
+    y += 12; riga('Firma del datore di lavoro: ______________________________', 11, false); y += 6; riga('Firma del RSPP: ______________________________', 11, false); y += 6; riga('Firma del RLS: ______________________________', 11, false);
+    SEZ.forEach(function (s) {
+      var t = c.sez[s.k]; if (!t) return; np();
+      doc.setFillColor(255, 155, 33); doc.rect(L, y - 6, W, 9, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(26, 16, 0); doc.text(doc.splitTextToSize(s.t, W - 4)[0], L + 2, y); y += 10;
+      String(t).split('\n').forEach(function (ln) {
+        if (!ln.trim()) { y += 2.5; return; } var da = /\[DA (COMPLETARE|VERIFICARE)/.test(ln), col = da ? [200, 30, 30] : [20, 20, 20];
+        if (/^- /.test(ln)) { riga('•', 10, false, col, 0); y -= 4.2 + 1.3; doc.setFont('helvetica', 'normal'); riga(ln.slice(2), 10, false, col, 5); }
+        else if (/^[A-ZÀ-Ú0-9 ’'\/\(\)\-]{6,}$/.test(ln.trim()) || /^(Lavorazione|LAVORAZIONE)\b/.test(ln)) { y += 1; riga(ln, 10.5, true, col); }
+        else riga(ln, 10, /^(Rischi|Dal PSC|Misura integrativa dell|DPI):/.test(ln), col);
+      });
+    });
+    var n = doc.getNumberOfPages(); for (var i = 1; i <= n; i++) { doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(120); doc.text('POS – ' + (c.nome || '') + ' – ' + c.impresa.ragione, L, 289); doc.text('pag. ' + i + ' di ' + n, 192, 289, { align: 'right' }); }
+    return doc.output('arraybuffer');
+  });
+}
+function scarica(blob, nome) { var u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 30000); }
+function nomePdf(c) { return 'POS_' + (c.nome || 'cantiere').replace(/[^\w\-]+/g, '_').slice(0, 40) + '.pdf'; }
+function esportaPdf(c, allegati) {
+  busy = 'gen:PDF'; render();
+  var fine = function () { busy = ''; render(); };
+  creaPdf(c).then(function (ab) {
+    if (!allegati) { scarica(new Blob([ab], { type: 'application/pdf' }), nomePdf(c)); return; }
+    return pdfLib().then(function () { return PDFLib.PDFDocument.load(ab); }).then(function (out) {
+      var A = arch(), saltati = [], seq = Promise.resolve();
+      squadra(c).forEach(function (s) {
+        seq = seq.then(function () { return PDFLib.StandardFonts ? out.embedFont(PDFLib.StandardFonts.HelveticaBold) : null; }).then(function (f) {
+          var pg = out.addPage([595, 842]); pg.drawText('ALLEGATI', { x: 50, y: 600, size: 14, font: f }); pg.drawText(s.nome, { x: 50, y: 570, size: 24, font: f }); if (s.mansione) pg.drawText(s.mansione, { x: 50, y: 545, size: 13 });
+          var d = docsDi(s.nome, A).filter(function (x) { return x.file; }), sq2 = Promise.resolve();
+          d.forEach(function (x) { sq2 = sq2.then(function () { return fgetOn(x.id); }).then(function (b) {
+            if (!b) { saltati.push(s.nome + ': ' + (x.tipo || 'documento')); return; }
+            return b.arrayBuffer().then(function (buf) {
+              if (/pdf/i.test(b.type || x.file.type || '') || /\.pdf$/i.test(x.file.name || '')) return window.aggiungiPdf(out, PDFLib, buf);
+              var jpg = /jpe?g/i.test(b.type || x.file.type || ''); return (jpg ? out.embedJpg(buf) : out.embedPng(buf)).then(function (im) { var p = out.addPage([595, 842]), k = Math.min(515 / im.width, 760 / im.height); p.drawImage(im, { x: 40, y: 800 - im.height * k, width: im.width * k, height: im.height * k }); });
+            });
+          }).catch(function () { saltati.push(s.nome + ': ' + (x.tipo || 'documento')); }); });
+          return sq2;
+        });
+      });
+      return seq.then(function () { return out.save(); }).then(function (bytes) { scarica(new Blob([bytes], { type: 'application/pdf' }), nomePdf(c)); if (saltati.length) toast(saltati.length + ' file non inclusi (non su questo dispositivo): ' + saltati.slice(0, 2).join('; ')); });
+    });
+  }).then(fine, function (e) { fine(); toast('PDF non riuscito: ' + e.message); });
+}
+
+/* ---- eventi */
+var ACT = {
+  nuovo: nuovoCantiere,
+  apri: function (d) { ui.id = d.id; ui.v = 'cant'; ui.tab = 'psc'; ui.edit = false; render(); },
+  lista: function () { ui.v = 'lista'; render(); },
+  tab: function (d) { ui.tab = d.v; ui.edit = false; render(); },
+  delcant: function () { var c = cur(); if (confirm('Eliminare il POS «' + (c.nome || 'senza nome') + '» e i suoi dati?')) { P.cantieri = P.cantieri.filter(function (x) { return x.id !== c.id; }); save(); ui.v = 'lista'; render(); toast('Eliminato'); } },
+  delstile: function (d) { if (confirm('Eliminare questo stile di esempio?')) { P.stili = P.stili.filter(function (s) { return s.id !== d.id; }); save(); render(); } },
+  editpsc: function () { ui.edit = true; render(); },
+  annpsc: function () { ui.edit = false; render(); },
+  repsc: function () { if (confirm('Sostituire il PSC? I dati letti verranno rifatti (le sezioni del POS già scritte restano).')) $('#fpsc').click(); },
+  addlav: function () { var c = cur(); leggiForm(c); c.psc.e.lavorazioni.push({ nome: 'Nuova lavorazione', fase: '', rif: '', rischi: [], misure: [], dpi: [] }); save(); render(); },
+  dellav: function (d) { var c = cur(); leggiForm(c); c.psc.e.lavorazioni.splice(+d.i, 1); save(); render(); },
+  rileggi: function () { var c = cur(), im = impresaDa(arch()); Object.keys(im).forEach(function (k) { if (k === 'datore') c.ruoli.datore = im.datore || c.ruoli.datore; else c.impresa[k] = im[k]; }); save(); render(); toast('Dati riletti da Archivio Ditta'); },
+  gen: function (d) { var c = cur(); busy = 'gen:' + d.k; render(); generaSez(c, d.k).then(function () { busy = ''; render(); toast('Sezione aggiornata'); }, function (e) { busy = ''; render(); toast(e.message); }); },
+  gentutto: function () { var c = cur(); if (Object.keys(c.sez).length && !confirm('Riscrivere tutte le sezioni? Le modifiche fatte a mano andranno perse.')) return; generaTutto(c); },
+  ver: function () { verificaAI(cur()); },
+  pdf: function () { esportaPdf(cur(), false); },
+  pdfall: function () { esportaPdf(cur(), true); }
+};
+document.addEventListener('click', function (ev) {
+  var a = ev.target.closest('[data-act]'); if (a) { ev.preventDefault(); var f = ACT[a.dataset.act]; if (f) f(a.dataset); return; }
+  var dz = ev.target.closest('[data-drop]'); if (dz) { var i = $(dz.dataset.drop === 'psc' ? '#fpsc' : '#fstile'); if (i) i.click(); }
+});
+document.addEventListener('change', function (ev) {
+  var t = ev.target;
+  if (t.id === 'fpsc' || t.id === 'fstile') { var f = t.files && t.files[0]; t.value = ''; if (f) { if (t.id === 'fpsc') leggiPsc(cur(), f); else leggiStile(f); } return; }
+  if (t.dataset && t.dataset.sq) { var c = cur(), arr = c.sq[t.dataset.sq], i = arr.indexOf(t.value); if (t.checked && i < 0) arr.push(t.value); if (!t.checked && i >= 0) arr.splice(i, 1); save(); return; }
+  if (t.dataset && t.dataset.p) { var c2 = cur(); if (c2) { setp(c2, t.dataset.p, t.value); save(); if (t.dataset.p === 'nome') { var h = $('.dhead h1'); if (h) h.textContent = t.value || 'Nuovo cantiere'; } } }
+});
+document.addEventListener('submit', function (ev) { if (ev.target.id === 'fpscf') { ev.preventDefault(); var c = cur(); leggiForm(c); save(); ui.edit = false; render(); toast('Dati salvati'); } });
+['dragenter', 'dragover'].forEach(function (n) { document.addEventListener(n, function (ev) { var z = ev.target.closest && ev.target.closest('[data-drop]'); if (z) { ev.preventDefault(); z.classList.add('over'); } else if (ev.dataTransfer && ev.dataTransfer.types && ev.dataTransfer.types.indexOf('Files') >= 0) ev.preventDefault(); }); });
+document.addEventListener('dragleave', function (ev) { var z = ev.target.closest && ev.target.closest('[data-drop]'); if (z) z.classList.remove('over'); });
+document.addEventListener('drop', function (ev) {
+  var z = ev.target.closest && ev.target.closest('[data-drop]'); if (!ev.dataTransfer || !ev.dataTransfer.files.length) return; ev.preventDefault(); if (!z) return; z.classList.remove('over');
+  var f = ev.dataTransfer.files[0]; if (!/pdf/i.test(f.type) && !/\.pdf$/i.test(f.name)) { toast('Serve un file PDF'); return; }
+  if (z.dataset.drop === 'psc') leggiPsc(cur(), f); else leggiStile(f);
+});
+load(); render();
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(function () { });
+})();

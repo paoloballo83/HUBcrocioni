@@ -3,6 +3,8 @@
    Un modulo che vuole mostrare avvisi in home salva in localStorage la chiave
    'piattaforma_alert_<id>' = {items:[{t:'testo', s:'scaduto'|'urgente', g:'tra 12 giorni', d:'AAAA-MM-GG'}]} */
 window.MODULI = [
+  { id: 'pos', nome: 'POS cantiere', desc: 'Redigi il Piano Operativo di Sicurezza partendo dal PSC', url: 'pos.html', cls: 'pos-mod',
+    icon: '<path d="M12 3l8 3v5c0 5-3.4 8.4-8 10-4.600-1.600-8-5-8-10V6z"/><path d="M8.500 12l2.500 2.500 4.500-5"/>' },
   { id: 'archivio', nome: 'Archivio Ditta', desc: 'Attestati, SOA, ISO, White List e scadenze', url: 'archivio.html',
     icon: '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>' },
   { id: 'scadenze', nome: 'Scadenze', desc: 'Elenco di tutte le scadenze, invio e-mail', url: 'scadenze.html',

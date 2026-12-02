@@ -7,7 +7,7 @@ function saluto() { var h = new Date().getHours(); return h >= 5 && h < 13 ? 'Bu
   var mods = window.MODULI.map(function (m) {
     var a = leggi(m.id), items = (a.items || []).map(function (i) { i.m = m; return i; });
     alerts = alerts.concat(items);
-    return '<a class="mod' + (m.presto ? ' soon' : '') + '"' + (m.url ? ' href="' + esc(m.url) + '"' : '') + '>' +
+    return '<a class="mod' + (m.cls ? ' ' + m.cls : '') + (m.presto ? ' soon' : '') + '"' + (m.url ? ' href="' + esc(m.url) + '"' : '') + '>' +
       (items.length ? '<span class="badge">' + items.length + '</span>' : '') +
       '<svg viewBox="0 0 24 24" aria-hidden="true">' + m.icon + '</svg><div><b>' + esc(m.nome) + '</b><small>' + (m.presto ? 'In arrivo' : esc(m.desc)) + '</small></div></a>';
   }).join('');
