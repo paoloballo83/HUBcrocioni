@@ -205,7 +205,7 @@ function paginaEst(pdf, t, s, logo) {
 function creaPdfEst(lista, allega) {
   return Promise.all([C().loadPdfLib(), C().logoData()]).then(function (v) {
     var pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), logo = v[1];
-    lista.forEach(function (x, i) { if (i) pdf.addPage(); paginaEst(pdf, x.t, x.s, logo); });
+    var inizi = []; lista.forEach(function (x, i) { if (i) pdf.addPage(); inizi.push(pdf.getNumberOfPages()); paginaEst(pdf, x.t, x.s, logo); }); pdf._inizi = inizi;
     var tot = pdf.getNumberOfPages(), o = new Date(), data = C().pad(o.getDate()) + '/' + C().pad(o.getMonth() + 1) + '/' + o.getFullYear();
     for (var k = 1; k <= tot; k++) { pdf.setPage(k); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor(130, 135, 150); pdf.setDrawColor(200, 205, 220); pdf.setLineWidth(0.3); pdf.line(15, 284, 195, 284); pdf.text('Edilizia Crocioni snc - Generato il ' + data, 15, 289); pdf.text('Pagina ' + k + ' di ' + tot, 195, 289, { align: 'right' }); }
     return pdf;
@@ -215,9 +215,9 @@ function scaricaEst(lista, nomeFile, allega) {
   C().toast('Preparo il PDF...');
   creaPdfEst(lista).then(function (pdf) {
     if (!allega) { pdf.save(nomeFile); C().toast('PDF scaricato'); return; }
-    var docs = []; lista.forEach(function (x) { (x.s.docs || []).forEach(function (d) { if (d.file) docs.push({ id: d.id, tipo: d.tipo, intestatario: x.s.nome, file: d.file }); }); });
+    var tot = pdf.getNumberOfPages(), gr = lista.map(function (x, i) { return { da: pdf._inizi[i], a: (i + 1 < lista.length ? pdf._inizi[i + 1] - 1 : tot), docs: (x.s.docs || []).filter(function (d) { return d.file; }).map(function (d) { return { id: d.id, tipo: d.tipo, intestatario: x.s.nome, file: d.file }; }) }; });
     C().toast('Aggiungo i file allegati...');
-    return C().unisciPdf(pdf.output('blob'), docs).then(function (r) { C().scarica(r.blob, nomeFile); C().toast(r.saltati.length ? 'PDF scaricato, ma ' + r.saltati.length + ' file non inclusi' : 'PDF scaricato con i file allegati'); });
+    return C().unisciPdf(pdf.output('blob'), null, gr).then(function (r) { C().scarica(r.blob, nomeFile); C().toast(r.saltati.length ? 'PDF scaricato, ma ' + r.saltati.length + ' file non inclusi' : 'PDF scaricato con i file allegati'); });
   }).catch(function () { C().toast('Per creare il PDF serve la connessione a internet'); });
 }
 function dialogoPdfEst(t, ids) {

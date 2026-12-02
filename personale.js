@@ -227,7 +227,7 @@ function creaPdf(persone, o) {
       pdf.setDrawColor(200, 205, 220); pdf.setLineWidth(0.3); pdf.line(15, 284, 195, 284);
       pdf.text('Edilizia Crocioni snc - Generato il ' + data, 15, 289); pdf.text('Pagina ' + k + ' di ' + tot, 195, 289, { align: 'right' });
     }
-    return pdf;
+    pdf._inizi = inizi; return pdf;
   });
 }
 /* ---- file degli attestati (stesso archivio locale dell'Archivio Ditta) */
@@ -244,28 +244,39 @@ function allegati(p, A, o) {
   return docsDi(p, A).filter(function (d) { if (!d.file) return false; if (o.tipi.indexOf(String(d.tipo || 'Documento')) < 0) return false; if (o.solo) { var st = stato(d, A.avviso); return st === 'scaduto' || st === 'urgente'; } return true; })
     .sort(function (a, b) { var x = days(a.scadenza), y = days(b.scadenza); if (x === null) return 1; if (y === null) return -1; return x - y; });
 }
-function unisciPdf(base, docs) {
+function unisciPdf(base, docs, gruppi) {
+  /* gruppi (facoltativo): [{da, a, docs}] = pagine (da..a, dalla 1) della scheda di ciascuno seguite dai suoi file. Senza gruppi: tutte le pagine, poi tutti i file. */
   return new Promise(function (ok, ko) { if (window.PDFLib) return ok(); var t = document.createElement('script'); t.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js'; t.onload = ok; t.onerror = function () { ko(new Error('rete')); }; document.head.appendChild(t); }).then(function () {
     var PL = window.PDFLib, saltati = [];
-    return PL.PDFDocument.create().then(function (out) {
-      var add = function (bytes) { return window.aggiungiPdf(out, PL, bytes); };
-      var seq = base.arrayBuffer().then(add);
-      docs.forEach(function (d) {
-        seq = seq.then(function () { return fget(d.id); }).then(function (b) {
-          var nome = (d.tipo || 'Documento') + ' (' + (d.intestatario || '') + ')';
-          if (!b) { saltati.push(nome + ': file non ancora su questo dispositivo'); return; }
-          var t = (b.type || d.file.type || '').toLowerCase(), nm = String(d.file.name || '').toLowerCase();
-          if (t.indexOf('pdf') >= 0 || /\.pdf$/.test(nm)) return b.arrayBuffer().then(add).catch(function () { saltati.push(nome); });
-          if (t.indexOf('image') === 0) return immaginePng(b).then(function (im) {
-            return out.embedPng(im.bytes).then(function (img) {
-              var W = 595, H = 842, m = 28, k = Math.min((W - 2 * m) / im.w, (H - 2 * m) / im.h, 1), w = im.w * k, h = im.h * k, pg = out.addPage([W, H]);
-              pg.drawImage(img, { x: (W - w) / 2, y: (H - h) / 2, width: w, height: h });
+    return Promise.all([PL.PDFDocument.create(), base.arrayBuffer()]).then(function (v) {
+      var out = v[0], baseBytes = v[1];
+      return PL.PDFDocument.load(baseBytes).then(function (src) {
+        var add = function (bytes) { return window.aggiungiPdf(out, PL, bytes); };
+        var tot = src.getPageCount(); if (!gruppi) gruppi = [{ da: 1, a: tot, docs: docs }];
+        var seq = Promise.resolve();
+        gruppi.forEach(function (g) {
+          seq = seq.then(function () {
+            var idx = []; for (var k = g.da - 1; k <= g.a - 1 && k < tot; k++) idx.push(k);
+            return out.copyPages(src, idx).then(function (pp) { pp.forEach(function (pg) { out.addPage(pg); }); });
+          });
+          (g.docs || []).forEach(function (d) {
+            seq = seq.then(function () { return fget(d.id); }).then(function (b) {
+              var nome = (d.tipo || 'Documento') + ' (' + (d.intestatario || '') + ')';
+              if (!b) { saltati.push(nome + ': file non ancora su questo dispositivo'); return; }
+              var t = (b.type || d.file.type || '').toLowerCase(), nm = String(d.file.name || '').toLowerCase();
+              if (t.indexOf('pdf') >= 0 || /\.pdf$/.test(nm)) return b.arrayBuffer().then(add).catch(function () { saltati.push(nome); });
+              if (t.indexOf('image') === 0) return immaginePng(b).then(function (im) {
+                return out.embedPng(im.bytes).then(function (img) {
+                  var W = 595, H = 842, m = 28, k = Math.min((W - 2 * m) / im.w, (H - 2 * m) / im.h, 1), w = im.w * k, h = im.h * k, pg = out.addPage([W, H]);
+                  pg.drawImage(img, { x: (W - w) / 2, y: (H - h) / 2, width: w, height: h });
+                });
+              }).catch(function () { saltati.push(nome); });
+              saltati.push(nome);
             });
-          }).catch(function () { saltati.push(nome); });
-          saltati.push(nome);
+          });
         });
+        return seq.then(function () { return out.save(); }).then(function (u8) { return { blob: new Blob([u8], { type: 'application/pdf' }), saltati: saltati }; });
       });
-      return seq.then(function () { return out.save(); }).then(function (u8) { return { blob: new Blob([u8], { type: 'application/pdf' }), saltati: saltati }; });
     });
   });
 }
@@ -273,9 +284,9 @@ function scarica(blob, nome) { var u = URL.createObjectURL(blob), a = document.c
 function scaricaPdf(persone, nomeFile, o) {
   creaPdf(persone, o).then(function (pdf) {
     if (!o.allega) { pdf.save(nomeFile); toast('PDF scaricato'); return; }
-    var A = arch(), docs = []; persone.forEach(function (p) { docs = docs.concat(allegati(p, A, o)); });
+    var A = arch(), tot = pdf.getNumberOfPages(), gr = persone.map(function (p, i) { return { da: pdf._inizi[i], a: (i + 1 < persone.length ? pdf._inizi[i + 1] - 1 : tot), docs: allegati(p, A, o) }; });
     toast('Aggiungo i file degli attestati...');
-    return unisciPdf(pdf.output('blob'), docs).then(function (r) {
+    return unisciPdf(pdf.output('blob'), null, gr).then(function (r) {
       scarica(r.blob, nomeFile); toast(r.saltati.length ? 'PDF scaricato, ma ' + r.saltati.length + ' file non inclusi: ' + r.saltati.slice(0, 2).join('; ') : 'PDF scaricato con i file degli attestati');
     });
   }).catch(function () { toast('Per creare il PDF serve la connessione a internet'); });
