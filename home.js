@@ -26,7 +26,7 @@ function saluto() { var h = new Date().getHours(); return h >= 5 && h < 13 ? 'Bu
 (function () {
   try {
     if (!('Notification' in window)) return;
-    var urg = []; ['archivio'].forEach(function (id) { try { urg = urg.concat((JSON.parse(localStorage.getItem('piattaforma_alert_' + id)) || { items: [] }).items); } catch (e) { } });
+    var urg = []; ['archivio', 'esterni'].forEach(function (id) { try { urg = urg.concat((JSON.parse(localStorage.getItem('piattaforma_alert_' + id)) || { items: [] }).items); } catch (e) { } });
     var box = document.querySelector('.sec');
     if (Notification.permission === 'default' && urg.length && box) {
       var b = document.createElement('button'); b.className = 'btn sm sec2'; b.textContent = 'Attiva le notifiche sul dispositivo'; b.style.margin = '0 0 12px';

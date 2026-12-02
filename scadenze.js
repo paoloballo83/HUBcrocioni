@@ -21,8 +21,20 @@ function dati() {
   try { var a = JSON.parse(localStorage.getItem(AK)) || {}; return { docs: Array.isArray(a.docs) ? a.docs : [], avviso: a.settings && +a.settings.avviso > 0 ? +a.settings.avviso : 60 }; }
   catch (e) { return { docs: [], avviso: 60 }; }
 }
+var DEFG = [60, 30, 15, 7, 3, 2, 1, 0];
+function giorniAvviso() { try { var a = JSON.parse(localStorage.getItem(AK)) || {}; var g = a.settings && a.settings.giorni; if (Array.isArray(g) && g.length) return g.map(Number).filter(function (x) { return x >= 0; }).sort(function (x, y) { return y - x; }); } catch (e) { } return DEFG.slice(); }
+/* tutte le scadenze: archivio + personale (autonomi e ditte esterne; i dipendenti stanno già nell'archivio) */
+function datiAll() {
+  var A = dati(), ext = [], P; try { P = JSON.parse(localStorage.getItem('personale_v1')) || {}; } catch (e) { P = {}; }
+  [['autonomi', 'Lavoratore autonomo', 'aut'], ['ditte', 'Ditta esterna', 'dit']].forEach(function (k) {
+    (Array.isArray(P[k[0]]) ? P[k[0]] : []).forEach(function (so) { (Array.isArray(so.docs) ? so.docs : []).forEach(function (d) {
+      ext.push({ id: d.id, tipo: d.tipo, intestatario: so.nome, categoria: k[1], numero: d.numero, ente: d.ente, scadenza: d.scadenza, esterno: k[2] });
+    }); });
+  });
+  A.docs = A.docs.concat(ext); return A;
+}
 function lista() {
-  var A = dati();
+  var A = datiAll();
   var l = A.docs.filter(function (d) { return parse(d.scadenza); }).map(function (d) {
     var g = days(d.scadenza);
     return { d: d, g: g, st: g < 0 ? 'scaduto' : g <= A.avviso ? 'urgente' : 'valido', t: d.manuale ? d.titolo + (d.intestatario ? ' - ' + d.intestatario : '') : (d.tipo || d.titolo || 'Documento') + (d.intestatario ? ' - ' + d.intestatario : '') };
@@ -55,13 +67,14 @@ function render() {
   else h += '<div class="list">' + L.items.map(function (x) {
     var cls = { scaduto: 'st-scaduto', urgente: 'st-urgente', valido: 'st-ok' }[x.st];
     if (x.d.manuale) return '<div class="row ' + cls + '" data-act="apri-m" data-id="' + esc(x.d.id) + '" style="cursor:pointer"><div class="bar"></div><div class="rmain"><div class="rt">' + esc(x.d.titolo) + '</div><div class="rs">' + esc([x.d.intestatario, x.d.ricorrenza ? 'si ripete ' + RIC[x.d.ricorrenza][0] : 'scadenza manuale'].filter(Boolean).join(' - ')) + '</div></div><div class="rd"><b>' + fmt(x.d.scadenza) + '</b><span>' + giorniTxt(x.g) + '</span></div></div>';
-    return '<a class="row ' + cls + '" href="archivio.html" style="color:inherit"><div class="bar"></div><div class="rmain"><div class="rt">' + esc(x.t) + '</div><div class="rs">' + esc([x.d.numero ? 'N. ' + x.d.numero : '', x.d.ente].filter(Boolean).join(' - ') || esc(x.d.categoria || '')) + '</div></div><div class="rd"><b>' + fmt(x.d.scadenza) + '</b><span>' + giorniTxt(x.g) + '</span></div></a>';
+    return '<a class="row ' + cls + '" href="' + (x.d.esterno ? 'personale.html?v=' + x.d.esterno : 'archivio.html') + '" style="color:inherit"><div class="bar"></div><div class="rmain"><div class="rt">' + esc(x.t) + '</div><div class="rs">' + esc([x.d.numero ? 'N. ' + x.d.numero : '', x.d.ente].filter(Boolean).join(' - ') || esc(x.d.categoria || '')) + '</div></div><div class="rd"><b>' + fmt(x.d.scadenza) + '</b><span>' + giorniTxt(x.g) + '</span></div></a>';
   }).join('') + '</div>';
   if (L.senza) h += '<p class="muted small" style="margin-top:10px">' + L.senza + (L.senza === 1 ? ' documento senza scadenza non compare' : ' documenti senza scadenza non compaiono') + ' in questo elenco.</p>';
   h += '<div class="box" style="margin-top:16px"><h3>Invia l\'elenco per e-mail</h3><p class="muted small">Prepara un messaggio con le scadenze che vedi qui sopra. Scrivi l\'indirizzo a cui mandarlo, anche il tuo.</p>' +
     '<label>Indirizzo e-mail<input id="em" type="email" inputmode="email" autocomplete="email" placeholder="nome@esempio.it" value="' + esc(em) + '"></label>' +
     '<div class="bar-actions"><button class="btn sm" data-act="gmail">Apri in Gmail</button><button class="btn sm sec2" data-act="posta">Apri nella posta</button><button class="btn sm sec2" data-act="copia">Copia il testo</button></div>' +
     '<p class="hint" style="margin-top:0">L\'e-mail parte quando premi Invia nella tua posta. Per averla in automatico serve la sincronizzazione online: la facciamo dopo.</p></div>';
+  h += '<div class="box"><h3>Giorni degli avvisi</h3><p class="muted small">Alert e e-mail partono quando mancano esattamente questi giorni alla scadenza (e per le scadute: il giorno dopo e poi ogni 7 giorni). Valgono per tutto: archivio, dipendenti, autonomi e ditte esterne.</p><label>Giorni, separati da virgola<input id="gav" inputmode="numeric" value="' + esc(giorniAvviso().join(', ')) + '" placeholder="60, 30, 15, 7, 3, 1, 0"></label><div class="bar-actions"><button class="btn sm" data-act="salva-giorni">Salva</button></div></div>';
   h += '<div class="box"><h3>Promemoria nel calendario</h3><p class="muted small">Scarica un file che aggiunge le scadenze al calendario del telefono o del PC, con avviso ' + L.avviso + ' giorni prima, 7 giorni prima e il giorno stesso alle 8 del mattino. Sarà il calendario del telefono a mandarti la notifica.</p><button class="btn sm sec2" data-act="ics">Scarica per il calendario</button></div>';
   $('#main').innerHTML = h;
 }
@@ -70,7 +83,7 @@ function oggetto() { return 'Scadenze Edilizia Crocioni al ' + fmt(iso(new Date(
 function corto(t) { return t.length > 1700 ? t.slice(0, 1650) + '\n...\n(elenco completo nell\'app)' : t; }
 function icsEsc(s) { return String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n'); }
 function ics() {
-  var A = dati(), l = A.docs.filter(function (d) { return parse(d.scadenza); });
+  var A = datiAll(), l = A.docs.filter(function (d) { return parse(d.scadenza); });
   if (!l.length) { toast('Nessuna scadenza da esportare'); return; }
   var L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Edilizia Crocioni//Scadenze//IT', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Scadenze Edilizia Crocioni'];
   var stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
@@ -150,6 +163,11 @@ function dettaglioM(id) {
 }
 
 var ACT = {
+  'salva-giorni': function () {
+    var v = ($('#gav').value || '').split(/[^0-9]+/).filter(Boolean).map(Number).filter(function (x, i, a) { return x >= 0 && x <= 365 && a.indexOf(x) === i; }).sort(function (x, y) { return y - x; });
+    if (!v.length) { toast('Scrivi almeno un numero di giorni'); return; }
+    scrivi(function (a) { a.settings = a.settings || {}; a.settings.giorni = v; a.settings.avviso = v[0] || 60; }); toast('Salvato: avvisi a ' + v.join(', ') + ' giorni');
+  },
   f: function (d) { ui.f = d.v; render(); },
   nuova: function () { formScad(null); },
   'apri-m': function (d) { dettaglioM(d.id); },

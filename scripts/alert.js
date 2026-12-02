@@ -36,7 +36,7 @@ function analizza(archivio, oggi, personale) {
     });
   });
   voci.sort(function (a, b) { return a.g - b.g; });
-  var chiave = [avviso, 30, 15, 7, 3, 2, 1, 0];
+  var chiave = (archivio && archivio.settings && Array.isArray(archivio.settings.giorni) && archivio.settings.giorni.length) ? archivio.settings.giorni.map(Number) : [avviso, 30, 15, 7, 3, 2, 1, 0];
   var giornoChiave = voci.some(function (v) { return chiave.indexOf(v.g) >= 0 || (v.g < 0 && (-v.g === 1 || (-v.g) % 7 === 0)); });
   return { voci: voci, avviso: avviso, giornoChiave: giornoChiave };
 }
