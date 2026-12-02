@@ -8,10 +8,10 @@ var C = function () { return window.PersCtx; };
 var TIPI = {
   aut: { key: 'autonomi', titolo: 'Lavoratori autonomi', sing: 'lavoratore autonomo', nuovo: '+ Autonomo',
     docs: ['DURC / iscrizione CCIAA', 'Visura camerale', 'Assicurazione RC', 'Idoneità sanitaria', 'Formazione sicurezza', 'Idoneità tecnico-professionale', 'Documento di identità', 'Altro'],
-    campi: [['nome', 'Nome e cognome', 1], ['piva', 'Partita IVA'], ['cf', 'Codice fiscale'], ['telefono', 'Telefono'], ['email', 'E-mail'], ['note', 'Note', 0, 1]] },
+    campi: [['nome', 'Nome e cognome', 1], ['piva', 'Partita IVA'], ['cf', 'Codice fiscale'], ['nascita', 'Data di nascita', 0, 0, 'd'], ['luogo_nascita', 'Luogo di nascita'], ['indirizzo', 'Indirizzo (via e numero)'], ['comune', 'CAP, comune e provincia'], ['telefono', 'Telefono'], ['email', 'E-mail'], ['pec', 'PEC'], ['cciaa', 'Iscrizione CCIAA / REA'], ['ateco', 'Codice ATECO'], ['inps', 'Posizione INPS / INAIL'], ['iban', 'IBAN'], ['note', 'Note', 0, 1]] },
   dit: { key: 'ditte', titolo: 'Ditte esterne', sing: 'ditta', nuovo: '+ Ditta',
     docs: ['DURC', 'Visura camerale', 'Assicurazione RCT/RCO', 'Idoneità tecnico-professionale', 'DVR / POS', 'Patente a crediti', 'Formazione lavoratori', 'Idoneità sanitaria lavoratori', 'Elenco lavoratori (UNILAV)', 'Altro'],
-    campi: [['nome', 'Ragione sociale', 1], ['piva', 'Partita IVA'], ['referente', 'Referente'], ['telefono', 'Telefono'], ['email', 'E-mail'], ['note', 'Note', 0, 1]] }
+    campi: [['nome', 'Ragione sociale', 1], ['piva', 'Partita IVA'], ['cf', 'Codice fiscale'], ['sede', 'Sede legale (via e numero)'], ['comune', 'CAP, comune e provincia'], ['referente', 'Referente / legale rappresentante'], ['telefono', 'Telefono'], ['email', 'E-mail'], ['pec', 'PEC'], ['cciaa', 'Iscrizione CCIAA / REA'], ['ateco', 'Codice ATECO'], ['ccnl', 'CCNL applicato'], ['inps', 'Posizione INPS / INAIL'], ['cassa', 'Cassa edile'], ['iban', 'IBAN'], ['note', 'Note', 0, 1]] }
 };
 var F = 'tutti', ui = {};
 
@@ -79,6 +79,8 @@ function rigaSogg(t, s) {
 }
 function render(tab) {
   aggiornaAlert();
+  if (V && V.t !== tab) V = null;
+  if (V) return renderScheda();
   if (tab === 'sca') return vistaScadenze();
   var T = TIPI[tab], L = lista(tab), h = barra(tab) + '<div class="dhead" style="align-items:center"><h1 style="flex:1">' + T.titolo + '</h1><button class="btn sec2" data-act="espdftutti" data-v="' + tab + '">PDF di tutti</button><button class="btn" data-act="esnuovo" data-v="' + tab + '">' + T.nuovo + '</button></div>';
   var urg = tutti([tab]).filter(function (x) { return x.st === 'scaduto' || x.st === 'urgente'; });
@@ -105,32 +107,46 @@ function vistaScadenze() {
   }).join('') + '</div>';
 }
 function trova(t, id) { return lista(t).filter(function (x) { return x.id === id; })[0]; }
-function scheda(t, id) {
-  var s = trova(t, id); if (!s) return; var T = TIPI[t];
-  var kv = function (k, v, cp) { return v ? '<dt>' + k + '</dt><dd>' + esc(v) + '</dd>' + (cp ? '<button type="button" class="btn sec2 cp" data-act="cp" data-v="' + esc(v) + '">Copia</button>' : '<span></span>') : ''; };
-  var docs = (s.docs || []).slice().sort(function (a, b) { var x = C().days(a.scadenza), y = C().days(b.scadenza); if (x === null) return 1; if (y === null) return -1; return x - y; });
-  var pill = { scaduto: 'red', urgente: 'org', valido: 'grn', senza: '' };
-  C().openModal('<h2>' + esc(s.nome) + '</h2><p class="muted" style="margin:-8px 0 12px">' + (t === 'aut' ? 'Lavoratore autonomo' : 'Ditta esterna') + '</p>' +
-    '<dl class="dl">' + T.campi.map(function (c) { return kv(c[1], s[c[0]], c[0] !== 'note'); }).join('') + '</dl>' +
-    '<h3 style="margin:4px 0 8px">Documenti</h3>' +
-    (function () {
-      var grp = perCartella(s); if (!grp.length) return '<p class="muted small">Nessun documento ancora.</p>';
-      return grp.map(function (g) {
-        return (g.nome || grp.length > 1 ? '<div style="margin:10px 0 4px;padding:6px 10px;background:rgba(120,140,220,.18);border-radius:8px;font-weight:700;display:flex;align-items:center;gap:8px"><span style="flex:1">📁 ' + esc(g.nome || 'Cartella principale') + ' <span class="muted small">(' + g.docs.length + ')</span></span>' + (g.nome ? '<button class="btn sm dng" data-act="cdel" data-v="' + t + ':' + esc(s.id) + '" data-id="' + esc(g.nome) + '">Elimina cartella</button>' : '') + '</div>' : '') +
-          (g.docs.length ? '<div class="list" style="margin-bottom:8px">' + g.docs.map(function (d) {
-            return '<div class="kv"><div style="cursor:default"><div class="k">' + esc(d.tipo || 'Documento') + (d.numero ? ' · n. ' + esc(d.numero) : '') + '</div><div class="v">' + (d.scadenza ? C().fmt(d.scadenza) + ' · ' + esc(giorniTxt(d)) : 'Nessuna scadenza') + '</div></div>' +
-              '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">' + (d.file ? '<button class="btn sm sec2" data-act="dfile" data-v="' + t + ':' + esc(s.id) + ':' + esc(d.id) + '">Apri file</button>' : '') +
-              '<button class="btn sm sec2" data-act="dmod" data-v="' + t + ':' + esc(s.id) + ':' + esc(d.id) + '">Modifica</button><button class="btn sm dng" data-act="ddel" data-v="' + t + ':' + esc(s.id) + ':' + esc(d.id) + '">Elimina</button></div></div>';
-          }).join('') + '</div>' : '<p class="muted small" style="margin:0 0 8px">Cartella vuota.</p>');
-      }).join('');
-    })() +
-    '<div class="bar-actions"><button class="btn sm" data-act="dnuovo" data-v="' + t + ':' + esc(s.id) + '">+ Documento</button><button class="btn sm sec2" data-act="cnuova" data-v="' + t + ':' + esc(s.id) + '">+ Cartella</button><button class="btn sm sec2" data-act="espdf" data-v="' + t + ':' + esc(s.id) + '">Scarica PDF</button><button class="btn sm sec2" data-act="esmod" data-v="' + t + ':' + esc(s.id) + '">Modifica dati</button></div>' +
-    '<div class="foot" style="justify-content:space-between"><button class="btn dng sm" data-act="esdel" data-v="' + t + ':' + esc(s.id) + '">Elimina</button><button class="btn sec2" data-act="chiudi">Chiudi</button></div>');
+var V = null; // soggetto aperto: { t, id, cart }
+function scheda(t, id, cart) {
+  var s = trova(t, id); if (!s) return;
+  V = { t: t, id: id, cart: cart !== undefined ? cart : (V && V.id === id ? V.cart : '') };
+  C().closeModal(); C().go(t);
+}
+var FOLDER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>';
+function valCampo(c, s) { var v = s[c[0]]; return v ? (c[4] === 'd' ? C().fmt(v) : v) : ''; }
+function renderScheda() {
+  var s = trova(V.t, V.id); if (!s) { V = null; return render(V && V.t || 'aut'); }
+  var t = V.t, T = TIPI[t], sv = t + ':' + esc(s.id), docs = s.docs || [], cart = V.cart, ca = cartelle(s);
+  if (cart && ca.indexOf(cart) < 0) { cart = V.cart = ''; }
+  var qui = docs.filter(function (d) { return (d.cartella || '') === cart; }).sort(function (a, b) { var x = C().days(a.scadenza), y = C().days(b.scadenza); if (x === null) return y === null ? 0 : 1; if (y === null) return -1; return x - y; });
+  var conta = function (lst) { var sc = 0, ur = 0; lst.forEach(function (d) { var z = stato(d); if (z === 'scaduto') sc++; else if (z === 'urgente') ur++; }); return { sc: sc, ur: ur }; };
+  var tot = conta(docs), kv = function (c) { var v = valCampo(c, s); return v ? '<dt>' + esc(c[1]) + '</dt><dd>' + esc(v) + '</dd>' + (c[0] !== 'note' ? '<button type="button" class="btn sec2 cp" data-act="cp" data-v="' + esc(v) + '">Copia</button>' : '<span></span>') : ''; };
+  var h = C().barra(t) + '<div class="bar-actions" style="margin:0 0 10px"><button class="btn sm sec2" data-act="esindietro" data-v="' + t + '">← ' + T.titolo + '</button>' + (cart ? '<button class="btn sm sec2" data-act="ecart" data-v="' + sv + '" data-id="">← ' + esc(s.nome) + '</button>' : '') + '</div>' +
+    '<div class="dhead" style="align-items:center;flex-wrap:wrap;gap:8px"><h1 style="flex:1;min-width:200px">' + esc(s.nome) + (cart ? ' <span class="muted" style="font-size:.6em">› ' + esc(cart) + '</span>' : '') + '</h1>' +
+    '<button class="btn" data-act="dnuovo" data-v="' + sv + '">+ Documento</button>' + (cart ? '' : '<button class="btn sec2" data-act="cnuova" data-v="' + sv + '">+ Cartella</button>') + '<button class="btn sec2" data-act="espdf" data-v="' + sv + '">Scarica PDF</button></div>' +
+    '<p class="muted small" style="margin:-4px 0 12px">' + (t === 'aut' ? 'Lavoratore autonomo' : 'Ditta esterna') + ' · ' + docs.length + (docs.length === 1 ? ' documento' : ' documenti') + (tot.sc ? ' · <b style="color:#ff8f8f">' + tot.sc + ' scaduti</b>' : '') + (tot.ur ? ' · <b style="color:#ffb066">' + tot.ur + ' in scadenza</b>' : '') + '</p>';
+  if (!cart) {
+    h += '<div class="box"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><h3 style="margin:0;flex:1">Dati</h3><button class="btn sm sec2" data-act="esmod" data-v="' + sv + '">Modifica dati</button></div>' +
+      (T.campi.some(function (c) { return valCampo(c, s); }) ? '<dl class="dl">' + T.campi.map(kv).join('') + '</dl>' : '<p class="muted small">Nessun dato inserito.</p>') + '</div>';
+    h += '<h3 style="margin:14px 0 8px">Cartelle</h3><div class="cgrid">' + ca.map(function (c) {
+      var l = docs.filter(function (d) { return d.cartella === c; }), k = conta(l);
+      return '<button class="ctile' + (k.sc ? ' rosso' : k.ur ? ' arancio' : '') + '" data-act="ecart" data-v="' + sv + '" data-id="' + esc(c) + '">' + FOLDER + '<span class="cname">' + esc(c) + '</span><span class="cinfo">' + l.length + (l.length === 1 ? ' documento' : ' documenti') + '</span>' + (k.sc ? '<span class="cbadge r">' + k.sc + '</span>' : k.ur ? '<span class="cbadge o">' + k.ur + '</span>' : '') + '</button>';
+    }).join('') + '<button class="ctile nuova" data-act="cnuova" data-v="' + sv + '"><span class="plus">+</span><span class="cname">Nuova cartella</span></button></div>';
+  }
+  h += '<h3 style="margin:14px 0 8px">' + (cart ? esc(cart) : 'Documenti fuori cartella') + ' <span class="muted small">(' + qui.length + ')</span></h3>';
+  h += qui.length ? '<div class="list" style="margin-bottom:12px">' + qui.map(function (d) {
+    var z = stato(d), cls = z === 'scaduto' ? 'st-scaduto' : z === 'urgente' ? 'st-urgente' : z === 'valido' ? 'st-ok' : 'st-nodata', dv = sv + ':' + esc(d.id);
+    return '<div class="row ' + cls + '"><div class="bar"></div><div class="rmain"><div class="rt">' + esc(d.tipo || 'Documento') + (d.file ? ' 📎' : '') + '</div><div class="rs">' + (d.numero ? 'n. ' + esc(d.numero) + ' · ' : '') + (d.ente ? esc(d.ente) + ' · ' : '') + (d.scadenza ? 'scade il ' + C().fmt(d.scadenza) : 'senza scadenza') + '</div></div>' +
+      '<div class="rd" style="flex-direction:column;align-items:flex-end;gap:6px"><span>' + esc(giorniTxt(d)) + '</span><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">' + (d.file ? '<button class="btn sm sec2" data-act="dfile" data-v="' + dv + '">Apri file</button>' : '') + '<button class="btn sm sec2" data-act="dmod" data-v="' + dv + '">Modifica</button><button class="btn sm dng" data-act="ddel" data-v="' + dv + '">Elimina</button></div></div></div>';
+  }).join('') + '</div>' : '<p class="muted small">' + (cart ? 'Cartella vuota: trascina qui i file o premi «+ Documento».' : 'Nessun documento fuori cartella.') + '</p>';
+  h += '<div class="bar-actions" style="margin-top:14px">' + (cart ? '<button class="btn dng sm" data-act="cdel" data-v="' + sv + '" data-id="' + esc(cart) + '">Elimina cartella</button>' : '<button class="btn dng sm" data-act="esdel" data-v="' + sv + '">Elimina ' + T.sing + '</button>') + '</div>';
+  $('#main').innerHTML = h;
 }
 function formSogg(t, s) {
   var T = TIPI[t], v = s || {};
   C().openModal('<h2>' + (s ? 'Modifica' : 'Nuovo') + ' · ' + T.sing + '</h2><form id="frm" novalidate>' + T.campi.map(function (c) {
-    return '<label>' + c[1] + (c[3] ? '<textarea name="' + c[0] + '">' + esc(v[c[0]] || '') + '</textarea>' : '<input name="' + c[0] + '" value="' + esc(v[c[0]] || '') + '">') + '</label>';
+    return '<label>' + c[1] + (c[3] ? '<textarea name="' + c[0] + '">' + esc(v[c[0]] || '') + '</textarea>' : '<input' + (c[4] === 'd' ? ' type="date"' : '') + ' name="' + c[0] + '" value="' + esc(v[c[0]] || '') + '">') + '</label>';
   }).join('') + '<div class="foot"><button type="button" class="btn sec2" data-act="chiudi">Annulla</button><button class="btn" type="submit">Salva</button></div></form>');
   $('#frm').addEventListener('submit', function (ev) {
     ev.preventDefault(); var o = {}; T.campi.forEach(function (c) { o[c[0]] = $('#frm').elements[c[0]].value.trim(); });
@@ -141,29 +157,43 @@ function formSogg(t, s) {
   });
 }
 function formDoc(t, s, d) {
-  var T = TIPI[t], v = d || { tipo: '', numero: '', scadenza: '', note: '' };
+  var T = TIPI[t], v = d || { tipo: '', numero: '', ente: '', emissione: '', scadenza: '', note: '' }, pre = d ? (d.cartella || '') : (ui.ultCart != null ? ui.ultCart : (V && V.id === s.id ? V.cart : ''));
   C().openModal('<h2>' + (d ? 'Modifica documento' : 'Nuovo documento') + '</h2><p class="muted" style="margin:-8px 0 10px">' + esc(s.nome) + '</p><form id="frm" novalidate>' +
-    '<label>Cartella di destinazione<select name="cartella" id="sel-cart"><option value="">Cartella principale</option>' + cartelle(s).map(function (c) { return '<option value="' + esc(c) + '"' + (c === (v.cartella || ui.ultCart && !d ? (v.cartella || ui.ultCart) : '') ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '<option value="__nuova">+ Crea nuova cartella…</option></select></label><label id="nc-wrap" hidden>Nome della nuova cartella<input name="nuovacartella" placeholder="Es. Documenti 2026"></label>' +
+    '<label>' + (d && d.file ? 'Sostituisci il file (' + esc(d.file.name) + ')' : 'File (PDF o foto): lo leggo io e compilo i campi') + '<input name="file" type="file" accept="application/pdf,image/*"></label><div class="aistat" id="aistat" hidden></div>' +
+    '<label>Cartella di destinazione<select name="cartella" id="sel-cart"><option value="">Cartella principale (fuori cartella)</option>' + cartelle(s).map(function (c) { return '<option value="' + esc(c) + '"' + (c === pre ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '<option value="__nuova">+ Crea nuova cartella…</option></select></label><label id="nc-wrap" hidden>Nome della nuova cartella<input name="nuovacartella" placeholder="Es. Documenti 2026"></label>' +
     '<label>Tipo di documento<input name="tipo" list="dl-tipi" autocomplete="off" value="' + esc(v.tipo) + '" placeholder="Scegli o scrivi"><datalist id="dl-tipi">' + T.docs.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></label>' +
-    '<label>Numero (facoltativo)<input name="numero" value="' + esc(v.numero || '') + '"></label>' +
-    '<label>Data di scadenza<input name="scadenza" type="date" value="' + esc(v.scadenza || '') + '"></label>' +
+    '<div class="fgrid"><label>Numero<input name="numero" value="' + esc(v.numero || '') + '"></label><label>Rilasciato da<input name="ente" value="' + esc(v.ente || '') + '"></label></div>' +
+    '<div class="fgrid"><label>Data emissione<input name="emissione" type="date" value="' + esc(v.emissione || '') + '"></label><label>Data di scadenza<input name="scadenza" type="date" value="' + esc(v.scadenza || '') + '"></label></div>' +
     '<label>Note<textarea name="note">' + esc(v.note || '') + '</textarea></label>' +
-    '<label>' + (d && d.file ? 'Sostituisci il file (' + esc(d.file.name) + ')' : 'File (PDF o foto, facoltativo)') + '<input name="file" type="file" accept="application/pdf,image/*"></label>' +
     '<div class="foot" style="justify-content:space-between">' + (d ? '<button type="button" class="btn dng sm" data-act="ddel" data-v="' + t + ':' + esc(s.id) + ':' + esc(d.id) + '">Elimina</button>' : '<span></span>') +
     '<span style="display:flex;gap:8px"><button type="button" class="btn sec2" data-act="esapri" data-v="' + t + ':' + esc(s.id) + '">Annulla</button><button class="btn" type="submit">Salva</button></span></div></form>');
-  $('#sel-cart').addEventListener('change', function () { $('#nc-wrap').hidden = this.value !== '__nuova'; if (this.value === '__nuova') $('#frm').elements.nuovacartella.focus(); });
-  $('#frm').addEventListener('submit', function (ev) {
-    ev.preventDefault(); var el = $('#frm').elements, tipo = el.tipo.value.trim();
-    var cart = el.cartella.value; if (cart === '__nuova') { cart = el.nuovacartella.value.trim(); if (!cart) { C().toast('Scrivi il nome della nuova cartella'); return; } }
+  var f = $('#frm'), st = $('#aistat');
+  var say = function (cls, tx) { st.hidden = false; st.className = 'aistat ' + cls; st.textContent = tx; };
+  $('#sel-cart').addEventListener('change', function () { $('#nc-wrap').hidden = this.value !== '__nuova'; if (this.value === '__nuova') f.elements.nuovacartella.focus(); });
+  f.elements.file.addEventListener('change', function () {
+    var file = f.elements.file.files && f.elements.file.files[0]; if (!file || !window.leggiDocumentoAI) return;
+    var key = ''; try { key = localStorage.getItem('archivio_ditta_apikey') || ''; } catch (x) { }
+    if (!key) { say('', 'Lettura automatica non attiva: compila a mano (o inserisci la chiave API in Archivio Ditta › Altro).'); return; }
+    say('', 'Leggo il documento…');
+    window.leggiDocumentoAI(file, T.docs).then(function (r) {
+      if (!document.body.contains(f)) return;
+      var set = function (k, val) { var el = f.elements[k]; if (el && val && !el.value) el.value = val; }, okd = function (x) { return /^\d{4}-\d{2}-\d{2}$/.test(x || '') ? x : ''; };
+      set('tipo', r.tipo); set('numero', r.numero); set('ente', r.ente); set('emissione', okd(r.data_emissione)); set('scadenza', okd(r.data_scadenza)); set('note', r.note);
+      say('ok', 'Dati letti dal documento: controlla prima di salvare.' + (r.intestatario ? ' Intestatario: ' + r.intestatario + '.' : ''));
+    }).catch(function (x) { if (document.body.contains(f)) say('err', 'Lettura non riuscita: ' + (x.message === 'nokey' ? 'chiave API mancante' : x.message) + '. Compila a mano.'); });
+  });
+  f.addEventListener('submit', function (ev) {
+    ev.preventDefault(); var el = f.elements, tipo = el.tipo.value.trim();
     if (!tipo) { C().toast('Scrivi il tipo di documento'); return; }
-    var f = el.file.files && el.file.files[0], doc = d || { id: C().uid() };
-    doc.tipo = tipo; doc.cartella = cart; if (!cart) delete doc.cartella; ui.ultCart = cart; doc.numero = el.numero.value.trim(); doc.scadenza = el.scadenza.value; doc.note = el.note.value.trim();
-    var fine = function () { if (!d) { s.docs = s.docs || []; s.docs.push(doc); } C().save(); C().toast('Salvato'); scheda(t, s.id); };
-    if (f) fput(doc.id, f).then(function () { doc.file = { name: f.name, type: f.type || 'application/octet-stream', size: f.size }; fine(); }, function () { C().toast('Non riesco a salvare il file su questo dispositivo'); });
+    var cart = el.cartella.value; if (cart === '__nuova') { cart = el.nuovacartella.value.trim(); if (!cart) { C().toast('Scrivi il nome della nuova cartella'); return; } }
+    var fl = el.file.files && el.file.files[0], doc = d || { id: C().uid() };
+    doc.tipo = tipo; doc.cartella = cart; if (!cart) delete doc.cartella; ui.ultCart = null;
+    doc.numero = el.numero.value.trim(); doc.ente = el.ente.value.trim(); doc.emissione = el.emissione.value; doc.scadenza = el.scadenza.value; doc.note = el.note.value.trim();
+    var fine = function () { if (!d) { s.docs = s.docs || []; s.docs.push(doc); } if (cart && (s.cartelle || []).indexOf(cart) < 0 && cartelle(s).indexOf(cart) < 0) { s.cartelle = s.cartelle || []; s.cartelle.push(cart); } C().toast('Salvato'); V = { t: t, id: s.id, cart: cart }; C().closeModal(); C().save(); };
+    if (fl) fput(doc.id, fl).then(function () { doc.file = { name: fl.name, type: fl.type || 'application/octet-stream', size: fl.size }; fine(); }, function () { C().toast('Non riesco a salvare il file su questo dispositivo'); });
     else fine();
   });
 }
-
 
 /* ---- PDF: scheda di un soggetto o di tutti, con cartelle, scadenze e (facoltativo) i file allegati */
 var BLU = [26, 44, 128];
@@ -177,7 +207,7 @@ function paginaEst(pdf, t, s, logo) {
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(20); pdf.setTextColor(20, 25, 45); pdf.text(l1(s.nome), L, y + 4); y += 12;
   T.campi.forEach(function (c) {
     if (c[0] === 'nome' || !s[c[0]]) return;
-    var tx = pdf.splitTextToSize(l1(s[c[0]]), 120), h = tx.length * 5;
+    var tx = pdf.splitTextToSize(l1(c[4] === 'd' ? C().fmt(s[c[0]]) : s[c[0]]), 120), h = tx.length * 5;
     if (y + h > 275) { pdf.addPage(); y = 20; }
     pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.setTextColor(90, 100, 120); pdf.text(l1(c[1]), L, y);
     pdf.setFont('helvetica', 'normal'); pdf.setTextColor(20, 25, 45); pdf.text(tx, L + 45, y); y += h + 1.5;
@@ -239,15 +269,17 @@ function dialogoPdfEst(t, ids) {
 function reg() {
   var A = C().ACT, sp = function (v) { return v.split(':'); };
   A.esnuovo = function (d) { formSogg(d.v, null); };
-  A.esapri = function (d) { var p = sp(d.v); scheda(p[0], p[1]); };
+  A.esapri = function (d) { var p = sp(d.v); scheda(p[0], p[1], ''); };
   A.esmod = function (d) { var p = sp(d.v); formSogg(p[0], trova(p[0], p[1])); };
   A.esdel = function (d) {
     var p = sp(d.v), s = trova(p[0], p[1]);
     C().confermaElimina('Eliminare «' + s.nome + '» con tutti i suoi documenti e file? Non si può annullare.', function () {
       (s.docs || []).forEach(function (x) { if (x.file) fdel(x.id); });
-      var k = TIPI[p[0]].key; C().P[k] = lista(p[0]).filter(function (x) { return x.id !== s.id; }); C().save(); C().toast('Eliminato');
+      V = null; var k = TIPI[p[0]].key; C().P[k] = lista(p[0]).filter(function (x) { return x.id !== s.id; }); C().save(); C().toast('Eliminato');
     });
   };
+  A.esindietro = function (d) { V = null; C().go(d.v || 'aut'); };
+  A.ecart = function (d) { var p = sp(d.v); scheda(p[0], p[1], d.id || ''); };
   A.espdf = function (d) { var p = sp(d.v); dialogoPdfEst(p[0], [p[1]]); };
   A.espdftutti = function (d) { dialogoPdfEst(d.v, null); };
   A.cnuova = function (d) {
@@ -259,10 +291,10 @@ function reg() {
   A.cdel = function (d) {
     var p = sp(d.v), s = trova(p[0], p[1]), nome = d.id, n = (s.docs || []).filter(function (x) { return x.cartella === nome; });
     C().confermaElimina('Eliminare la cartella «' + nome + '»' + (n.length ? ' con i suoi ' + n.length + ' documenti e file' : '') + '? Non si può annullare.', function () {
-      n.forEach(function (x) { if (x.file) fdel(x.id); }); s.docs = (s.docs || []).filter(function (x) { return x.cartella !== nome; }); s.cartelle = (s.cartelle || []).filter(function (c) { return c !== nome; }); C().save(); C().toast('Cartella eliminata'); scheda(p[0], s.id);
+      n.forEach(function (x) { if (x.file) fdel(x.id); }); s.docs = (s.docs || []).filter(function (x) { return x.cartella !== nome; }); s.cartelle = (s.cartelle || []).filter(function (c) { return c !== nome; }); C().save(); C().toast('Cartella eliminata'); scheda(p[0], s.id, '');
     });
   };
-  A.dnuovo = function (d) { var p = sp(d.v); formDoc(p[0], trova(p[0], p[1]), null); };
+  A.dnuovo = function (d) { var p = sp(d.v); ui.ultCart = null; formDoc(p[0], trova(p[0], p[1]), null); };
   A.dmod = function (d) { var p = sp(d.v), s = trova(p[0], p[1]); formDoc(p[0], s, (s.docs || []).filter(function (x) { return x.id === p[2]; })[0]); };
   A.ddel = function (d) {
     var p = sp(d.v), s = trova(p[0], p[1]), x = (s.docs || []).filter(function (z) { return z.id === p[2]; })[0];
@@ -285,12 +317,14 @@ function hasF(e) { var t = e.dataTransfer && e.dataTransfer.types; return t && A
 function inFormDoc() { var f = $('#frm'); return f && f.elements && f.elements.file && f.elements.tipo && f.elements.cartella && !$('#modal').hidden; }
 function bersaglio(e) {
   if (inFormDoc()) return { k: 'form' };
-  var b = $('#modal:not([hidden]) [data-act="dnuovo"]'); if (b) return { k: 'scheda', v: b.getAttribute('data-v') };
   if ($('#modal:not([hidden]) .sheet')) return null;
+  var tl = e.target && e.target.closest ? e.target.closest('[data-act="ecart"][data-id]') : null;
+  if (tl && V && tl.getAttribute('data-id')) return { k: 'cartella', v: tl.getAttribute('data-v'), cart: tl.getAttribute('data-id'), el: tl };
+  if (V) return { k: 'sched', v: V.t + ':' + V.id, cart: V.cart };
   var r = e.target && e.target.closest ? e.target.closest('[data-act="esapri"]') : null; if (r) return { k: 'riga', v: r.getAttribute('data-v'), el: r };
   return { k: 'pagina' };
 }
-function evid(x, on) { var el = x && (x.el || $('#modal .sheet')); if (el) el.classList.toggle('dropsheet', !!on); }
+function evid(x, on) { var el = x && x.el; if (el) el.classList.toggle('dropsheet', !!on); }
 var ultEv = null;
 window.addEventListener('dragover', function (e) {
   if (!hasF(e)) return; var tg = bersaglio(e); if (!tg || $('#modal #fin')) return; e.preventDefault();
@@ -303,7 +337,7 @@ window.addEventListener('drop', function (e) {
   if (tg.k === 'form') { mettiFile(); return; }
   if (tg.k === 'pagina') { C().toast('Rilascia il file sul nome del lavoratore o della ditta'); return; }
   var p = tg.v.split(':'), s = trova(p[0], p[1]); if (!s) return;
-  formDoc(p[0], s, null); mettiFile();
+  ui.ultCart = tg.k === 'riga' ? '' : (tg.cart || ''); formDoc(p[0], s, null); mettiFile();
 });
 window.Esterni = { render: render, reg: reg, aggiorna: aggiornaAlert };
 })();
