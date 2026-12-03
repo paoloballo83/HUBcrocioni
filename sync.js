@@ -12,6 +12,7 @@ function ls(k) { try { return getItem.call(localStorage, k); } catch (e) { retur
 function lsSet(k, v) { try { setItem.call(localStorage, k, v); } catch (e) { } }
 function tLoc(k) { return +ls('sync_t_' + k) || 0; }
 function dev() { var d = ls('sync_dev'); if (!d) { d = Math.random().toString(36).slice(2, 10); lsSet('sync_dev', d); } return d; }
+function chiavi() { return Object.keys(KEYS).filter(function (k) { return !(k === 'pos_v1' && ls('sync_nopos') === '1'); }); }
 function on() { return ls('sync_on') === '1'; }
 
 /* ogni scrittura sui dati sincronizzati aggiorna l'orario locale e programma l'invio */
@@ -76,7 +77,7 @@ function docRef(n) { return S.db.collection('azienda').doc(n); }
 
 function invia() {
   if (S.stato !== 'attivo' || !S.db) return Promise.resolve();
-  var p = Object.keys(KEYS).map(function (k) {
+  var p = chiavi().map(function (k) {
     var v = ls(k), t = tLoc(k); if (v === null) v = '';
     return docRef(KEYS[k]).set({ v: v, t: t || Date.now(), by: dev() });
   });
@@ -86,7 +87,7 @@ function invia() {
 function allinea() {
   if (S.stato !== 'attivo' || !S.db || S.allineando) return Promise.resolve();
   S.allineando = true; var scarico = false;
-  return Promise.all(Object.keys(KEYS).map(function (k) {
+  return Promise.all(chiavi().map(function (k) {
     return docRef(KEYS[k]).get({ source: 'server' }).then(function (s) {
       var tl = tLoc(k), v = ls(k) || '';
       if (s.exists) {
@@ -111,7 +112,7 @@ function ricarica() {
 }
 function ascolta() {
   if (S.ascolto) return; S.ascolto = true;
-  Object.keys(KEYS).forEach(function (k) {
+  chiavi().forEach(function (k) {
     docRef(KEYS[k]).onSnapshot(function (s) {
       if (!s.exists || s.metadata.hasPendingWrites) return; var d = s.data();
       if (d.by === dev() && d.t <= tLoc(k)) return;
@@ -120,7 +121,7 @@ function ascolta() {
   });
 }
 function primoAllineamento() {
-  return Promise.all(Object.keys(KEYS).map(function (k) { return docRef(KEYS[k]).get().then(function (s) { return { k: k, d: s.exists ? s.data() : null }; }); })).then(function (r) {
+  return Promise.all(chiavi().map(function (k) { return docRef(KEYS[k]).get().then(function (s) { return { k: k, d: s.exists ? s.data() : null }; }); })).then(function (r) {
     var conflitto = [], daApplicare = [], daInviare = false;
     r.forEach(function (x) {
       var k = x.k, loc = ls(k) || '', t = tLoc(k), d = x.d;
@@ -189,8 +190,9 @@ function mostra(tipo, msg) {
   var riga = { spento: 'Non attiva', collego: 'Mi collego…', invio: 'Salvo online…', ok: 'Attiva' + u + (ult ? ' · salvato alle ' + new Date(ult).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : ''), file: msg || 'Sincronizzo i file…', errore: msg || 'Errore di sincronizzazione' }[tipo] || '';
   var colore = tipo === 'errore' ? '#ff8f8f' : tipo === 'ok' ? '#5fd49a' : '#aab6dd';
   el.innerHTML = '<div class="box" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px"><div style="flex:1;min-width:180px"><b>Sincronizzazione</b><div class="small" style="color:' + colore + '">' + riga + '</div><div class="small" style="color:#aab6dd;margin-top:2px">' + spazio() + '</div></div>' +
-    (S.stato === 'attivo' ? '<button class="btn sm sec2" id="sy-ora">Sincronizza ora</button><button class="btn sm sec2" id="sy-esci">Esci</button>' : '<button class="btn sm" id="sy-entra">Accedi con Google</button>') + '</div>';
+    (S.stato === 'attivo' ? '<button class="btn sm sec2" id="sy-ora">Sincronizza ora</button><button class="btn sm sec2" id="sy-esci">Esci</button>' : '<button class="btn sm" id="sy-entra">Accedi con Google</button>') + '<label style="flex-basis:100%;display:flex;gap:8px;align-items:center;font-size:13px;color:#aab6dd;margin:0"><input type="checkbox" id="sy-nopos" style="width:18px;height:18px;margin:0"' + (ls('sync_nopos') === '1' ? ' checked' : '') + '> Su questo dispositivo nascondi il POS e non sincronizzarlo</label></div>';
   var b = document.getElementById('sy-entra'); if (b) b.onclick = function () { avvia(true); };
+  b = document.getElementById('sy-nopos'); if (b) b.onchange = function () { lsSet('sync_nopos', b.checked ? '1' : '0'); location.reload(); };
   b = document.getElementById('sy-ora'); if (b) b.onclick = function () { allinea(); };
   b = document.getElementById('sy-esci'); if (b) b.onclick = esci;
 }
