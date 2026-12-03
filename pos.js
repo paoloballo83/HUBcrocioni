@@ -88,7 +88,50 @@ function dividiPdf(file, per) {
     });
   }).catch(function () { return { n: 0, parti: [file] }; });
 }
+
+/* ---- lettura PSC CerTus senza AI (gratis) ---- */
+function estraiPagine(file) {
+  return Promise.all([caricaPdfjs(), file.arrayBuffer()]).then(function (r) {
+    return r[0].getDocument({ data: new Uint8Array(r[1]) }).promise.then(function (doc) {
+      var out = [], seq = Promise.resolve();
+      for (var n = 1; n <= doc.numPages; n++) (function (n) {
+        seq = seq.then(function () { ui.prog = 'Leggo il PSC (gratis): pagina ' + n + ' di ' + doc.numPages + '…'; if (n % 10 === 1) render(); return doc.getPage(n); }).then(function (p) { return p.getTextContent(); }).then(function (tc) {
+          out.push(tc.items.filter(function (i) { return i.str && i.str.trim(); }).map(function (i) { return { s: i.str, x: i.transform[4], y: i.transform[5], w: i.width }; }));
+        });
+      })(n);
+      return seq.then(function () { return out; });
+    });
+  });
+}
+function pscDaCertus(a) {
+  var lv = a.lavoro || {}, cm = a.committente || {}, rp = a.responsabili || {}, h = a.intestazione || {};
+  var nm = function (o) { return o && o['Nome e Cognome'] ? o['Nome e Cognome'] : ''; };
+  var e = normPsc({
+    opera: { descrizione: lv.OGGETTO || h.oggetto || '', indirizzo: [lv.Indirizzo, lv['Città']].filter(Boolean).join(' ').replace(/,\s*$/, ''), committente: cm['Ragione sociale'] || h.committente || '', responsabile_lavori: nm(rp.rl), csp: nm(rp.csp), cse: nm(rp.cse), direttore_lavori: nm(rp.dl), data_inizio: lv['Data inizio lavori'] || '', durata: '', importo_lavori: lv['Importo presunto dei Lavori'] || '', costi_sicurezza: '', max_lavoratori: '' },
+    lavorazioni: a.lavorazioni.map(function (l) { return { nome: l.nome.trim(), rif: l.pagina ? 'p. ' + l.pagina : '', fase: '', rischi: (l.rischiLav || []).concat(l.rischiMA ? String(l.rischiMA).split(/;\s*/) : []), misure: [], dpi: l.dpi ? [l.dpi] : [] }; })
+  });
+  e.certus = a;
+  return e;
+}
+function leggiPscGratis(c, file) {
+  ui.err = ''; busy = 'psc'; ui.prog = 'Preparo il PSC…'; render();
+  fput('pos_psc_' + c.id, file).catch(function () { });
+  return estraiPagine(file).then(function (pg) {
+    var a = CertusBase.analizza(pg);
+    if (!a.lavorazioni.length) throw new Error('0');
+    var e = pscDaCertus(a); c.psc = { nome: file.name, letto: Date.now(), e: e, gratis: 1 };
+    P.lib = P.lib || { attrezzi: {}, macchine: {}, rischi: {} };
+    a.attrezzi.forEach(function (x) { P.lib.attrezzi[x.nome.toLowerCase()] = x; });
+    a.macchine.forEach(function (x) { P.lib.macchine[x.nome.toLowerCase()] = x; });
+    a.rischi.forEach(function (r) { P.lib.rischi[r.rischio.toLowerCase()] = r; });
+    if (!c.nome && e.opera.descrizione) c.nome = (e.opera.indirizzo || e.opera.descrizione).slice(0, 60);
+    save(); busy = ''; ui.tab = 'psc'; ui.edit = false; render(); toast('PSC letto gratis: ' + a.lavorazioni.length + ' lavorazioni. Controlla i dati');
+  });
+}
 function leggiPsc(c, file) {
+  return leggiPscGratis(c, file).catch(function () { return leggiPscAI(c, file); });
+}
+function leggiPscAI(c, file) {
   ui.err = ''; busy = 'psc'; ui.prog = 'Preparo il PSC…'; render();
   fput('pos_psc_' + c.id, file).catch(function () { });
   dividiPdf(file, 45).then(function (r) {

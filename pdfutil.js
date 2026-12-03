@@ -60,4 +60,5 @@ function leggiDocumentoAI(file, tipi) {
 }
 window.leggiDocumentoAI = leggiDocumentoAI;
 window.aggiungiPdf = aggiungiPdf;
+window.caricaPdfjs = caricaPdfjs;
 })();
