@@ -419,7 +419,7 @@ function tSq(c) {
 }
 function tPos(c) {
   var h = '<div class="p-box"><h3>Scrivi con il tuo Progetto Claude (gratis)</h3><p class="muted" style="margin-top:0">Consigliato: usa il pulsante «Copia richiesta per il Progetto» in ogni sezione qui sotto, una alla volta (la risposta non si taglia). In alternativa, tutte insieme: «1 · Copia richiesta», poi «3 · Incolla testi».</p><div class="p-bar"><button class="btn" data-act="copiarichiesta">1 · Copia richiesta</button><button class="btn sec2" data-act="incollatesti">3 · Incolla testi</button></div></div>' + (c.psc && !c.psc.e.lavorazioni.length ? '<div class="p-box" style="border-color:#7a5a22"><b class="p-wa">Nel PSC non risulta nessuna lavorazione.</b><p style="margin:6px 0 0">Il POS parte dalle lavorazioni del PSC: vai al passo 1, «Controlla e correggi i dati», e aggiungile (o rileggi il PSC).</p></div>' : '') + '<div class="p-bar"><button class="btn" data-act="gentutto">Redigi tutto il POS</button><button class="btn sec2" data-act="tab" data-v="ctl">Vai ai controlli →</button></div><p class="muted">Ogni sezione si può correggere a mano o rigenerare. Dove manca un dato trovi [DA COMPLETARE].</p>';
-  SEZ.forEach(function (s) { h += '<div class="p-box"><h3>' + esc(s.t) + '</h3><textarea class="p-t" data-p="sez.' + s.k + '" placeholder="(vuota)">' + esc(c.sez[s.k] || '') + '</textarea><div class="p-bar"><button class="btn sm sec2" data-act="gen" data-k="' + s.k + '">' + (c.sez[s.k] ? (s.auto ? 'Aggiorna' : 'Rigenera') : (s.auto ? 'Compila' : 'Redigi')) + '</button>' + (s.auto ? '' : '<button class="btn sm" data-act="copiasez" data-k="' + s.k + '">Copia richiesta per il Progetto</button>') + '</div>' + (s.auto ? '' : '<p class="muted" style="margin:6px 0 0">Incolla la risposta del Progetto nella casella qui sopra.</p>') + '</div>'; });
+  SEZ.forEach(function (s) { h += '<div class="p-box"><h3>' + esc(s.t) + '</h3><textarea class="p-t" data-p="sez.' + s.k + '" placeholder="(vuota)">' + esc(c.sez[s.k] || '') + '</textarea><div class="p-bar"><button class="btn sm" data-act="leggi" data-k="' + s.k + '">Apri a tutto schermo</button><button class="btn sm sec2" data-act="gen" data-k="' + s.k + '">' + (c.sez[s.k] ? (s.auto ? 'Aggiorna' : 'Rigenera') : (s.auto ? 'Compila' : 'Redigi')) + '</button>' + (s.auto ? '' : '<button class="btn sm" data-act="copiasez" data-k="' + s.k + '">Copia richiesta per il Progetto</button>') + '</div>' + (s.auto ? '' : '<p class="muted" style="margin:6px 0 0">Incolla la risposta del Progetto nella casella qui sopra.</p>') + '</div>'; });
   return h;
 }
 function tCtl(c) {
@@ -598,6 +598,18 @@ var ACT = {
   annpsc: function () { ui.edit = false; render(); },
   repsc: function () { if (confirm('Sostituire il PSC? I dati letti verranno rifatti (le sezioni del POS già scritte restano).')) $('#fpsc').click(); },
   delpsc: function () { var c = cur(); if (confirm('Eliminare il PSC caricato e i dati letti? Le sezioni del POS già scritte restano.')) { c.psc = null; ui.err = ''; save(); idb().then(function (d) { d.transaction('files', 'readwrite').objectStore('files').delete('pos_psc_' + c.id); }).catch(function () { }); render(); toast('PSC eliminato'); } },
+  leggi: function (d) {
+    var c = cur(), k = d.k, s = SEZ.filter(function (x) { return x.k === k; })[0];
+    var o = document.createElement('div'); o.id = 'leggiov';
+    o.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#0b1229;display:flex;flex-direction:column;padding:12px;gap:10px';
+    o.innerHTML = '<div style="display:flex;gap:10px;align-items:center"><h3 style="flex:1;margin:0;color:#9db7ff;font-size:17px">' + esc(s.t) + '</h3><button class="btn" id="leggichiudi">Chiudi e salva</button></div><textarea id="leggita" style="flex:1;width:100%;font-size:17px;line-height:1.55;padding:14px;background:#111c3d;color:#fff;border:1px solid #3a4a80;border-radius:10px;resize:none"></textarea>';
+    document.body.appendChild(o);
+    var ta = o.querySelector('#leggita'); ta.value = c.sez[k] || '';
+    function chiudi() { c.sez[k] = ta.value; save(); o.remove(); render(); }
+    o.querySelector('#leggichiudi').onclick = chiudi;
+    ta.addEventListener('input', function () { c.sez[k] = ta.value; save(); });
+    ta.focus();
+  },
   copiasez: function (d) {
     var c = cur(), k = d.k, p0 = promptSez(c, k), base = p0.slice(0, p0.indexOf('SEZIONE ' + k + ')')), sez = p0.slice(p0.indexOf('SEZIONE ' + k + ')'));
     var t = base + 'FONTI: basati sulle fonti caricate nel Progetto, in particolare sul D.Lgs. 81/2008 e sul suo Allegato XV (punto 3.2 per il POS). COMPITO: scrivi SOLO la sezione seguente e rispondi con il solo testo della sezione, senza JSON, senza introduzioni e senza markdown.\n\n' + sez;
