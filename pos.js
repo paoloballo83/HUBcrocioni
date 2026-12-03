@@ -448,10 +448,12 @@ function tCtl(c) {
 function loadScript(src) { return new Promise(function (ok, ko) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { ko(new Error('Rete non disponibile')); }; document.head.appendChild(s); }); }
 function jsPdf() { return window.jspdf ? Promise.resolve() : loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'); }
 function pdfLib() { return window.PDFLib ? Promise.resolve() : loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js'); }
+function logoBianco() { return fetch('logo.png').then(function (r) { return r.blob(); }).then(function (b) { return new Promise(function (ok) { var im = new Image(), u = URL.createObjectURL(b); im.onload = function () { var cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height; var x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.drawImage(im, 0, 0); var d = x.getImageData(0, 0, cv.width, cv.height), q = d.data, i, m; for (i = 0; i < q.length; i += 4) { m = Math.min(q[i], q[i + 1], q[i + 2]); q[i + 3] = Math.max(0, Math.min(255, (255 - m) * 1.15)); q[i] = q[i + 1] = q[i + 2] = 255; } x.putImageData(d, 0, 0); ok({ d: cv.toDataURL('image/png'), w: cv.width, h: cv.height }); URL.revokeObjectURL(u); }; im.onerror = function () { ok(null); }; im.src = u; }); }).catch(function () { return null; }); }
 function logoData() { return fetch('logo.png').then(function (r) { return r.blob(); }).then(function (b) { return new Promise(function (ok) { var im = new Image(), u = URL.createObjectURL(b); im.onload = function () { var cv = document.createElement('canvas'), k = Math.min(1, 300 / im.width); cv.width = im.width * k; cv.height = im.height * k; var x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.drawImage(im, 0, 0, cv.width, cv.height); ok({ d: cv.toDataURL('image/jpeg', .8), w: cv.width, h: cv.height }); URL.revokeObjectURL(u); }; im.onerror = function () { ok(null); }; im.src = u; }); }).catch(function () { return null; }); }
 /* ---- PDF in stile CerTus (usa solo le lavorazioni del PSC) ---- */
 function creaPdfCertus(c) {
-  return jsPdf().then(function () {
+  return Promise.all([jsPdf(), logoBianco()]).then(function (rr) {
+    var LG = rr[1];
     var a = c.psc.e.certus, o = c.psc.e.opera, im = c.impresa, R = c.ruoli || {}, lib = P.lib || { attrezzi: {}, macchine: {}, rischi: {} };
     var doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true }), L = 18, W = 174, y = 22, indice = [];
     var titolo = (o.descrizione || c.nome || '').replace(/\s+/g, ' ').trim();
@@ -470,6 +472,7 @@ function creaPdfCertus(c) {
     function sott(t) { ensure(14); sp(2); doc.setFillColor(255, 243, 214); doc.rect(L, y - 5, W, 8, 'F'); doc.setFillColor.apply(doc, AMB); doc.rect(L, y - 5, 2, 8, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor.apply(doc, NAVY); doc.text(doc.splitTextToSize(t, W - 8)[0], L + 5, y); doc.setTextColor(0); y += 8; }
     // copertina
     doc.setFillColor.apply(doc, NAVY); doc.rect(0, 0, 210, 118, 'F'); doc.setFillColor.apply(doc, AMB); doc.rect(0, 118, 210, 3, 'F');
+    if (LG) { var lh = 54, lw = lh * LG.w / LG.h; doc.addImage(LG.d, 'PNG', L + W - lw, 16, lw, lh); }
     var comune = ((a.intestazione.cantiere || '').match(/,\s*([^()]+)\(/) || [0, 'Macerata'])[1].trim();
     doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(200, 210, 235); doc.text(('Comune di ' + comune).toUpperCase(), L, 26);
     doc.setFont('helvetica', 'bold'); doc.setFontSize(34); doc.setTextColor(255, 255, 255); doc.text('PIANO OPERATIVO', L, 62); doc.text('DI SICUREZZA', L, 77);
