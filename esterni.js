@@ -8,10 +8,10 @@ var C = function () { return window.PersCtx; };
 var TIPI = {
   aut: { key: 'autonomi', titolo: 'Lavoratori autonomi', sing: 'lavoratore autonomo', nuovo: '+ Autonomo',
     docs: ['DURC / iscrizione CCIAA', 'Visura camerale', 'Assicurazione RC', 'Idoneità sanitaria', 'Formazione sicurezza', 'Idoneità tecnico-professionale', 'Documento di identità', 'Altro'],
-    campi: [['nome', 'Nome e cognome', 1], ['ditta', 'Nome della ditta (se diverso dal nominativo)'], ['piva', 'Partita IVA'], ['cf', 'Codice fiscale'], ['nascita', 'Data di nascita', 0, 0, 'd'], ['luogo_nascita', 'Luogo di nascita'], ['indirizzo', 'Indirizzo (via e numero)'], ['comune', 'CAP, comune e provincia'], ['telefono', 'Telefono'], ['email', 'E-mail'], ['pec', 'PEC'], ['cciaa', 'Iscrizione CCIAA / REA'], ['ateco', 'Codice ATECO'], ['inps', 'Posizione INPS / INAIL'], ['iban', 'IBAN'], ['comm_nome', 'Commercialista / consulente (nome)'], ['comm_email', 'E-mail del commercialista'], ['note', 'Note', 0, 1]] },
+    campi: [['nome', 'Nome e cognome', 1], ['ditta', 'Nome della ditta (se diverso dal nominativo)'], ['piva', 'Partita IVA'], ['cf', 'Codice fiscale'], ['nascita', 'Data di nascita', 0, 0, 'd'], ['luogo_nascita', 'Luogo di nascita'], ['indirizzo', 'Indirizzo (via e numero)'], ['comune', 'CAP, comune e provincia'], ['telefono', 'Telefono'], ['email', 'E-mail'], ['pec', 'PEC'], ['cciaa', 'Iscrizione CCIAA / REA'], ['ateco', 'Codice ATECO'], ['inps', 'Posizione INPS / INAIL'], ['iban', 'IBAN'], ['comm_nome', 'Commercialista / consulente (nome)'], ['comm_email', 'E-mail del commercialista'], ['comm_tel', 'WhatsApp / telefono del commercialista'], ['note', 'Note', 0, 1]] },
   dit: { key: 'ditte', titolo: 'Ditte esterne', sing: 'ditta', nuovo: '+ Ditta',
     docs: ['DURC', 'Visura camerale', 'Assicurazione RCT/RCO', 'Idoneità tecnico-professionale', 'DVR / POS', 'Patente a crediti', 'Formazione lavoratori', 'Idoneità sanitaria lavoratori', 'Elenco lavoratori (UNILAV)', 'Altro'],
-    campi: [['nome', 'Ragione sociale', 1], ['piva', 'Partita IVA'], ['cf', 'Codice fiscale'], ['sede', 'Sede legale (via e numero)'], ['comune', 'CAP, comune e provincia'], ['referente', 'Nominativo della persona (titolare / referente)'], ['telefono', 'Telefono'], ['email', 'E-mail'], ['pec', 'PEC'], ['cciaa', 'Iscrizione CCIAA / REA'], ['ateco', 'Codice ATECO'], ['ccnl', 'CCNL applicato'], ['inps', 'Posizione INPS / INAIL'], ['cassa', 'Cassa edile'], ['iban', 'IBAN'], ['comm_nome', 'Commercialista / consulente (nome)'], ['comm_email', 'E-mail del commercialista'], ['note', 'Note', 0, 1]] }
+    campi: [['nome', 'Ragione sociale', 1], ['piva', 'Partita IVA'], ['cf', 'Codice fiscale'], ['sede', 'Sede legale (via e numero)'], ['comune', 'CAP, comune e provincia'], ['referente', 'Nominativo della persona (titolare / referente)'], ['telefono', 'Telefono'], ['email', 'E-mail'], ['pec', 'PEC'], ['cciaa', 'Iscrizione CCIAA / REA'], ['ateco', 'Codice ATECO'], ['ccnl', 'CCNL applicato'], ['inps', 'Posizione INPS / INAIL'], ['cassa', 'Cassa edile'], ['iban', 'IBAN'], ['comm_nome', 'Commercialista / consulente (nome)'], ['comm_email', 'E-mail del commercialista'], ['comm_tel', 'WhatsApp / telefono del commercialista'], ['note', 'Note', 0, 1]] }
 };
 var F = 'tutti', ui = {};
 
@@ -354,6 +354,7 @@ function reg() {
   };
   A.esfiltro = function (d) { F = d.v; vistaScadenze(); };
   function salutoOra() { var h = new Date().getHours(); return h >= 5 && h < 13 ? 'Buongiorno' : h >= 13 && h < 18 ? 'Buon pomeriggio' : 'Buonasera'; }
+  function soloIo() { var u = ''; try { u = (window.HubSync && HubSync.utente && HubSync.utente()) || ''; } catch (x) { } return u.toLowerCase() === 'paoloballo83@gmail.com'; }
   function mittente() { var m = ''; try { m = localStorage.getItem('piattaforma_mittente') || ''; } catch (e) { } return m || 'crocioniedilizia@gmail.com'; }
   function testoMail(s, sel) {
     var rep = ''; try { rep = localStorage.getItem('piattaforma_email') || ''; } catch (e) { }
@@ -366,13 +367,14 @@ function reg() {
       '<label>E-mail del commercialista (resta salvata)<input name="ce" type="email" inputmode="email" value="' + esc(s.comm_email || '') + '" placeholder="nome@studio.it" autocomplete="off"></label>' +
       '<div class="checks" style="max-height:none;margin-bottom:10px">' + (rich.length ? rich.map(function (r, i) { return '<label><input type="checkbox" name="r" value="' + i + '" checked>' + esc(r.t) + ' – <b style="' + (r.m === 'documento mancante' ? 'color:#ff5c5c' : 'font-weight:400') + '">' + esc(r.m) + '</b></label>'; }).join('') : '<p class="muted small">Nessun documento da richiedere.</p>') + '</div>' +
       '<label>Invia da (account Gmail, resta salvato)<input name="da" type="email" value="' + esc(mittente()) + '" autocomplete="off"></label><label>Oggetto<input name="og" value="' + esc('Richiesta documenti – ' + s.nome) + '"></label><label>Testo<textarea name="tx" rows="11"></textarea></label>' +
-      '<div class="foot" style="flex-wrap:wrap"><button type="button" class="btn sec2" data-act="chiudi">Chiudi</button><button type="button" class="btn sec2" data-act="esmcopia">Copia testo</button><button type="button" class="btn sec2" data-act="esmposta">Programma di posta</button><button type="button" class="btn" data-act="esmgmail">Apri Gmail</button></div></form>');
+      '<div class="foot" style="flex-wrap:wrap"><button type="button" class="btn sec2" data-act="chiudi">Chiudi</button><button type="button" class="btn sec2" data-act="esmcopia">Copia testo</button><button type="button" class="btn sec2" data-act="esmposta">Programma di posta</button><button type="button" class="btn" data-act="esmgmail">Apri Gmail</button></div>' + (soloIo() ? '<div style="margin-top:12px;padding-top:10px;border-top:1px solid #2a3866"><label>WhatsApp del commercialista (resta salvato)<input name="wa" inputmode="tel" value="' + esc(s.comm_tel || s.telefono || '') + '" placeholder="333 1234567" autocomplete="off"></label><div class="foot" style="margin-top:8px"><button type="button" class="btn" style="background:#25d366;border-color:#25d366;color:#04230f;font-weight:700" data-act="esmwa">Collegamento WhatsApp</button></div><p class="muted small" style="margin:6px 0 0">Si apre WhatsApp con il messaggio già scritto. I file li allego io dalla graffetta.</p></div>' : '') + '</form>');
     var f = $('#frm');
     function sel() { return Array.prototype.filter.call(f.querySelectorAll('input[name=r]'), function (c) { return c.checked; }).map(function (c) { return rich[+c.value]; }); }
     function ricostruisci() { if (!toccato) f.elements.tx.value = testoMail({ nome: s.nome, piva: s.piva, comm_nome: f.elements.cn.value.trim() }, sel()); }
     f.addEventListener('input', function (ev) {
       if (ev.target.name === 'tx') { toccato = true; return; }
       if (ev.target.name === 'cn') { s.comm_nome = f.elements.cn.value.trim(); C().save(); }
+      if (ev.target.name === 'wa') { s.comm_tel = f.elements.wa.value.trim(); C().save(); return; }
       if (ev.target.name === 'da') { try { localStorage.setItem('piattaforma_mittente', f.elements.da.value.trim()); } catch (e) { } return; }
       if (ev.target.name === 'ce') { s.comm_email = f.elements.ce.value.trim(); C().save(); }
       ricostruisci();
@@ -381,6 +383,12 @@ function reg() {
     ricostruisci(); ui.mail = { f: f };
   };
   function datiMail() { var f = ui.mail && ui.mail.f; if (!f || !document.body.contains(f)) return null; var e = f.elements.ce.value.trim(); return { to: e, da: f.elements.da.value.trim(), su: f.elements.og.value, tx: f.elements.tx.value }; }
+  A.esmwa = function () {
+    var m = datiMail(); if (!m) return; var f = ui.mail.f, n = String(f.elements.wa ? f.elements.wa.value : '').replace(/\D+/g, '');
+    if (n.indexOf('00') === 0) n = n.slice(2); if (n.length === 10 && n.charAt(0) === '3') n = '39' + n;
+    if (n.length < 9) { C().toast('Scrivi il numero WhatsApp'); return; }
+    var url = 'https://wa.me/' + n + '?text=' + encodeURIComponent(m.tx); var w = window.open(url, '_blank'); if (!w) location.href = url;
+  };
   A.esmcopia = function () { var m = datiMail(); if (!m) return; var ok = function () { C().toast('Testo copiato'); }; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(m.tx).then(ok, function () { ui.mail.f.elements.tx.select(); }); else ui.mail.f.elements.tx.select(); };
   A.esmgmail = function () { var m = datiMail(); if (!m) return; if (!m.to) { C().toast('Scrivi prima l\'e-mail del commercialista'); return; }
     var comp = 'https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(m.to) + '&su=' + encodeURIComponent(m.su) + '&body=' + encodeURIComponent(m.tx);

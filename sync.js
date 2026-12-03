@@ -165,7 +165,7 @@ function avvia(accesso) {
     });
   }).then(function (u) {
     if (!u) { S.stato = 'spento'; lsSet('sync_on', '0'); mostra('spento'); return; }
-    S.utente = u.email || ''; S.stato = 'attivo'; lsSet('sync_on', '1'); mostra('collego');
+    S.utente = u.email || ''; lsSet('sync_user', S.utente); S.stato = 'attivo'; lsSet('sync_on', '1'); mostra('collego');
     return primoAllineamento().then(function () { mostra('ok'); });
   }).catch(function (e) { S.stato = 'spento'; mostra('errore', (e && e.code === 'permission-denied') || /permission/i.test(String(e && e.message)) ? 'Questo account non è autorizzato: aggiungi la sua e-mail nelle regole di Firestore.' : 'Impossibile collegarsi: controlla la connessione.'); });
 }
@@ -229,7 +229,7 @@ function prendi(id) {
     return S.db.collection('azienda_filemeta').doc(id).get().then(function (s) { if (!s.exists) return null; return giu({ id: id }, s.data()).then(function () { return fget(id); }); }).catch(function () { return null; });
   });
 }
-window.HubSync = { prendi: prendi, files: sincFile, allinea: allinea, mostra: function () { mostra(S.stato === 'attivo' ? 'ok' : 'spento'); }, avvia: avvia };
+window.HubSync = { utente: function () { return S.utente || ls('sync_user') || ''; }, prendi: prendi, files: sincFile, allinea: allinea, mostra: function () { mostra(S.stato === 'attivo' ? 'ok' : 'spento'); }, avvia: avvia };
 document.addEventListener('DOMContentLoaded', function () { mostra(on() ? 'collego' : 'spento'); });
 window.addEventListener('load', function () { if (conf() && on()) avvia(false); else mostra('spento'); });
 })();
