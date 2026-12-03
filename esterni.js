@@ -57,8 +57,8 @@ function riep(s, t) {
   var parti = [];
   if (sc) parti.push(sc + (sc === 1 ? ' documento scaduto' : ' documenti scaduti'));
   if (ur) parti.push(ur + ' in scadenza');
-  if (man.length && t && mailTxt(s)) parti.push(mailTxt(s));
   if (man.length) parti.push('Mancano: ' + man.slice(0, 2).join(', ') + (man.length > 2 ? ' e altri ' + (man.length - 2) : ''));
+  if (man.length && t && mailTxt(s)) parti.push(mailTxt(s).replace(/ \(.*\)$/, ''));
   if (!parti.length) parti.push(!docs.length ? 'Nessun documento caricato' : docs.length + (docs.length === 1 ? ' documento in regola' : ' documenti in regola'));
   return { docs: docs, sc: sc, ur: ur, man: man, cls: cls, txt: parti.join(' · '), sort: sc ? 0 : ur ? 1 : (!docs.length || man.length) ? 2 : 3 };
 }
@@ -76,7 +76,7 @@ function aggiornaAlert() {
       return { t: x.s.nome + ' – ' + (x.d.tipo || 'Documento'), s: x.st, g: giorniTxt(x.d), d: x.d.scadenza };
     });
     var oggi = new Date().toISOString().slice(0, 10);
-    ['aut', 'dit'].forEach(function (t) { lista(t).forEach(function (s) { essMancanti(t, s).forEach(function (n) { items.push({ t: s.nome + ' – manca ' + n, s: 'scaduto', g: s.ult_mail && s.ult_mail.t ? mailTxt(s).toLowerCase() : 'documento mancante', d: oggi, u: 'personale.html#mail=' + t + ':' + s.id }); }); }); });
+    ['aut', 'dit'].forEach(function (t) { lista(t).forEach(function (s) { essMancanti(t, s).forEach(function (n) { items.push({ t: s.nome + ' – manca ' + n, s: 'scaduto', g: 'documento mancante' + (s.ult_mail && s.ult_mail.t ? ', ' + mailTxt(s).charAt(0).toLowerCase() + mailTxt(s).slice(1).replace(/ \(.*\)$/, '') : ''), d: oggi, u: 'personale.html#mail=' + t + ':' + s.id }); }); }); });
     localStorage.setItem('piattaforma_alert_esterni', JSON.stringify({ n: tutti().length, items: items, ts: Date.now() }));
   } catch (e) { }
 }
