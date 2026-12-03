@@ -353,6 +353,7 @@ function reg() {
     }, function () { C().toast('Non riesco ad aprire il file'); });
   };
   A.esfiltro = function (d) { F = d.v; vistaScadenze(); };
+  function mittente() { var m = ''; try { m = localStorage.getItem('piattaforma_mittente') || ''; } catch (e) { } return m || 'crocioniedilizia@gmail.com'; }
   function testoMail(s, sel) {
     var rep = ''; try { rep = localStorage.getItem('piattaforma_email') || ''; } catch (e) { }
     return 'Buongiorno' + (s.comm_nome ? ' ' + s.comm_nome : '') + ',\n\nper la gestione del cantiere ci servono i seguenti documenti aggiornati relativi a ' + s.nome + (s.piva ? ' (P.IVA ' + s.piva + ')' : '') + ':\n\n' + sel.map(function (r) { return '- ' + r.t + ': ' + r.m; }).join('\n') + '\n\nPuò inviarli rispondendo a questa e-mail, allegando i file in PDF' + (rep ? ' oppure scrivendo a ' + rep : '') + '.\n\nGrazie e cordiali saluti\nEdilizia Crocioni snc';
@@ -363,7 +364,7 @@ function reg() {
       '<label>Nome del commercialista<input name="cn" value="' + esc(s.comm_nome || '') + '" autocomplete="off"></label>' +
       '<label>E-mail del commercialista (resta salvata)<input name="ce" type="email" inputmode="email" value="' + esc(s.comm_email || '') + '" placeholder="nome@studio.it" autocomplete="off"></label>' +
       '<div class="checks" style="max-height:none;margin-bottom:10px">' + (rich.length ? rich.map(function (r, i) { return '<label><input type="checkbox" name="r" value="' + i + '" checked>' + esc(r.t) + ' – <b style="' + (r.m === 'documento mancante' ? 'color:#ff5c5c' : 'font-weight:400') + '">' + esc(r.m) + '</b></label>'; }).join('') : '<p class="muted small">Nessun documento da richiedere.</p>') + '</div>' +
-      '<label>Oggetto<input name="og" value="' + esc('Richiesta documenti – ' + s.nome) + '"></label><label>Testo<textarea name="tx" rows="11"></textarea></label>' +
+      '<label>Invia da (account Gmail, resta salvato)<input name="da" type="email" value="' + esc(mittente()) + '" autocomplete="off"></label><label>Oggetto<input name="og" value="' + esc('Richiesta documenti – ' + s.nome) + '"></label><label>Testo<textarea name="tx" rows="11"></textarea></label>' +
       '<div class="foot" style="flex-wrap:wrap"><button type="button" class="btn sec2" data-act="chiudi">Chiudi</button><button type="button" class="btn sec2" data-act="esmcopia">Copia testo</button><button type="button" class="btn sec2" data-act="esmposta">Programma di posta</button><button type="button" class="btn" data-act="esmgmail">Apri Gmail</button></div></form>');
     var f = $('#frm');
     function sel() { return Array.prototype.filter.call(f.querySelectorAll('input[name=r]'), function (c) { return c.checked; }).map(function (c) { return rich[+c.value]; }); }
@@ -371,15 +372,16 @@ function reg() {
     f.addEventListener('input', function (ev) {
       if (ev.target.name === 'tx') { toccato = true; return; }
       if (ev.target.name === 'cn') { s.comm_nome = f.elements.cn.value.trim(); C().save(); }
+      if (ev.target.name === 'da') { try { localStorage.setItem('piattaforma_mittente', f.elements.da.value.trim()); } catch (e) { } return; }
       if (ev.target.name === 'ce') { s.comm_email = f.elements.ce.value.trim(); C().save(); }
       ricostruisci();
     });
     f.addEventListener('change', function (ev) { if (ev.target.name === 'r') ricostruisci(); });
     ricostruisci(); ui.mail = { f: f };
   };
-  function datiMail() { var f = ui.mail && ui.mail.f; if (!f || !document.body.contains(f)) return null; var e = f.elements.ce.value.trim(); return { to: e, su: f.elements.og.value, tx: f.elements.tx.value }; }
+  function datiMail() { var f = ui.mail && ui.mail.f; if (!f || !document.body.contains(f)) return null; var e = f.elements.ce.value.trim(); return { to: e, da: f.elements.da.value.trim(), su: f.elements.og.value, tx: f.elements.tx.value }; }
   A.esmcopia = function () { var m = datiMail(); if (!m) return; var ok = function () { C().toast('Testo copiato'); }; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(m.tx).then(ok, function () { ui.mail.f.elements.tx.select(); }); else ui.mail.f.elements.tx.select(); };
-  A.esmgmail = function () { var m = datiMail(); if (!m) return; if (!m.to) { C().toast('Scrivi prima l\'e-mail del commercialista'); return; } window.open('https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(m.to) + '&su=' + encodeURIComponent(m.su) + '&body=' + encodeURIComponent(m.tx), '_blank'); };
+  A.esmgmail = function () { var m = datiMail(); if (!m) return; if (!m.to) { C().toast('Scrivi prima l\'e-mail del commercialista'); return; } window.open('https://mail.google.com/mail/?' + (m.da ? 'authuser=' + encodeURIComponent(m.da) + '&' : '') + 'view=cm&fs=1&to=' + encodeURIComponent(m.to) + '&su=' + encodeURIComponent(m.su) + '&body=' + encodeURIComponent(m.tx), '_blank'); };
   A.esmposta = function () { var m = datiMail(); if (!m) return; if (!m.to) { C().toast('Scrivi prima l\'e-mail del commercialista'); return; } location.href = 'mailto:' + m.to + '?subject=' + encodeURIComponent(m.su) + '&body=' + encodeURIComponent(m.tx); };
 }
 /* trascinare i file ovunque: sulla riga di un lavoratore/ditta, sulla sua scheda, sul modulo del documento */
