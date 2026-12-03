@@ -201,6 +201,19 @@ var SEZ = [
   { k: 'i', t: 'i) Dispositivi di protezione individuale' },
   { k: 'l', t: 'l) Documentazione su informazione e formazione dei lavoratori', auto: 1 }
 ];
+function opzRuolo(r, nomi) {
+  var cro = nomi.filter(function (n) { return /crocioni/i.test(n); });
+  var ste = nomi.filter(function (n) { return /stefano/i.test(n) && /crocioni/i.test(n); });
+  var bal = nomi.filter(function (n) { return /ballini/i.test(n); });
+  function conFallback(a, f) { return a.length ? a : [f]; }
+  if (r === 'datore') return conFallback(cro, 'Crocioni Alberto');
+  if (r === 'dt') return conFallback(cro, 'Crocioni Alberto');
+  if (r === 'rspp') return conFallback(ste, 'Crocioni Stefano');
+  if (r === 'medico') return conFallback(nomi.filter(function (n) { return /paolon/i.test(n); }), 'Paoloni Elisabetta');
+  if (r === 'rls') return conFallback(nomi.filter(function (n) { return /rls|territorial/i.test(n); }), 'RLS Territoriale (RLST)');
+  if (r === 'ps' || r === 'antincendio') return ste.concat(bal).length ? ste.concat(bal) : ['Crocioni Stefano', 'Ballini Paolo'];
+  return nomi;
+}
 function squadra(c) {
   var p = pers(), o = [];
   (p.persone || []).forEach(function (x) { if (c.sq.dip.indexOf(x.id) >= 0) o.push({ nome: x.nome, mansione: x.mansione || '', tipo: 'Dipendente' }); });
@@ -408,7 +421,7 @@ function tSq(c) {
   var p = pers(), A = arch(), h = '', nomi = (p.persone || []).map(function (x) { return x.nome; }); ((A.legali && A.legali.persone) || []).forEach(function (x) { if (x.nome && nomi.indexOf(x.nome) < 0) nomi.push(x.nome); });
   h += '<div class="p-box"><h3>Impresa esecutrice</h3><p class="muted" style="margin-top:0">Presi da Archivio Ditta; correggili se serve.</p><div class="p-grid">' + [['ragione', 'Ragione sociale'], ['sede', 'Sede legale'], ['piva', 'Partita IVA'], ['cf', 'Codice fiscale'], ['tel', 'Telefono'], ['pec', 'PEC'], ['inps', 'Posizione INPS'], ['inail', 'Posizione INAIL'], ['cassa', 'Cassa Edile'], ['ccnl', 'CCNL']].map(function (f) { return campo(f[1], 'impresa.' + f[0], c.impresa[f[0]]); }).join('') + '</div><button class="btn sm sec2" data-act="rileggi">Rileggi da Archivio Ditta</button></div>';
   h += '<datalist id="nomi">' + nomi.map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>';
-  h += '<div class="p-box"><h3>Figure della sicurezza</h3><div class="p-grid">' + [['datore', 'Datore di lavoro'], ['rspp', 'RSPP'], ['rls', 'RLS'], ['medico', 'Medico competente'], ['dt', 'Direttore tecnico di cantiere'], ['capocantiere', 'Capocantiere / preposto'], ['ps', 'Addetti primo soccorso'], ['antincendio', 'Addetti antincendio ed evacuazione']].map(function (f) { return '<label>' + f[1] + '<select data-fill="ruoli.' + f[0] + '"><option value="">Scegli dall\'elenco…</option>' + nomi.map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('') + '</select><input data-p="ruoli.' + f[0] + '" placeholder="oppure scrivi il nome" value="' + esc(c.ruoli[f[0]]) + '"></label>'; }).join('') + '</div></div>';
+  h += '<div class="p-box"><h3>Figure della sicurezza</h3><div class="p-grid">' + [['datore', 'Datore di lavoro'], ['rspp', 'RSPP'], ['rls', 'RLS'], ['medico', 'Medico competente'], ['dt', 'Direttore tecnico di cantiere'], ['capocantiere', 'Capocantiere / preposto'], ['ps', 'Addetti primo soccorso'], ['antincendio', 'Addetti antincendio ed evacuazione']].map(function (f) { var op = opzRuolo(f[0], nomi), multi = ['datore', 'dt', 'ps', 'antincendio', 'rls'].indexOf(f[0]) >= 0; return '<label>' + f[1] + (multi ? ' <span class="muted">(puoi sceglierne più di uno)</span>' : '') + '<select data-fill="ruoli.' + f[0] + '"' + (multi ? ' data-multi="1"' : '') + '><option value="">Scegli dall\'elenco…</option>' + (multi && op.length > 1 ? '<option value="__tutti__">» Tutti questi «</option>' : '') + op.map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('') + '</select><input data-p="ruoli.' + f[0] + '" placeholder="oppure scrivi il nome" value="' + esc(c.ruoli[f[0]]) + '"></label>'; }).join('') + '</div></div>';
   function lista(t, arr, k, nm) { return '<div class="p-box"><h3>' + t + '</h3>' + (arr.length ? '<div class="p-chk">' + arr.map(function (x) { return '<label><input type="checkbox" data-sq="' + k + '" value="' + esc(x.id) + '"' + (c.sq[k].indexOf(x.id) >= 0 ? ' checked' : '') + '>' + esc(nm(x)) + '</label>'; }).join('') + '</div>' : '<p class="muted" style="margin:0">Nessuno in Personale.</p>') + '</div>'; }
   h += lista('Dipendenti presenti in questo cantiere', p.persone, 'dip', function (x) { return x.nome + (x.mansione ? ' – ' + x.mansione : ''); });
   h += lista('Lavoratori autonomi', p.autonomi, 'aut', function (x) { return x.nome || x.ditta; });
@@ -661,7 +674,7 @@ document.addEventListener('click', function (ev) {
 document.addEventListener('change', function (ev) {
   var t = ev.target;
   if (t.id === 'fpsc' || t.id === 'fstile') { var f = t.files && t.files[0]; t.value = ''; if (f) { if (t.id === 'fpsc') leggiPsc(cur(), f); else leggiStile(f); } return; }
-  if (t.dataset && t.dataset.fill) { var c3 = cur(); if (t.value) { var cur0 = String(getp(c3, t.dataset.fill) || ''); setp(c3, t.dataset.fill, t.value); save(); var inp = t.parentNode.querySelector('input'); if (inp) inp.value = t.value; t.value = ''; } return; }
+  if (t.dataset && t.dataset.fill) { var c3 = cur(); if (t.value) { var cur0 = String(getp(c3, t.dataset.fill) || ''), nv = t.value; if (nv === '__tutti__') nv = Array.prototype.slice.call(t.options).map(function (o) { return o.value; }).filter(function (v) { return v && v !== '__tutti__'; }).join(', '); else if (t.dataset.multi && cur0) { nv = cur0.split(/\s*,\s*/).indexOf(nv) >= 0 ? cur0 : cur0 + ', ' + nv; } setp(c3, t.dataset.fill, nv); save(); var inp = t.parentNode.querySelector('input'); if (inp) inp.value = nv; t.value = ''; } return; }
   if (t.dataset && t.dataset.sq) { var c = cur(), arr = c.sq[t.dataset.sq], i = arr.indexOf(t.value); if (t.checked && i < 0) arr.push(t.value); if (!t.checked && i >= 0) arr.splice(i, 1); save(); return; }
   if (t.dataset && t.dataset.p) { var c2 = cur(); if (c2) { setp(c2, t.dataset.p, t.value); save(); if (t.dataset.p === 'nome') { var h = $('.dhead h1'); if (h) h.textContent = t.value || 'Nuovo cantiere'; } } }
 });
