@@ -72,7 +72,7 @@ function aggiornaAlert() {
       return { t: x.s.nome + ' – ' + (x.d.tipo || 'Documento'), s: x.st, g: giorniTxt(x.d), d: x.d.scadenza };
     });
     var oggi = new Date().toISOString().slice(0, 10);
-    ['aut', 'dit'].forEach(function (t) { lista(t).forEach(function (s) { essMancanti(t, s).forEach(function (n) { items.push({ t: s.nome + ' – manca ' + n, s: 'urgente', g: 'documento mancante', d: oggi }); }); }); });
+    ['aut', 'dit'].forEach(function (t) { lista(t).forEach(function (s) { essMancanti(t, s).forEach(function (n) { items.push({ t: s.nome + ' – manca ' + n, s: 'scaduto', g: 'documento mancante', d: oggi }); }); }); });
     localStorage.setItem('piattaforma_alert_esterni', JSON.stringify({ n: tutti().length, items: items, ts: Date.now() }));
   } catch (e) { }
 }
@@ -104,7 +104,7 @@ function barra(tab) { return C().barra(tab); }
 function rigaSogg(t, s) {
   var r = riep(s, t);
   return '<div class="row ' + r.cls + '" data-act="esapri" data-v="' + t + ':' + esc(s.id) + '" style="cursor:pointer"><div class="bar"></div><div class="rmain"><div class="rt">' + esc(s.nome) + '</div><div class="rs">' +
-    esc([s.ditta, s.referente, s.piva ? 'P.IVA ' + s.piva : '', s.telefono].filter(Boolean).join(' · ') || '—') + '</div></div><div class="rd"><span>' + esc(r.txt) + '</span></div></div>';
+    esc([s.ditta, s.referente, s.piva ? 'P.IVA ' + s.piva : '', s.telefono].filter(Boolean).join(' · ') || '—') + '</div></div><div class="rd"><span>' + esc(r.txt).replace(/(Mancano?: [^·]*)/, '<b style="color:#ff5c5c">$1</b>') + '</span></div></div>';
 }
 function render(tab) {
   aggiornaAlert();
@@ -156,10 +156,10 @@ function renderScheda() {
     '<button class="btn" data-act="dnuovo" data-v="' + sv + '">+ Documento</button>' + (cart ? '' : '<button class="btn sec2" data-act="cnuova" data-v="' + sv + '">+ Cartella</button>') + '<button class="btn sec2" data-act="espdf" data-v="' + sv + '">Scarica PDF</button></div>' +
     '<p class="muted small" style="margin:-4px 0 12px">' + (t === 'aut' ? 'Lavoratore autonomo' + (s.ditta ? ' · ditta ' + esc(s.ditta) : '') : 'Ditta esterna' + (s.referente ? ' · ' + esc(s.referente) : '')) + ' · ' + docs.length + (docs.length === 1 ? ' documento' : ' documenti') + (tot.sc ? ' · <b style="color:#ff8f8f">' + tot.sc + ' scaduti</b>' : '') + (tot.ur ? ' · <b style="color:#ffb066">' + tot.ur + ' in scadenza</b>' : '') + '</p>';
   var man = mancanti(t, s), prob = docs.filter(function (d) { var z = stato(d); return z === 'scaduto' || z === 'urgente'; }).sort(function (x, y) { return C().days(x.scadenza) - C().days(y.scadenza); });
-  if (man.length) h += '<div class="banner amb" style="margin-bottom:12px"><div class="bt">Manca il documento in ' + (man.length === 1 ? 'questa cartella' : 'queste ' + man.length + ' cartelle') + '<small>' + esc(man.join(', ')) + '</small></div></div><div class="bar-actions" style="margin:-4px 0 12px">' + man.map(function (x) { return '<button class="btn sm sec2" data-act="dcart" data-v="' + sv + '" data-id="' + esc(x) + '">+ ' + esc(x) + '</button>'; }).join('') + '</div>';
+  if (man.length) h += '<div class="banner red" style="margin-bottom:12px"><div class="bt">Manca il documento in ' + (man.length === 1 ? 'questa cartella' : 'queste ' + man.length + ' cartelle') + '<small>' + esc(man.join(', ')) + '</small></div></div><div class="bar-actions" style="margin:-4px 0 12px">' + man.map(function (x) { return '<button class="btn sm sec2" data-act="dcart" data-v="' + sv + '" data-id="' + esc(x) + '">+ ' + esc(x) + '</button>'; }).join('') + '</div>';
   if (prob.length) h += '<div class="banner ' + (prob.some(function (d) { return stato(d) === 'scaduto'; }) ? 'red' : 'org') + '" style="margin-bottom:12px"><div class="bt">Scadenze da controllare (' + prob.length + ')<small>' + prob.slice(0, 6).map(function (d) { return esc((d.cartella ? d.cartella + ': ' : '') + (d.tipo || 'Documento') + ' – ' + giorniTxt(d)); }).join('<br>') + (prob.length > 6 ? '<br>…e altre ' + (prob.length - 6) : '') + '</small></div></div>';
   var rich = richiesti(t, s);
-  if (!cart && rich.length) h += '<div class="box"><h3 style="margin:0 0 8px">Documenti da richiedere (' + rich.length + ')</h3><ul style="margin:0 0 10px;padding-left:18px">' + rich.map(function (r) { return '<li>' + esc(r.t) + ' <span class="muted small">– ' + esc(r.m) + '</span></li>'; }).join('') + '</ul><p class="muted small" style="margin:0 0 10px">' + (s.comm_email ? 'Commercialista: ' + esc((s.comm_nome ? s.comm_nome + ' · ' : '') + s.comm_email) : 'E-mail del commercialista non ancora inserita: la scrivi nella finestra che si apre e resta salvata.') + '</p><button class="btn" data-act="esmail" data-v="' + sv + '">Prepara e-mail al commercialista</button></div>';
+  if (!cart && rich.length) h += '<div class="box"><h3 style="margin:0 0 8px">Documenti da richiedere (' + rich.length + ')</h3><ul style="margin:0 0 10px;padding-left:18px">' + rich.map(function (r) { return '<li>' + esc(r.t) + ' <span class="small" style="' + (r.m === 'documento mancante' ? 'color:#ff5c5c;font-weight:700' : 'color:#aab6dd') + '">– ' + esc(r.m) + '</span></li>'; }).join('') + '</ul><p class="muted small" style="margin:0 0 10px">' + (s.comm_email ? 'Commercialista: ' + esc((s.comm_nome ? s.comm_nome + ' · ' : '') + s.comm_email) : 'E-mail del commercialista non ancora inserita: la scrivi nella finestra che si apre e resta salvata.') + '</p><button class="btn" data-act="esmail" data-v="' + sv + '">Prepara e-mail al commercialista</button></div>';
   if (!cart) {
     h += '<div class="box"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><h3 style="margin:0;flex:1">Dati</h3><button class="btn sm sec2" data-act="esmod" data-v="' + sv + '">Modifica dati</button></div>' +
       (T.campi.some(function (c) { return valCampo(c, s); }) ? '<dl class="dl">' + T.campi.map(kv).join('') + '</dl>' : '<p class="muted small">Nessun dato inserito.</p>') + '</div>';
