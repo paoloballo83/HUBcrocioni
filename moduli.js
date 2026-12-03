@@ -12,5 +12,7 @@ window.MODULI = [
   { id: 'personale', nome: 'Personale', desc: 'Schede operai e attestati', url: 'personale.html',
     icon: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5.5a3 3 0 010 5.7M18 14.5c1.7.7 3 2.5 3 5.5"/>' },
   { id: 'esterni', nome: 'Scadenze ditte esterne', desc: 'Documenti di autonomi e ditte esterne', url: 'personale.html?v=esterni',
-    icon: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 012-2h2a2 2 0 012 2v2M3 13h18"/>' }
+    icon: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 012-2h2a2 2 0 012 2v2M3 13h18"/>' },
+  { id: 'whatsapp', nome: 'WhatsApp Web', desc: 'Apri WhatsApp e allega i documenti', url: 'https://web.whatsapp.com/', blank: 1, solo: 'paoloballo83@gmail.com', cls: 'wa-mod',
+    icon: '<path d="M4 20l1.2-4A8 8 0 1 1 8.200 18.800z"/><path d="M9 9.500c0 3 2.500 5.500 5.500 5.500l1-1.500-2-1-.8.800c-1-.4-1.800-1.200-2.200-2.200l.8-.8-1-2z"/>' }
 ];

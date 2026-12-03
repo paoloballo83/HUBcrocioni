@@ -165,7 +165,7 @@ function avvia(accesso) {
     });
   }).then(function (u) {
     if (!u) { S.stato = 'spento'; lsSet('sync_on', '0'); mostra('spento'); return; }
-    S.utente = u.email || ''; lsSet('sync_user', S.utente); S.stato = 'attivo'; lsSet('sync_on', '1'); mostra('collego');
+    var prevU = ls('sync_user'); S.utente = u.email || ''; lsSet('sync_user', S.utente); if (prevU !== S.utente && /(index\.html|\/)$/.test(location.pathname)) setTimeout(function () { location.reload(); }, 400); S.stato = 'attivo'; lsSet('sync_on', '1'); mostra('collego');
     return primoAllineamento().then(function () { mostra('ok'); });
   }).catch(function (e) { S.stato = 'spento'; mostra('errore', (e && e.code === 'permission-denied') || /permission/i.test(String(e && e.message)) ? 'Questo account non è autorizzato: aggiungi la sua e-mail nelle regole di Firestore.' : 'Impossibile collegarsi: controlla la connessione.'); });
 }

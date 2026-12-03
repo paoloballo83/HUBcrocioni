@@ -4,10 +4,11 @@ function saluto() { var h = new Date().getHours(); return h >= 5 && h < 13 ? 'Bu
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function leggi(id) { try { return JSON.parse(localStorage.getItem('piattaforma_alert_' + id)) || { items: [] }; } catch (e) { return { items: [] }; } }
   var alerts = [];
-  var mods = window.MODULI.filter(function (m) { return !(m.id === 'pos' && localStorage.getItem('sync_nopos') === '1'); }).map(function (m) {
+  var utenteSync = (localStorage.getItem('sync_user') || '').toLowerCase();
+  var mods = window.MODULI.filter(function (m) { return !(m.id === 'pos' && localStorage.getItem('sync_nopos') === '1') && !(m.solo && utenteSync !== m.solo); }).map(function (m) {
     var a = leggi(m.id), items = (a.items || []).map(function (i) { i.m = m; return i; });
     alerts = alerts.concat(items);
-    return '<a class="mod' + (m.cls ? ' ' + m.cls : '') + (m.presto ? ' soon' : '') + '"' + (m.url ? ' href="' + esc(m.url) + '"' : '') + '>' +
+    return '<a class="mod' + (m.cls ? ' ' + m.cls : '') + (m.presto ? ' soon' : '') + '"' + (m.url ? ' href="' + esc(m.url) + '"' + (m.blank ? ' target="_blank" rel="noopener"' : '') : '') + '>' +
       (items.length ? '<span class="badge">' + items.length + '</span>' : '') +
       '<svg viewBox="0 0 24 24" aria-hidden="true">' + m.icon + '</svg><div><b>' + esc(m.nome) + '</b><small>' + (m.presto ? 'In arrivo' : esc(m.desc)) + '</small></div></a>';
   }).join('');
