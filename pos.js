@@ -409,7 +409,93 @@ function loadScript(src) { return new Promise(function (ok, ko) { var s = docume
 function jsPdf() { return window.jspdf ? Promise.resolve() : loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'); }
 function pdfLib() { return window.PDFLib ? Promise.resolve() : loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js'); }
 function logoData() { return fetch('logo.png').then(function (r) { return r.blob(); }).then(function (b) { return new Promise(function (ok) { var im = new Image(), u = URL.createObjectURL(b); im.onload = function () { var cv = document.createElement('canvas'), k = Math.min(1, 300 / im.width); cv.width = im.width * k; cv.height = im.height * k; var x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.drawImage(im, 0, 0, cv.width, cv.height); ok({ d: cv.toDataURL('image/jpeg', .8), w: cv.width, h: cv.height }); URL.revokeObjectURL(u); }; im.onerror = function () { ok(null); }; im.src = u; }); }).catch(function () { return null; }); }
+/* ---- PDF in stile CerTus (usa solo le lavorazioni del PSC) ---- */
+function creaPdfCertus(c) {
+  return jsPdf().then(function () {
+    var a = c.psc.e.certus, o = c.psc.e.opera, im = c.impresa, R = c.ruoli || {}, lib = P.lib || { attrezzi: {}, macchine: {}, rischi: {} };
+    var doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true }), L = 18, W = 174, y = 22, indice = [];
+    var titolo = (o.descrizione || c.nome || '').replace(/\s+/g, ' ').trim();
+    var K = function (s) { return String(s || '').toLowerCase().replace(/\s+/g, ' ').trim(); };
+    function np() { doc.addPage(); y = 22; }
+    function tx(t, sz, st, ind, col, al) { doc.setFont('times', st || 'normal'); doc.setFontSize(sz); doc.setTextColor.apply(doc, col || [0, 0, 0]); doc.splitTextToSize(String(t || ''), W - (ind || 0)).forEach(function (l) { if (y > 270) np(); doc.text(l, L + (ind || 0), y, al ? { align: al } : undefined); y += sz * 0.42 + 1.2; }); }
+    function sp(n) { y += n; }
+    function ensure(h) { if (y + h > 270) np(); }
+    function barra(t, fill, ink, sz) { ensure(14); doc.setFillColor.apply(doc, fill); doc.rect(L, y - 5.5, W, 8, 'F'); doc.setFont('times', 'bold'); doc.setFontSize(sz || 13); doc.setTextColor.apply(doc, ink); doc.text(doc.splitTextToSize(t, W - 4)[0], L + 2, y); y += 8; doc.setTextColor(0); }
+    function cap(t, voce) { ensure(30); if (voce !== false) indice.push([t, doc.getNumberOfPages()]); doc.setFillColor(215, 215, 215); doc.rect(L, y - 6, W, 9, 'F'); doc.setFont('times', 'bold'); doc.setFontSize(15); doc.setTextColor(0); doc.text(t, L + W / 2, y, { align: 'center' }); y += 10; }
+    function lab(t) { tx(t, 10.5, 'bold'); }
+    function lista(arr, n) { arr.forEach(function (x, i) { tx((n ? (i + 1) + ')  ' : '•  ') + x, 10, 'normal', 4); }); }
+    function sott(t) { ensure(12); sp(1); tx(t, 11, 'bold', 0, [20, 40, 120]); }
+    // copertina
+    doc.setDrawColor(0); doc.setLineWidth(0.4); doc.rect(14, 14, 182, 262); doc.setFillColor(255, 255, 0); doc.rect(14.4, 78, 38, 150, 'F');
+    doc.setFont('times', 'bold'); doc.setFontSize(17); doc.setTextColor(20, 70, 190); doc.text('Comune di ' + ((a.intestazione.cantiere || '').match(/,\s*([^()]+)\(/) || [0, 'Macerata'])[1].trim(), 58, 28); doc.setFont('times', 'normal'); doc.setFontSize(13); doc.text('Provincia di ' + (((a.intestazione.cantiere || '').match(/\(([A-Z]{2})\)/) || [0, 'MC'])[1]), 58, 35);
+    doc.setFont('times', 'bold'); doc.setFontSize(30); doc.setTextColor(130, 0, 20); doc.text('PIANO OPERATIVO', 124, 100, { align: 'center' }); doc.text('DI SICUREZZA', 124, 114, { align: 'center' });
+    doc.setFontSize(9); doc.setFont('times', 'normal'); doc.setTextColor(20, 70, 190); doc.text('(Allegato XV, art. 89 e art. 96 del D.Lgs. 9 aprile 2008, n. 81 e s.m.i.)', 124, 124, { align: 'center' }); doc.text('(D.Lgs. 3 agosto 2009, n. 106)', 124, 128, { align: 'center' });
+    doc.setTextColor(0); var yy = 150;
+    [['OGGETTO:', titolo], ['COMMITTENTE:', o.committente], ['CANTIERE:', a.intestazione.cantiere || o.indirizzo]].forEach(function (r) { doc.setFont('times', 'bold'); doc.setFontSize(9); doc.setTextColor(130, 0, 20); doc.text(r[0], 53, yy, { align: 'right' }); doc.setTextColor(0); doc.setFont('times', 'normal'); var ls = doc.splitTextToSize(r[1] || '', 135); doc.text(ls, 56, yy); yy += ls.length * 4 + 6; });
+    doc.setFontSize(8); doc.text(fmt(new Date().toISOString().slice(0, 10)), 56, yy + 4);
+    doc.setFont('times', 'bold'); doc.text("L'Impresa", 150, 200); doc.setFont('times', 'normal'); doc.text('(' + im.ragione + (im.datore ? ' - ' + im.datore : '') + ')', 110, 208); doc.text('per presa visione', 150, 222); doc.setFont('times', 'bold'); doc.text('Il Coordinatore della Sicurezza', 150, 227, { align: 'center' }); doc.setFont('times', 'normal');
+    doc.line(100, 241, 190, 241); doc.setFontSize(7.5); doc.text('(' + (o.cse || '') + ')', 145, 245, { align: 'center' });
+    doc.setFont('times', 'bold'); doc.setFontSize(10); doc.setTextColor(20, 70, 190); doc.text(im.ragione.toUpperCase(), 56, 258); doc.setFont('times', 'normal'); doc.setFontSize(8); doc.setTextColor(0); doc.text([im.sede, 'P.IVA ' + im.piva + (im.tel ? ' - Tel. ' + im.tel : ''), im.email ? 'E-mail: ' + im.email : '', im.pec ? 'PEC: ' + im.pec : ''].filter(Boolean), 56, 263);
+    np(); var pagIndice = doc.getNumberOfPages();
+    np();
+    // 1 lavoro / committente / responsabili
+    cap('Dati generali del cantiere');
+    lab('Lavoro'); [['Natura dell\'opera', a.lavoro['Natura dell\'Opera']], ['Oggetto', titolo], ['Titolo abilitativo', a.lavoro['Titolo abilitativo']], ['Importo dei lavori', a.lavoro['Importo presunto dei Lavori']], ['Numero imprese', a.lavoro['Numero imprese in cantiere']], ['Lavoratori autonomi', a.lavoro['Numero di lavoratori autonomi']], ['Entità presunta', a.lavoro['Entità presunta del lavoro']], ['Inizio lavori', a.lavoro['Data inizio lavori']], ['Indirizzo cantiere', o.indirizzo]].forEach(function (r) { if (r[1]) tx(r[0] + ': ' + r[1], 10, 'normal', 4); });
+    sp(2); lab('Committente'); Object.keys(a.committente).forEach(function (k) { if (a.committente[k] && !/^DATI|^nella/.test(k)) tx(k + ': ' + a.committente[k], 10, 'normal', 4); });
+    sp(2); lab('Responsabili'); var RL = { progettista: 'Progettista', dl: 'Direttore dei lavori', rl: 'Responsabile dei lavori', csp: 'Coordinatore per la progettazione', cse: 'Coordinatore per l\'esecuzione' };
+    Object.keys(RL).forEach(function (k) { var r = a.responsabili[k]; if (!r) return; tx(RL[k] + ': ' + (r['Nome e Cognome'] || '') + (r.Qualifica ? ' (' + r.Qualifica + ')' : ''), 10, 'bold', 4); ['Indirizzo', 'Telefono / Fax', 'Indirizzo e-mail'].forEach(function (f) { if (r[f]) tx(f + ': ' + r[f], 9.5, 'normal', 8); }); });
+    sp(4); cap('Dati identificativi dell\'impresa esecutrice');
+    [['Ragione sociale', im.ragione], ['Sede legale', im.sede], ['Partita IVA', im.piva], ['Codice fiscale', im.cf], ['Telefono', im.tel], ['E-mail', im.email], ['PEC', im.pec], ['Posizione INPS', im.inps], ['Posizione INAIL', im.inail], ['Cassa Edile', im.cassa], ['CCNL', im.ccnl], ['Datore di lavoro', im.datore]].forEach(function (r) { if (r[1]) tx(r[0] + ': ' + r[1], 10, 'normal', 4); });
+    sp(2); lab('Figure della sicurezza dell\'impresa'); [['Datore di lavoro', R.datore], ['RSPP', R.rspp], ['RLS', R.rls], ['Medico competente', R.medico], ['Direttore tecnico', R.dt], ['Capocantiere / preposto', R.capocantiere], ['Addetto primo soccorso', R.ps], ['Addetto antincendio', R.antincendio]].forEach(function (r) { if (r[1]) tx(r[0] + ': ' + r[1], 10, 'normal', 4); });
+    sp(3); lab('Lavoratori presenti in cantiere'); squadra(c).forEach(function (s) { tx(s.nome + ' – ' + s.tipo + (s.mansione ? ' – ' + s.mansione : ''), 10, 'normal', 4); });
+    if (c.sez.b) { np(); cap('Specifiche mansioni inerenti la sicurezza'); tx('(punto 3.2.1, lettera b, Allegato XV del D.Lgs. 81/2008 e s.m.i.)', 9, 'italic', 0); sp(2); String(c.sez.b).split('\n').forEach(function (l) { if (!l.trim()) sp(1.5); else tx(l.replace(/^- /, '•  '), 10, /^[A-ZÀ-Ú][^.]{3,60}:$/.test(l) ? 'bold' : 'normal'); }); }
+    if (c.sez.c) { np(); cap('Descrizione dell\'attività di cantiere, organizzazione e turni'); String(c.sez.c).split('\n').forEach(function (l) { if (!l.trim()) sp(1.5); else tx(l.replace(/^- /, '•  '), 10); }); }
+    // elenco lavorazioni
+    np(); cap('Elenco delle lavorazioni'); a.lavorazioni.forEach(function (l, i) { tx((i + 1) + ')  ' + l.nome.trim(), 10.5, 'normal', 2); });
+    // schede lavorazione
+    np(); cap('Schede delle lavorazioni');
+    var usati = {};
+    a.lavorazioni.forEach(function (l) {
+      ensure(60); barra(l.nome.trim(), [20, 70, 190], [255, 255, 255], 12); sp(1); if (l.descr) tx(l.descr, 9.5, 'italic'); sp(1);
+      if (l.lavoratori && l.lavoratori.length) { lab('Lavoratori impegnati:'); lista(l.lavoratori, 1); }
+      lab('Misure Preventive e Protettive, aggiuntive a quelle del PSC, riportate nell\'apposito capitolo:'); if (l.dpi) tx('DPI' + (l.dpiTitolo ? ' (' + l.dpiTitolo + ')' : '') + ': devono essere forniti: ' + l.dpi, 9.5, 'italic', 4);
+      if (l.rischiLav && l.rischiLav.length) { lab('Rischi a cui è esposto il lavoratore:'); lista(l.rischiLav, 1); }
+      if (l.macchineAttrezzi && l.macchineAttrezzi.length) { lab('Attrezzi e macchine utilizzati:'); lista(l.macchineAttrezzi, 1); l.macchineAttrezzi.forEach(function (m) { usati[K(m)] = 1; }); }
+      if (l.rischiMA) { lab('Rischi generati dall\'uso di macchine e attrezzi:'); tx(l.rischiMA, 9.5); }
+      sp(4);
+    });
+    // rischi e misure (solo quelli delle lavorazioni del PSC)
+    var nomiL = a.lavorazioni.map(function (l) { return K(l.nome); });
+    np(); cap('Rischi individuati nelle lavorazioni e misure preventive e protettive');
+    Object.keys(lib.rischi).forEach(function (k) {
+      var r = lib.rischi[k], gr = r.gruppi.filter(function (g) { return g.lavorazioni.some(function (n) { return nomiL.some(function (m) { return m === K(n) || m.indexOf(K(n)) >= 0 || K(n).indexOf(m) >= 0; }); }) || (!g.lavorazioni.length); });
+      if (!gr.length) return; ensure(30); sott('RISCHIO: "' + r.rischio + '"');
+      gr.forEach(function (g) {
+        var ln = g.lavorazioni.concat(g.macchine || [], g.attrezzi || []); if (ln.length) tx('Nelle lavorazioni: ' + ln.join('; '), 9.5, 'bold', 2);
+        (g.blocchi || []).forEach(function (b) { if (b.tipo) tx(b.tipo + (b.extra ? ': ' + b.extra : ''), 9.5, 'bold', 4); (b.voci || []).forEach(function (v) { tx((v.titolo ? v.titolo + '. ' : '') + v.testo, 9.5, 'normal', 6); }); });
+        sp(1);
+      });
+    });
+    // schede attrezzi e macchine (libreria fissa) — solo quelle usate
+    function schedeDi(tipo, titolo) {
+      var els = Object.keys(lib[tipo]).map(function (k) { return lib[tipo][k]; }).filter(function (s) { return usati[K(s.nome)]; }); if (!els.length) return;
+      np(); cap(titolo);
+      els.forEach(function (s) { ensure(40); barra(s.nome, [235, 235, 235], [0, 0, 0], 12); tx(s.descr, 9.5, 'italic'); sp(1); if (s.rischi.length) { lab('Rischi generati dall\'uso:'); lista(s.rischi, 1); } lab('Misure preventive e protettive:'); tx(s.misure.join(' ').replace(/\s+/g, ' '), 9.5, 'normal', 4); sp(4); });
+    }
+    schedeDi('attrezzi', 'Attrezzature utilizzate nelle lavorazioni'); schedeDi('macchine', 'Macchine utilizzate nelle lavorazioni');
+    if (a.potenza.length) { np(); cap('Potenza sonora attrezzature e macchine'); tx('(art. 190, D.Lgs. 81/2008 e s.m.i.)', 9, 'italic'); sp(1); a.potenza.forEach(function (p) { tx(p.testo + ' — ' + p.db.toFixed(1) + ' dB(A) — scheda ' + p.scheda, 9.5, 'normal', 2); }); }
+    // sezioni scritte (d,e,g,h,i,l)
+    [['d', 'Ponteggi, opere provvisionali, macchine e impianti utilizzati'], ['e', 'Sostanze e preparati pericolosi'], ['g', 'Misure preventive e protettive integrative rispetto al PSC'], ['h', 'Procedure complementari e di dettaglio richieste dal PSC'], ['i', 'Dispositivi di protezione individuale'], ['l', 'Documentazione su informazione e formazione dei lavoratori']].forEach(function (s) {
+      if (!c.sez[s[0]]) return; np(); cap(s[1]); String(c.sez[s[0]]).split('\n').forEach(function (l) { if (!l.trim()) sp(1.5); else tx(l.replace(/^- /, '•  '), 10); });
+    });
+    // indice
+    doc.setPage(pagIndice); y = 24; cap('INDICE', false); indice.forEach(function (x) { doc.setFont('times', 'normal'); doc.setFontSize(11); doc.setTextColor(0); doc.text(doc.splitTextToSize(x[0], W - 20)[0], L, y); doc.text(String(x[1]), L + W, y, { align: 'right' }); y += 7; });
+    var n = doc.getNumberOfPages(); for (var i = 2; i <= n; i++) { doc.setPage(i); doc.setDrawColor(120); doc.setLineWidth(0.2); doc.line(L, 280, L + W, 280); doc.setFont('times', 'italic'); doc.setFontSize(7.5); doc.setTextColor(60); doc.text(doc.splitTextToSize('POS – ' + titolo, W - 20)[0].toUpperCase(), L + W / 2, 284, { align: 'center' }); doc.text('Pag. ' + i, L + W, 288, { align: 'right' }); }
+    return doc.output('arraybuffer');
+  });
+}
 function creaPdf(c) {
+  if (c.psc && c.psc.e && c.psc.e.certus) return creaPdfCertus(c);
   return Promise.all([jsPdf(), logoData()]).then(function (r) {
     var lg = r[1], doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true }), L = 18, W = 174, y = 20, o = c.psc ? c.psc.e.opera : {};
     function np() { doc.addPage(); y = 20; }
