@@ -41,3 +41,13 @@ function saluto() { var h = new Date().getHours(); return h >= 5 && h < 13 ? 'Bu
     }
   } catch (e) { }
 })();
+
+/* tornando alla Home (da un'altra pagina o scheda) rilegge gli avvisi aggiornati */
+(function () {
+  var nascosta = 0;
+  window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { nascosta = Date.now(); return; }
+    var a = document.activeElement; if (nascosta && Date.now() - nascosta > 3000 && !(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) location.reload();
+  });
+})();
