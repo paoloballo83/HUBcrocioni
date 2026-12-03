@@ -387,7 +387,7 @@ function reg() {
     ricostruisci(); ui.mail = { f: f, s: s, sel: sel };
   };
   function datiMail() { var f = ui.mail && ui.mail.f; if (!f || !document.body.contains(f)) return null; var e = f.elements.ce.value.trim(); return { to: e, da: f.elements.da.value.trim(), su: f.elements.og.value, tx: f.elements.tx.value }; }
-  function segna(via) { var u = ui.mail; if (!u || !u.s) return; u.s.ult_mail = { t: new Date().toISOString(), via: via, docs: u.sel().map(function (r) { return r.t; }) }; C().save(); aggiornaAlert(); }
+  function segna(via) { var u = ui.mail; if (!u || !u.s) return; u.s.ult_mail = { t: new Date().toISOString(), via: via, docs: u.sel().map(function (r) { return r.t; }) }; C().save(); aggiornaAlert(); C().closeModal(); C().toast('Segnato: mail inviata oggi'); if (V) renderScheda(); }
   A.esmwa = function () {
     var m = datiMail(); if (!m) return; var f = ui.mail.f, n = String(f.elements.wa ? f.elements.wa.value : '').replace(/\D+/g, '');
     if (n.indexOf('00') === 0) n = n.slice(2); if (n.length === 10 && n.charAt(0) === '3') n = '39' + n;
