@@ -5,7 +5,7 @@ function saluto() { var h = new Date().getHours(); return h >= 5 && h < 13 ? 'Bu
   function leggi(id) { try { return JSON.parse(localStorage.getItem('piattaforma_alert_' + id)) || { items: [] }; } catch (e) { return { items: [] }; } }
   var alerts = [];
   var utenteSync = (localStorage.getItem('sync_user') || '').toLowerCase();
-  var mods = window.MODULI.filter(function (m) { return !(m.id === 'pos' && localStorage.getItem('sync_nopos') === '1') && !(m.solo && utenteSync !== m.solo); }).map(function (m) {
+  var mods = window.MODULI.filter(function (m) { return !(m.id === 'pos' && localStorage.getItem('sync_nopos') === '1') && m.id !== 'whatsapp'; }).map(function (m) {
     var a = leggi(m.id), items = (a.items || []).map(function (i) { i.m = m; return i; });
     alerts = alerts.concat(items);
     return '<a class="mod' + (m.cls ? ' ' + m.cls : '') + (m.presto ? ' soon' : '') + '"' + (m.url ? ' href="' + esc(m.url) + '"' + (m.blank ? ' target="_blank" rel="noopener"' : '') : '') + '>' +
@@ -16,7 +16,7 @@ function saluto() { var h = new Date().getHours(); return h >= 5 && h < 13 ? 'Bu
   var altri = alerts.filter(function (i) { return i.m.id !== 'archivio' && i.m.id !== 'attestati'; });
   var al2 = altri.length ? altri.map(function (i) { return '<a class="alert ' + esc(i.s) + '" href="' + esc(i.u || i.m.url) + '"><div class="am"><div class="at">' + esc(i.t) + '</div><div class="as">' + esc(i.m.nome) + '</div></div><span class="pill ' + (i.s === 'scaduto' ? 'red' : 'org') + '">' + esc(i.g) + '</span></a>'; }).join('') : '';
   document.getElementById('main').innerHTML =
-    '<div class="hero"><img src="logo.png" alt="Edilizia Crocioni"><div><h1>' + saluto() + '</h1><div class="muted">Edilizia Crocioni snc</div></div></div><div id="syncbox"></div>' +
+    '<div class="hero"><img src="logo.png" alt="Edilizia Crocioni"><div><h1>' + saluto() + '</h1><div class="muted">Edilizia Crocioni snc</div></div>' + (utenteSync === 'paoloballo83@gmail.com' ? '<a class="wa-mini" href="https://web.whatsapp.com/" target="_blank" rel="noopener" title="Apri WhatsApp Web" aria-label="Apri WhatsApp Web"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.2-4A8 8 0 1 1 8.200 18.800z"/><path d="M9 9.500c0 3 2.500 5.500 5.500 5.500l1-1.500-2-1-.8.800c-1-.4-1.800-1.200-2.200-2.200l.8-.8-1-2z"/></svg>WhatsApp</a>' : '') + '</div><div id="syncbox"></div>' +
     (al2 ? '<div class="sec"><h2>Altri avvisi</h2>' + al2 + '</div>' : '') +
     '<div class="sec"><h2>Programmi</h2><div class="mods">' + mods + '</div></div>';
   if (window.HubSync) window.HubSync.mostra();

@@ -218,3 +218,5 @@ label{display:block;font-size:13px;color:var(--mut);margin-bottom:11px}
 .row.dropsheet{outline:3px dashed #5b8cff;outline-offset:-3px;background:#1a2550}
 
 .mod.wa-mod{border-color:rgba(37,211,102,.55)}.mod.wa-mod svg{stroke:#25d366}
+
+.hero{position:relative}.wa-mini{position:absolute;top:0;right:0;display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;border:1px solid rgba(37,211,102,.6);background:rgba(37,211,102,.12);color:#7be8a4;font-size:12px;font-weight:700;text-decoration:none}.wa-mini svg{width:15px;height:15px;fill:none;stroke:#25d366;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
