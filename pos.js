@@ -147,6 +147,7 @@ var SEZ = [
   { k: 'a', t: 'a) Dati identificativi dell\'impresa esecutrice', auto: 1 },
   { k: 'b', t: 'b) Mansioni in materia di sicurezza di ciascuna figura' },
   { k: 'c', t: 'c) Descrizione dell\'attività di cantiere, organizzazione e turni di lavoro' },
+  { k: 'lav', t: 'Lavorazioni previste dal PSC e schede di rischio', auto: 1 },
   { k: 'em', t: 'Gestione delle emergenze e pronto soccorso (dal PSC)', auto: 1 },
   { k: 'd', t: 'd) Ponteggi, opere provvisionali, macchine e impianti utilizzati' },
   { k: 'e', t: 'e) Sostanze e preparati pericolosi' },
@@ -192,6 +193,10 @@ function autoTesto(c, k) {
     t.push(''); t.push('FIGURE DELLA SICUREZZA');
     t.push(riga('Responsabile del servizio di prevenzione e protezione (RSPP)', r.rspp)); t.push(riga('Rappresentante dei lavoratori per la sicurezza (RLS)', r.rls)); t.push(riga('Medico competente', r.medico)); t.push(riga('Direttore tecnico di cantiere', r.dt)); t.push(riga('Capocantiere / preposto', r.capocantiere)); t.push(riga('Addetti al primo soccorso', r.ps)); t.push(riga('Addetti antincendio ed evacuazione', r.antincendio));
     var sq = squadra(c); t.push(''); t.push('LAVORATORI IMPIEGATI IN CANTIERE (' + sq.length + ')'); sq.forEach(function (s) { t.push('- ' + s.nome + (s.mansione ? ' – ' + s.mansione : '') + ' (' + s.tipo + ')'); }); if (!sq.length) t.push('[DA COMPLETARE: selezionare i lavoratori nel passo Squadra]');
+  } else if (k === 'lav') {
+    var L = e ? e.lavorazioni : [];
+    if (!L.length) t.push('[DA COMPLETARE: nessuna lavorazione letta dal PSC. Controlla i dati del PSC (passo 1) e aggiungi le lavorazioni]');
+    L.forEach(function (l, i) { t.push((i + 1) + '. ' + l.nome.toUpperCase() + (l.rif ? '  (PSC ' + l.rif + ')' : '')); if (l.rischi.length) { t.push('Rischi:'); l.rischi.forEach(function (x) { t.push('- ' + x); }); } if (l.misure.length) { t.push('Dal PSC:'); l.misure.forEach(function (x) { t.push('- ' + x); }); } if (l.dpi.length) { t.push('DPI:'); l.dpi.forEach(function (x) { t.push('- ' + x); }); } t.push(''); });
   } else if (k === 'em' && e) {
     var m = e.emergenze; t.push(riga('Pronto soccorso', m.pronto_soccorso)); t.push(riga('Ospedale più vicino', m.ospedale)); t.push(riga('Vigili del fuoco', m.vigili_fuoco)); if (m.altri) t.push('Altri numeri utili: ' + m.altri); if (m.procedure) { t.push(''); t.push(m.procedure); }
     t.push(''); t.push('Addetti al primo soccorso: ' + (r.ps || '[DA COMPLETARE]')); t.push('Addetti antincendio ed evacuazione: ' + (r.antincendio || '[DA COMPLETARE]'));
@@ -343,7 +348,7 @@ function tSq(c) {
   return h + '<div class="p-bar"><button class="btn" data-act="tab" data-v="pos">Avanti: redazione →</button></div>';
 }
 function tPos(c) {
-  var h = '<div class="p-bar"><button class="btn" data-act="gentutto">Redigi tutto il POS</button><button class="btn sec2" data-act="tab" data-v="ctl">Vai ai controlli →</button></div><p class="muted">Ogni sezione si può correggere a mano o rigenerare. Dove manca un dato trovi [DA COMPLETARE].</p>';
+  var h = (c.psc && !c.psc.e.lavorazioni.length ? '<div class="p-box" style="border-color:#7a5a22"><b class="p-wa">Nel PSC non risulta nessuna lavorazione.</b><p style="margin:6px 0 0">Il POS parte dalle lavorazioni del PSC: vai al passo 1, «Controlla e correggi i dati», e aggiungile (o rileggi il PSC).</p></div>' : '') + '<div class="p-bar"><button class="btn" data-act="gentutto">Redigi tutto il POS</button><button class="btn sec2" data-act="tab" data-v="ctl">Vai ai controlli →</button></div><p class="muted">Ogni sezione si può correggere a mano o rigenerare. Dove manca un dato trovi [DA COMPLETARE].</p>';
   SEZ.forEach(function (s) { h += '<div class="p-box"><h3>' + esc(s.t) + '</h3><textarea class="p-t" data-p="sez.' + s.k + '" placeholder="(vuota)">' + esc(c.sez[s.k] || '') + '</textarea><div class="p-bar"><button class="btn sm sec2" data-act="gen" data-k="' + s.k + '">' + (c.sez[s.k] ? (s.auto ? 'Aggiorna' : 'Rigenera') : (s.auto ? 'Compila' : 'Redigi')) + '</button></div></div>'; });
   return h;
 }
