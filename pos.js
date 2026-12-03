@@ -317,6 +317,16 @@ function render() {
 }
 function vLista() {
   var h = '<div class="p-hero"><h1>Piano Operativo <span>di Sicurezza</span></h1><p>Carica il PSC del cantiere: il POS viene redatto seguendolo fedelmente e controllato punto per punto sull\'Allegato XV del D.Lgs. 81/2008.</p><button class="btn" data-act="nuovo">+ Nuovo POS</button></div>';
+  h += '<h2 class="p-sec">Come si usa</h2><div class="p-box"><ol style="margin:0;padding-left:20px;line-height:1.6">'
+    + '<li><b>Prima di iniziare</b>: nell\'Archivio Ditta i dati dell\'impresa; in Personale i lavoratori con gli attestati.</li>'
+    + '<li><b>Nuovo POS</b>: premi «+ Nuovo POS».</li>'
+    + '<li><b>Passo 1 – PSC</b>: trascina il PSC (PDF fatto con CerTus). Si legge <b>gratis e senza intelligenza artificiale</b>: cantiere, committente, figure, lavorazioni, rischi, schede attrezzi e macchine. Controlla i dati e correggi se serve.</li>'
+    + '<li><b>Passo 2 – Impresa e squadra</b>: scegli le figure (RSPP, RLS, medico…) e i lavoratori che vanno in cantiere.</li>'
+    + '<li><b>Passo 3 – Redazione</b>: «Redigi tutto il POS» scrive le parti di testo (richiede il credito API); le lavorazioni sono sempre solo quelle del PSC. Ogni sezione si corregge a mano.</li>'
+    + '<li><b>Passo 4 – Controlli e PDF</b>: verifica i requisiti dell\'Allegato XV e scarica il PDF (anche con gli attestati allegati).</li>'
+    + '<li><b>Schede attrezzi e macchine</b>: si raccolgono da sole da ogni PSC caricato e restano sempre le stesse.</li>'
+    + '<li><b>Eliminare</b>: ogni PSC e ogni POS si può cancellare (con conferma).</li></ol>'
+    + '<p class="muted" style="margin:10px 0 0">Se la pagina non mostra le novità: chiudi e riapri l\'app due volte, oppure usa una finestra in incognito.</p></div>';
   h += '<h2 class="p-sec">I tuoi POS</h2>';
   h += P.cantieri.length ? P.cantieri.map(function (c) {
     var n = REQ.filter(function (r) { return r[2](c); }).length;
