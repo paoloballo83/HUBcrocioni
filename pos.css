@@ -42,3 +42,8 @@ textarea.p-t{min-height:260px;resize:vertical;font-size:14.5px;line-height:1.4}
 .mod.pos-mod:before{content:"";position:absolute;left:0;top:0;bottom:0;width:8px;background:repeating-linear-gradient(-45deg,#ff9b21 0 8px,#10172e 8px 16px)}
 .mod.pos-mod svg{stroke:#ff9b21;margin-left:10px;width:38px;height:38px}
 .mod.pos-mod b{font-size:24px;color:#fff;letter-spacing:.6px}
+
+.p-fig{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px}
+.p-chk{display:flex;flex-wrap:wrap;gap:6px 14px;max-height:170px;overflow:auto;margin:8px 0}
+.p-chk .ck{display:flex;align-items:center;gap:6px;font-size:15px;margin:0;width:auto}
+.p-chk .ck input{width:20px;height:20px;margin:0}
