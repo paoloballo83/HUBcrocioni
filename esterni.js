@@ -381,7 +381,10 @@ function reg() {
   };
   function datiMail() { var f = ui.mail && ui.mail.f; if (!f || !document.body.contains(f)) return null; var e = f.elements.ce.value.trim(); return { to: e, da: f.elements.da.value.trim(), su: f.elements.og.value, tx: f.elements.tx.value }; }
   A.esmcopia = function () { var m = datiMail(); if (!m) return; var ok = function () { C().toast('Testo copiato'); }; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(m.tx).then(ok, function () { ui.mail.f.elements.tx.select(); }); else ui.mail.f.elements.tx.select(); };
-  A.esmgmail = function () { var m = datiMail(); if (!m) return; if (!m.to) { C().toast('Scrivi prima l\'e-mail del commercialista'); return; } window.open('https://mail.google.com/mail/?' + (m.da ? 'authuser=' + encodeURIComponent(m.da) + '&' : '') + 'view=cm&fs=1&to=' + encodeURIComponent(m.to) + '&su=' + encodeURIComponent(m.su) + '&body=' + encodeURIComponent(m.tx), '_blank'); };
+  A.esmgmail = function () { var m = datiMail(); if (!m) return; if (!m.to) { C().toast('Scrivi prima l\'e-mail del commercialista'); return; }
+    var comp = 'https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(m.to) + '&su=' + encodeURIComponent(m.su) + '&body=' + encodeURIComponent(m.tx);
+    var url = m.da ? 'https://accounts.google.com/AccountChooser?Email=' + encodeURIComponent(m.da) + '&continue=' + encodeURIComponent(comp) : comp;
+    var w = window.open(url, '_blank'); if (!w) location.href = url; };
   A.esmposta = function () { var m = datiMail(); if (!m) return; if (!m.to) { C().toast('Scrivi prima l\'e-mail del commercialista'); return; } location.href = 'mailto:' + m.to + '?subject=' + encodeURIComponent(m.su) + '&body=' + encodeURIComponent(m.tx); };
 }
 /* trascinare i file ovunque: sulla riga di un lavoratore/ditta, sulla sua scheda, sul modulo del documento */
