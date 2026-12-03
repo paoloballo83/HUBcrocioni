@@ -431,6 +431,6 @@ document.addEventListener('click', function (ev) {
 document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !$('#modal').hidden) closeModal(); });
 window.PersCtx = { go: function (t) { TAB = t; render(); window.scrollTo(0, 0); }, render: render, loadPdfLib: loadPdfLib, logoData: logoData, unisciPdf: unisciPdf, scarica: scarica, pad: pad, get P() { return P; }, save: save, toast: toast, openModal: openModal, closeModal: closeModal, confermaElimina: confermaElimina, esc: esc, uid: uid, fmt: fmt, days: days, arch: arch, barra: barra, ACT: ACT };
 if (window.Esterni) window.Esterni.reg();
-load(); if (window.Esterni) window.Esterni.aggiorna(); render();
+load(); if (window.Esterni) window.Esterni.aggiorna(); render(); if (window.Esterni && window.Esterni.daLink) window.Esterni.daLink();
 if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(function () { });
 })();

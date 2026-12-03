@@ -72,7 +72,7 @@ function aggiornaAlert() {
       return { t: x.s.nome + ' – ' + (x.d.tipo || 'Documento'), s: x.st, g: giorniTxt(x.d), d: x.d.scadenza };
     });
     var oggi = new Date().toISOString().slice(0, 10);
-    ['aut', 'dit'].forEach(function (t) { lista(t).forEach(function (s) { essMancanti(t, s).forEach(function (n) { items.push({ t: s.nome + ' – manca ' + n, s: 'scaduto', g: 'documento mancante', d: oggi }); }); }); });
+    ['aut', 'dit'].forEach(function (t) { lista(t).forEach(function (s) { essMancanti(t, s).forEach(function (n) { items.push({ t: s.nome + ' – manca ' + n, s: 'scaduto', g: 'documento mancante', d: oggi, u: 'personale.html#mail=' + t + ':' + s.id }); }); }); });
     localStorage.setItem('piattaforma_alert_esterni', JSON.stringify({ n: tutti().length, items: items, ts: Date.now() }));
   } catch (e) { }
 }
@@ -409,5 +409,10 @@ window.addEventListener('drop', function (e) {
   var p = tg.v.split(':'), s = trova(p[0], p[1]); if (!s) return;
   ui.ultCart = tg.k === 'riga' ? '' : (tg.cart || ''); formDoc(p[0], s, null); mettiFile();
 });
-window.Esterni = { render: render, reg: reg, aggiorna: aggiornaAlert };
+function daLink() {
+  var m = /#mail=(aut|dit):(.+)$/.exec(decodeURIComponent(location.hash || '')); if (!m) return;
+  var s = trova(m[1], m[2]); try { history.replaceState(null, '', location.pathname + location.search); } catch (x) { }
+  if (!s) return; scheda(m[1], s.id, ''); C().ACT.esmail({ v: m[1] + ':' + s.id });
+}
+window.Esterni = { render: render, reg: reg, aggiorna: aggiornaAlert, daLink: daLink };
 })();

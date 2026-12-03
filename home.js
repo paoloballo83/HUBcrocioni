@@ -13,7 +13,7 @@ function saluto() { var h = new Date().getHours(); return h >= 5 && h < 13 ? 'Bu
   }).join('');
   alerts.sort(function (a, b) { return (a.d || '9') < (b.d || '9') ? -1 : 1; });
   var altri = alerts.filter(function (i) { return i.m.id !== 'archivio' && i.m.id !== 'attestati'; });
-  var al2 = altri.length ? altri.map(function (i) { return '<a class="alert ' + esc(i.s) + '" href="' + esc(i.m.url) + '"><div class="am"><div class="at">' + esc(i.t) + '</div><div class="as">' + esc(i.m.nome) + '</div></div><span class="pill ' + (i.s === 'scaduto' ? 'red' : 'org') + '">' + esc(i.g) + '</span></a>'; }).join('') : '';
+  var al2 = altri.length ? altri.map(function (i) { return '<a class="alert ' + esc(i.s) + '" href="' + esc(i.u || i.m.url) + '"><div class="am"><div class="at">' + esc(i.t) + '</div><div class="as">' + esc(i.m.nome) + '</div></div><span class="pill ' + (i.s === 'scaduto' ? 'red' : 'org') + '">' + esc(i.g) + '</span></a>'; }).join('') : '';
   document.getElementById('main').innerHTML =
     '<div class="hero"><img src="logo.png" alt="Edilizia Crocioni"><div><h1>' + saluto() + '</h1><div class="muted">Edilizia Crocioni snc</div></div></div><div id="syncbox"></div>' +
     (al2 ? '<div class="sec"><h2>Altri avvisi</h2>' + al2 + '</div>' : '') +
