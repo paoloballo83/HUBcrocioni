@@ -7,7 +7,7 @@ function $(s) { return document.querySelector(s); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 function ld(k) { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (e) { return {}; } }
-function load() { P = ld(KEY); P.cantieri = Array.isArray(P.cantieri) ? P.cantieri : []; P.stili = Array.isArray(P.stili) ? P.stili : []; }
+function load() { P = ld(KEY); try { P = JSON.parse(JSON.stringify(P).replace(/[\u0080-\u009f\uFFFD]/g, '')); } catch (e) { } P.cantieri = Array.isArray(P.cantieri) ? P.cantieri : []; P.stili = Array.isArray(P.stili) ? P.stili : []; }
 function save() { localStorage.setItem(KEY, JSON.stringify(P)); }
 var toastT;
 function toast(m) { var t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 3200); }

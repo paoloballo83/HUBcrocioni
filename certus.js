@@ -1,7 +1,7 @@
 /* Lettura a regole (senza AI) di PSC e POS generati con CerTus. Funziona su pagine {items:[{s,x,y}]} di pdf.js. */
 (function (root) {
 'use strict';
-function norm(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
+function norm(s) { return String(s || '').replace(/[\u0080-\u009f\uFFFD]/g, '').replace(/\s+/g, ' ').trim(); }
 function up(s) { return norm(s).toUpperCase(); }
 
 /* pagine pdf.js -> righe [{p, y, t, it:[{s,x}]}], tolto il piè di pagina */
@@ -221,7 +221,7 @@ function dividiRischi(voci, vocab) {
 function analizza(pagine) {
   var L = righe(pagine), ix = sezioni(L), lv = lavoro(L, ix), cm = committenti(L, ix), rp = responsabili(L, ix), h = intestazione(L);
   var P = potenza(L, ix); P.forEach(function (p) { p.testo = p.testo.replace(/^dB\(A\)\s*/, ''); });
-  var cp = capitoliPsc(L, ix); var RM = rischiMisure(L, ix), AT = schede(L, ix, 'attrezzo'), MA = schede(L, ix, 'macchina'); var vocab = []; RM.forEach(function (r) { vocab.push(r.rischio); }); AT.concat(MA).forEach(function (x) { x.rischi.forEach(function (r) { if (vocab.indexOf(r) < 0) vocab.push(r); }); }); var LV = lavorazioni(L, ix); LV.forEach(function (l) { l.rischiLav = dividiRischi(l.rischiLav || [], vocab); }); return { imprese: cp.imprese, capitoli: cp.capitoli, intestazione: h, lavoro: lv, committente: cm, responsabili: rp, lavorazioni: LV, rischi: RM, attrezzi: AT, macchine: MA, potenza: P, pagine: pagine.length };
+  var cp = capitoliPsc(L, ix); var pulisci = function (o) { return JSON.parse(JSON.stringify(o).replace(/[\u0080-\u009f\uFFFD]/g, '')); }; var RM = rischiMisure(L, ix), AT = schede(L, ix, 'attrezzo'), MA = schede(L, ix, 'macchina'); var vocab = []; RM.forEach(function (r) { vocab.push(r.rischio); }); AT.concat(MA).forEach(function (x) { x.rischi.forEach(function (r) { if (vocab.indexOf(r) < 0) vocab.push(r); }); }); var LV = lavorazioni(L, ix); LV.forEach(function (l) { l.rischiLav = dividiRischi(l.rischiLav || [], vocab); }); return pulisci({ imprese: cp.imprese, capitoli: cp.capitoli, intestazione: h, lavoro: lv, committente: cm, responsabili: rp, lavorazioni: LV, rischi: RM, attrezzi: AT, macchine: MA, potenza: P, pagine: pagine.length });
 }
 
 
