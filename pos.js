@@ -107,7 +107,8 @@ function pscDaCertus(a) {
   var lv = a.lavoro || {}, cm = a.committente || {}, rp = a.responsabili || {}, h = a.intestazione || {};
   var nm = function (o) { return o && o['Nome e Cognome'] ? o['Nome e Cognome'] : ''; };
   var e = normPsc({
-    opera: { descrizione: lv.OGGETTO || h.oggetto || '', indirizzo: [lv.Indirizzo, lv['Città']].filter(Boolean).join(' ').replace(/,\s*$/, ''), committente: cm['Ragione sociale'] || h.committente || '', responsabile_lavori: nm(rp.rl), csp: nm(rp.csp), cse: nm(rp.cse), direttore_lavori: nm(rp.dl), data_inizio: lv['Data inizio lavori'] || '', durata: '', importo_lavori: lv['Importo presunto dei Lavori'] || '', costi_sicurezza: '', max_lavoratori: '' },
+    opera: { descrizione: lv.OGGETTO || h.oggetto || '', indirizzo: [lv.Indirizzo, lv['Città']].filter(Boolean).join(' ').replace(/,\s*$/, ''), committente: cm['Ragione sociale'] || h.committente || '', responsabile_lavori: nm(rp.rl), csp: nm(rp.csp), cse: nm(rp.cse), direttore_lavori: nm(rp.dl), data_inizio: lv['Data inizio lavori'] || '', durata: '', importo_lavori: lv['Importo presunto dei Lavori'] || '', impresa_affidataria: ((a.imprese || [])[0] || {})['Ragione sociale'] || '', costi_sicurezza: '', max_lavoratori: '' },
+    imprese: (a.imprese || []).map(function (x) { return x['Ragione sociale'] || ''; }).filter(Boolean),
     lavorazioni: a.lavorazioni.map(function (l) { return { nome: l.nome.trim(), rif: l.pagina ? 'p. ' + l.pagina : '', fase: '', rischi: (l.rischiLav || []).concat(l.rischiMA ? String(l.rischiMA).split(/;\s*/) : []), misure: [], dpi: l.dpi ? [l.dpi] : [] }; })
   });
   e.certus = a;
@@ -460,6 +461,12 @@ function creaPdfCertus(c) {
     sp(3); lab('Lavoratori presenti in cantiere'); squadra(c).forEach(function (s) { tx(s.nome + ' – ' + s.tipo + (s.mansione ? ' – ' + s.mansione : ''), 10, 'normal', 4); });
     if (c.sez.b) { np(); cap('Specifiche mansioni inerenti la sicurezza'); tx('(punto 3.2.1, lettera b, Allegato XV del D.Lgs. 81/2008 e s.m.i.)', 9, 'italic', 0); sp(2); String(c.sez.b).split('\n').forEach(function (l) { if (!l.trim()) sp(1.5); else tx(l.replace(/^- /, '•  '), 10, /^[A-ZÀ-Ú][^.]{3,60}:$/.test(l) ? 'bold' : 'normal'); }); }
     if (c.sez.c) { np(); cap('Descrizione dell\'attività di cantiere, organizzazione e turni'); String(c.sez.c).split('\n').forEach(function (l) { if (!l.trim()) sp(1.5); else tx(l.replace(/^- /, '•  '), 10); }); }
+    var IM = (a.imprese || []).filter(function (x) { return x['Ragione sociale'] && !/crocioni/i.test(x['Ragione sociale']); });
+    if (IM.length) { sp(3); cap('Imprese e lavoratori autonomi presenti in cantiere'); IM.forEach(function (x) { tx(x['Ragione sociale'] + (x.Impresa ? ' – ' + x.Impresa : ''), 10.5, 'bold', 0); ['Datore di lavoro', 'Indirizzo', 'Città', 'Telefono', 'Indirizzo e-mail', 'Partita IVA', 'Tipologia Lavori', 'Importo Lavori da eseguire'].forEach(function (f) { if (x[f]) tx(f + ': ' + x[f], 9.5, 'normal', 4); }); sp(1.5); }); }
+    (a.capitoli || []).forEach(function (cp) {
+      if (!cp.paragrafi.length) return; np(); cap(cp.titolo.charAt(0) + cp.titolo.slice(1).toLowerCase());
+      cp.paragrafi.forEach(function (p) { var b = /^[A-ZÀ-Ú][^.:]{1,50}(:\s|\s(?=[A-Z]))/.test(p) && p.length < 60; tx(p.replace(/^- /, '•  '), 10, b ? 'bold' : 'normal'); });
+    });
     // elenco lavorazioni
     np(); cap('Elenco delle lavorazioni'); a.lavorazioni.forEach(function (l, i) { tx((i + 1) + ')  ' + l.nome.trim(), 10.5, 'normal', 2); });
     // schede lavorazione

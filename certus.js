@@ -209,9 +209,31 @@ function potenza(L, ix) {
 function analizza(pagine) {
   var L = righe(pagine), ix = sezioni(L), lv = lavoro(L, ix), cm = committenti(L, ix), rp = responsabili(L, ix), h = intestazione(L);
   var P = potenza(L, ix); P.forEach(function (p) { p.testo = p.testo.replace(/^dB\(A\)\s*/, ''); });
-  return { intestazione: h, lavoro: lv, committente: cm, responsabili: rp, lavorazioni: lavorazioni(L, ix), rischi: rischiMisure(L, ix), attrezzi: schede(L, ix, 'attrezzo'), macchine: schede(L, ix, 'macchina'), potenza: P, pagine: pagine.length };
+  var cp = capitoliPsc(L, ix); return { imprese: cp.imprese, capitoli: cp.capitoli, intestazione: h, lavoro: lv, committente: cm, responsabili: rp, lavorazioni: lavorazioni(L, ix), rischi: rischiMisure(L, ix), attrezzi: schede(L, ix, 'attrezzo'), macchine: schede(L, ix, 'macchina'), potenza: P, pagine: pagine.length };
 }
 
-root.CertusBase = { analizza: analizza, schede: schede, potenza: potenza, rischiMisure: rischiMisure, nomiIndice: nomiIndice, lavorazioni: lavorazioni, norm: norm, up: up, righe: righe, pos: pos, testo: testo, paragrafo: paragrafo, kv: kv, sezioni: sezioni, intestazione: intestazione, lavoro: lavoro, committenti: committenti, responsabili: responsabili };
+
+/* ---- capitoli descrittivi del PSC (contesto, organizzazione, documentazione, imprese…) ---- */
+var TITCAP = /^(DATI IMPRESA:|ORGANIGRAMMA DEL CANTIERE|DOCUMENTAZIONE$|DESCRIZIONE DEL CONTESTO|DESCRIZIONE SINTETICA DELL'OPERA|AREA DEL CANTIERE$|CARATTERISTICHE AREA DEL CANTIERE|FATTORI ESTERNI|RISCHI CHE LE LAVORAZIONI|DESCRIZIONE CARATTERISTICHE IDROGEOLOGICHE|ORGANIZZAZIONE DEL CANTIERE|SEGNALETICA GENERALE|LAVORAZIONI e loro INTERFERENZE)/;
+function capitoliPsc(L, ix) {
+  if (!(ix.imprese >= 0)) return { imprese: [], capitoli: [] };
+  var fine = ix.lavorazioni > ix.imprese ? ix.lavorazioni : L.length, imprese = [], capitoli = [], cur = null, im = null;
+  var uno = function (t) { var m = t.match(/^([^:]{2,45}):\s*(.*)$/); return m; };
+  for (var i = ix.imprese + 1; i < fine; i++) {
+    var t = L[i].t;
+    if (/^DATI IMPRESA:/.test(t)) { im = {}; imprese.push(im); cur = null; continue; }
+    if (TITCAP.test(t) && !/^DATI IMPRESA/.test(t)) { im = null; if (/^(DESCRIZIONE DEL CONTESTO)/.test(t)) { var j = i; var tt = t; while (j + 1 < fine && /^COLLOCATA|^L'AREA/.test(L[j + 1].t) && L[j + 1].t === L[j + 1].t.toUpperCase()) { tt += ' ' + L[j + 1].t; j++; } t = tt; i = j; } else if (/^RISCHI CHE LE LAVORAZIONI/.test(t) && /^L'AREA/.test(L[i + 1].t)) { t += ' ' + L[i + 1].t; i++; } else if (/^FATTORI ESTERNI/.test(t) && i + 1 < fine && /CANTIERE$/.test(L[i + 1].t) === false && L[i + 1].t === L[i + 1].t.toUpperCase() && /^[A-Z ]+$/.test(L[i + 1].t)) { } cur = { titolo: norm(t.replace(/:$/, '')), righe: [] }; capitoli.push(cur); continue; }
+    if (im) { var m = uno(t); if (m && m[2]) im[norm(m[1])] = norm(m[2]); else if (/^\d[\d ]{6,}$/.test(t)) im['Telefono'] = t; else if (/^Indirizzo\s+\S/.test(t)) im['Indirizzo'] = norm(t.replace(/^Indirizzo\s+/, '')); continue; }
+    if (cur) { if (/^\(punto .*Allegato XV/.test(t) || /^Individuazione, analisi e valutazione/.test(t) || /^Scelte progettuali ed organizzative/.test(t)) continue; cur.righe.push(t); }
+  }
+  capitoli.forEach(function (c) {
+    var out = [], p = '';
+    c.righe.forEach(function (t) { if (/^- /.test(t) || /^[A-ZÀ-Ú][^.]{1,60}:$/.test(t)) { if (p) out.push(p); p = t; } else if (/tel\.?\s*[\d ]+$/.test(t) && !p) out.push(t); else if (/tel\.?\s*[\d ]+$/.test(t)) { out.push(p + ' ' + t); p = ''; } else p = p ? p + ' ' + t : t; });
+    if (p) out.push(p); c.paragrafi = out.map(norm).filter(Boolean); delete c.righe;
+  });
+  return { imprese: imprese, capitoli: capitoli };
+}
+
+root.CertusBase = { capitoliPsc: capitoliPsc, analizza: analizza, schede: schede, potenza: potenza, rischiMisure: rischiMisure, nomiIndice: nomiIndice, lavorazioni: lavorazioni, norm: norm, up: up, righe: righe, pos: pos, testo: testo, paragrafo: paragrafo, kv: kv, sezioni: sezioni, intestazione: intestazione, lavoro: lavoro, committenti: committenti, responsabili: responsabili };
 if (typeof module !== 'undefined') module.exports = root.CertusBase;
 })(typeof window !== 'undefined' ? window : global);
