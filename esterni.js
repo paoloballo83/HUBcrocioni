@@ -8,10 +8,10 @@ var C = function () { return window.PersCtx; };
 var TIPI = {
   aut: { key: 'autonomi', titolo: 'Lavoratori autonomi', sing: 'lavoratore autonomo', nuovo: '+ Autonomo',
     docs: ['DURC / iscrizione CCIAA', 'Visura camerale', 'Assicurazione RC', 'Idoneità sanitaria', 'Formazione sicurezza', 'Idoneità tecnico-professionale', 'Documento di identità', 'Altro'],
-    campi: [['nome', 'Nome e cognome', 1], ['ditta', 'Nome della ditta (se diverso dal nominativo)'], ['piva', 'Partita IVA'], ['cf', 'Codice fiscale'], ['nascita', 'Data di nascita', 0, 0, 'd'], ['luogo_nascita', 'Luogo di nascita'], ['indirizzo', 'Indirizzo (via e numero)'], ['comune', 'CAP, comune e provincia'], ['telefono', 'Telefono'], ['email', 'E-mail'], ['pec', 'PEC'], ['cciaa', 'Iscrizione CCIAA / REA'], ['ateco', 'Codice ATECO'], ['inps', 'Posizione INPS / INAIL'], ['iban', 'IBAN'], ['note', 'Note', 0, 1]] },
+    campi: [['nome', 'Nome e cognome', 1], ['ditta', 'Nome della ditta (se diverso dal nominativo)'], ['piva', 'Partita IVA'], ['cf', 'Codice fiscale'], ['nascita', 'Data di nascita', 0, 0, 'd'], ['luogo_nascita', 'Luogo di nascita'], ['indirizzo', 'Indirizzo (via e numero)'], ['comune', 'CAP, comune e provincia'], ['telefono', 'Telefono'], ['email', 'E-mail'], ['pec', 'PEC'], ['cciaa', 'Iscrizione CCIAA / REA'], ['ateco', 'Codice ATECO'], ['inps', 'Posizione INPS / INAIL'], ['iban', 'IBAN'], ['comm_nome', 'Commercialista / consulente (nome)'], ['comm_email', 'E-mail del commercialista'], ['note', 'Note', 0, 1]] },
   dit: { key: 'ditte', titolo: 'Ditte esterne', sing: 'ditta', nuovo: '+ Ditta',
     docs: ['DURC', 'Visura camerale', 'Assicurazione RCT/RCO', 'Idoneità tecnico-professionale', 'DVR / POS', 'Patente a crediti', 'Formazione lavoratori', 'Idoneità sanitaria lavoratori', 'Elenco lavoratori (UNILAV)', 'Altro'],
-    campi: [['nome', 'Ragione sociale', 1], ['piva', 'Partita IVA'], ['cf', 'Codice fiscale'], ['sede', 'Sede legale (via e numero)'], ['comune', 'CAP, comune e provincia'], ['referente', 'Nominativo della persona (titolare / referente)'], ['telefono', 'Telefono'], ['email', 'E-mail'], ['pec', 'PEC'], ['cciaa', 'Iscrizione CCIAA / REA'], ['ateco', 'Codice ATECO'], ['ccnl', 'CCNL applicato'], ['inps', 'Posizione INPS / INAIL'], ['cassa', 'Cassa edile'], ['iban', 'IBAN'], ['note', 'Note', 0, 1]] }
+    campi: [['nome', 'Ragione sociale', 1], ['piva', 'Partita IVA'], ['cf', 'Codice fiscale'], ['sede', 'Sede legale (via e numero)'], ['comune', 'CAP, comune e provincia'], ['referente', 'Nominativo della persona (titolare / referente)'], ['telefono', 'Telefono'], ['email', 'E-mail'], ['pec', 'PEC'], ['cciaa', 'Iscrizione CCIAA / REA'], ['ateco', 'Codice ATECO'], ['ccnl', 'CCNL applicato'], ['inps', 'Posizione INPS / INAIL'], ['cassa', 'Cassa edile'], ['iban', 'IBAN'], ['comm_nome', 'Commercialista / consulente (nome)'], ['comm_email', 'E-mail del commercialista'], ['note', 'Note', 0, 1]] }
 };
 var F = 'tutti', ui = {};
 
@@ -31,8 +31,19 @@ function mancanti(t, s) {
   var ha = {}; (s.docs || []).forEach(function (d) { if (d.cartella) ha[d.cartella] = 1; });
   return cartelle(s).filter(function (c) { return !ha[c]; });
 }
+/* documenti essenziali: se non c'è nessun documento di quel tipo, risultano MANCANTI */
+var ESS = {
+  aut: [['DURC / iscrizione CCIAA', /durc|cciaa/i], ['Visura camerale', /visura/i], ['Assicurazione RC', /assicur/i], ['Idoneità tecnico-professionale', /tecnic/i]],
+  dit: [['DURC', /durc/i], ['Visura camerale', /visura/i], ['Assicurazione RCT/RCO', /assicur/i], ['Idoneità tecnico-professionale', /tecnic/i]]
+};
+function essMancanti(t, s) { var docs = Array.isArray(s.docs) ? s.docs : []; return ESS[t].filter(function (e) { return !docs.some(function (d) { return e[1].test(d.tipo || ''); }); }).map(function (e) { return e[0]; }); }
+function richiesti(t, s) {
+  var o = []; essMancanti(t, s).forEach(function (n) { o.push({ k: 'm:' + n, t: n, m: 'documento mancante' }); });
+  (s.docs || []).forEach(function (d) { var z = stato(d); if (z === 'scaduto' || z === 'urgente') o.push({ k: 'd:' + d.id, t: d.tipo || 'Documento', m: giorniTxt(d) + (d.scadenza ? ' (scadenza ' + C().fmt(d.scadenza) + ')' : '') }); });
+  return o;
+}
 function riep(s, t) {
-  var docs = Array.isArray(s.docs) ? s.docs : [], sc = 0, ur = 0, man = t ? mancanti(t, s) : [];
+  var docs = Array.isArray(s.docs) ? s.docs : [], sc = 0, ur = 0, man = t ? mancanti(t, s).concat(essMancanti(t, s)) : [];
   docs.forEach(function (d) { var x = stato(d); if (x === 'scaduto') sc++; else if (x === 'urgente') ur++; });
   var cls = sc ? 'st-scaduto' : ur ? 'st-urgente' : (!docs.length || man.length) ? 'st-prossimo' : 'st-ok';
   var parti = [];
@@ -55,6 +66,8 @@ function aggiornaAlert() {
     var items = tutti().filter(function (x) { return x.st === 'scaduto' || x.st === 'urgente'; }).map(function (x) {
       return { t: x.s.nome + ' – ' + (x.d.tipo || 'Documento'), s: x.st, g: giorniTxt(x.d), d: x.d.scadenza };
     });
+    var oggi = new Date().toISOString().slice(0, 10);
+    ['aut', 'dit'].forEach(function (t) { lista(t).forEach(function (s) { essMancanti(t, s).forEach(function (n) { items.push({ t: s.nome + ' – manca ' + n, s: 'urgente', g: 'documento mancante', d: oggi }); }); }); });
     localStorage.setItem('piattaforma_alert_esterni', JSON.stringify({ n: tutti().length, items: items, ts: Date.now() }));
   } catch (e) { }
 }
@@ -140,6 +153,8 @@ function renderScheda() {
   var man = mancanti(t, s), prob = docs.filter(function (d) { var z = stato(d); return z === 'scaduto' || z === 'urgente'; }).sort(function (x, y) { return C().days(x.scadenza) - C().days(y.scadenza); });
   if (man.length) h += '<div class="banner amb" style="margin-bottom:12px"><div class="bt">Manca il documento in ' + (man.length === 1 ? 'questa cartella' : 'queste ' + man.length + ' cartelle') + '<small>' + esc(man.join(', ')) + '</small></div></div><div class="bar-actions" style="margin:-4px 0 12px">' + man.map(function (x) { return '<button class="btn sm sec2" data-act="dcart" data-v="' + sv + '" data-id="' + esc(x) + '">+ ' + esc(x) + '</button>'; }).join('') + '</div>';
   if (prob.length) h += '<div class="banner ' + (prob.some(function (d) { return stato(d) === 'scaduto'; }) ? 'red' : 'org') + '" style="margin-bottom:12px"><div class="bt">Scadenze da controllare (' + prob.length + ')<small>' + prob.slice(0, 6).map(function (d) { return esc((d.cartella ? d.cartella + ': ' : '') + (d.tipo || 'Documento') + ' – ' + giorniTxt(d)); }).join('<br>') + (prob.length > 6 ? '<br>…e altre ' + (prob.length - 6) : '') + '</small></div></div>';
+  var rich = richiesti(t, s);
+  if (!cart && rich.length) h += '<div class="box"><h3 style="margin:0 0 8px">Documenti da richiedere (' + rich.length + ')</h3><ul style="margin:0 0 10px;padding-left:18px">' + rich.map(function (r) { return '<li>' + esc(r.t) + ' <span class="muted small">– ' + esc(r.m) + '</span></li>'; }).join('') + '</ul><p class="muted small" style="margin:0 0 10px">' + (s.comm_email ? 'Commercialista: ' + esc((s.comm_nome ? s.comm_nome + ' · ' : '') + s.comm_email) : 'E-mail del commercialista non ancora inserita: la scrivi nella finestra che si apre e resta salvata.') + '</p><button class="btn" data-act="esmail" data-v="' + sv + '">Prepara e-mail al commercialista</button></div>';
   if (!cart) {
     h += '<div class="box"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><h3 style="margin:0;flex:1">Dati</h3><button class="btn sm sec2" data-act="esmod" data-v="' + sv + '">Modifica dati</button></div>' +
       (T.campi.some(function (c) { return valCampo(c, s); }) ? '<dl class="dl">' + T.campi.map(kv).join('') + '</dl>' : '<p class="muted small">Nessun dato inserito.</p>') + '</div>';
@@ -333,6 +348,34 @@ function reg() {
     }, function () { C().toast('Non riesco ad aprire il file'); });
   };
   A.esfiltro = function (d) { F = d.v; vistaScadenze(); };
+  function testoMail(s, sel) {
+    var rep = ''; try { rep = localStorage.getItem('piattaforma_email') || ''; } catch (e) { }
+    return 'Buongiorno' + (s.comm_nome ? ' ' + s.comm_nome : '') + ',\n\nper la gestione del cantiere ci servono i seguenti documenti aggiornati relativi a ' + s.nome + (s.piva ? ' (P.IVA ' + s.piva + ')' : '') + ':\n\n' + sel.map(function (r) { return '- ' + r.t + ': ' + r.m; }).join('\n') + '\n\nPuò inviarli rispondendo a questa e-mail, allegando i file in PDF' + (rep ? ' oppure scrivendo a ' + rep : '') + '.\n\nGrazie e cordiali saluti\nEdilizia Crocioni snc';
+  }
+  A.esmail = function (d) {
+    var p = sp(d.v), t = p[0], s = trova(p[0], p[1]), rich = richiesti(t, s), toccato = false;
+    C().openModal('<h2>E-mail al commercialista</h2><p class="muted small" style="margin:-8px 0 10px">' + esc(s.nome) + '</p><form id="frm" novalidate>' +
+      '<label>Nome del commercialista<input name="cn" value="' + esc(s.comm_nome || '') + '" autocomplete="off"></label>' +
+      '<label>E-mail del commercialista (resta salvata)<input name="ce" type="email" inputmode="email" value="' + esc(s.comm_email || '') + '" placeholder="nome@studio.it" autocomplete="off"></label>' +
+      '<div class="checks" style="max-height:none;margin-bottom:10px">' + (rich.length ? rich.map(function (r, i) { return '<label><input type="checkbox" name="r" value="' + i + '" checked>' + esc(r.t) + ' – ' + esc(r.m) + '</label>'; }).join('') : '<p class="muted small">Nessun documento da richiedere.</p>') + '</div>' +
+      '<label>Oggetto<input name="og" value="' + esc('Richiesta documenti – ' + s.nome) + '"></label><label>Testo<textarea name="tx" rows="11"></textarea></label>' +
+      '<div class="foot" style="flex-wrap:wrap"><button type="button" class="btn sec2" data-act="chiudi">Chiudi</button><button type="button" class="btn sec2" data-act="esmcopia">Copia testo</button><button type="button" class="btn sec2" data-act="esmposta">Programma di posta</button><button type="button" class="btn" data-act="esmgmail">Apri Gmail</button></div></form>');
+    var f = $('#frm');
+    function sel() { return Array.prototype.filter.call(f.querySelectorAll('input[name=r]'), function (c) { return c.checked; }).map(function (c) { return rich[+c.value]; }); }
+    function ricostruisci() { if (!toccato) f.elements.tx.value = testoMail({ nome: s.nome, piva: s.piva, comm_nome: f.elements.cn.value.trim() }, sel()); }
+    f.addEventListener('input', function (ev) {
+      if (ev.target.name === 'tx') { toccato = true; return; }
+      if (ev.target.name === 'cn') { s.comm_nome = f.elements.cn.value.trim(); C().save(); }
+      if (ev.target.name === 'ce') { s.comm_email = f.elements.ce.value.trim(); C().save(); }
+      ricostruisci();
+    });
+    f.addEventListener('change', function (ev) { if (ev.target.name === 'r') ricostruisci(); });
+    ricostruisci(); ui.mail = { f: f };
+  };
+  function datiMail() { var f = ui.mail && ui.mail.f; if (!f || !document.body.contains(f)) return null; var e = f.elements.ce.value.trim(); return { to: e, su: f.elements.og.value, tx: f.elements.tx.value }; }
+  A.esmcopia = function () { var m = datiMail(); if (!m) return; var ok = function () { C().toast('Testo copiato'); }; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(m.tx).then(ok, function () { ui.mail.f.elements.tx.select(); }); else ui.mail.f.elements.tx.select(); };
+  A.esmgmail = function () { var m = datiMail(); if (!m) return; if (!m.to) { C().toast('Scrivi prima l\'e-mail del commercialista'); return; } window.open('https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(m.to) + '&su=' + encodeURIComponent(m.su) + '&body=' + encodeURIComponent(m.tx), '_blank'); };
+  A.esmposta = function () { var m = datiMail(); if (!m) return; if (!m.to) { C().toast('Scrivi prima l\'e-mail del commercialista'); return; } location.href = 'mailto:' + m.to + '?subject=' + encodeURIComponent(m.su) + '&body=' + encodeURIComponent(m.tx); };
 }
 /* trascinare i file ovunque: sulla riga di un lavoratore/ditta, sulla sua scheda, sul modulo del documento */
 function hasF(e) { var t = e.dataTransfer && e.dataTransfer.types; return t && Array.prototype.indexOf.call(t, 'Files') >= 0; }
