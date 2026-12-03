@@ -42,6 +42,9 @@ function essMancanti(t, s) {
   ESS[t].forEach(function (e) { if (!docs.some(function (d) { return e[1].test(d.tipo || '') || e[1].test(d.cartella || ''); }) && !vuote.some(function (c) { return e[1].test(c); })) o.push(e[0]); });
   return o;
 }
+/* mail già inviata: "inviata oggi / ieri / 2 giorni fa" */
+function faTxt(iso) { var g = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000); return g <= 0 ? 'oggi' : g === 1 ? 'ieri' : g + ' giorni fa'; }
+function mailTxt(s) { var m = s.ult_mail; return m && m.t ? 'Mail inviata ' + faTxt(m.t) + (m.via ? ' (' + m.via + ')' : '') : ''; }
 function richiesti(t, s) {
   var o = []; essMancanti(t, s).forEach(function (n) { o.push({ k: 'm:' + n, t: n, m: 'documento mancante' }); });
   (s.docs || []).forEach(function (d) { var z = stato(d); if (z === 'scaduto' || z === 'urgente') o.push({ k: 'd:' + d.id, t: d.tipo || 'Documento', m: giorniTxt(d) + (d.scadenza ? ' (scadenza ' + C().fmt(d.scadenza) + ')' : '') }); });
@@ -54,6 +57,7 @@ function riep(s, t) {
   var parti = [];
   if (sc) parti.push(sc + (sc === 1 ? ' documento scaduto' : ' documenti scaduti'));
   if (ur) parti.push(ur + ' in scadenza');
+  if (man.length && t && mailTxt(s)) parti.push(mailTxt(s));
   if (man.length) parti.push('Mancano: ' + man.slice(0, 2).join(', ') + (man.length > 2 ? ' e altri ' + (man.length - 2) : ''));
   if (!parti.length) parti.push(!docs.length ? 'Nessun documento caricato' : docs.length + (docs.length === 1 ? ' documento in regola' : ' documenti in regola'));
   return { docs: docs, sc: sc, ur: ur, man: man, cls: cls, txt: parti.join(' · '), sort: sc ? 0 : ur ? 1 : (!docs.length || man.length) ? 2 : 3 };
@@ -72,7 +76,7 @@ function aggiornaAlert() {
       return { t: x.s.nome + ' – ' + (x.d.tipo || 'Documento'), s: x.st, g: giorniTxt(x.d), d: x.d.scadenza };
     });
     var oggi = new Date().toISOString().slice(0, 10);
-    ['aut', 'dit'].forEach(function (t) { lista(t).forEach(function (s) { essMancanti(t, s).forEach(function (n) { items.push({ t: s.nome + ' – manca ' + n, s: 'scaduto', g: 'documento mancante', d: oggi, u: 'personale.html#mail=' + t + ':' + s.id }); }); }); });
+    ['aut', 'dit'].forEach(function (t) { lista(t).forEach(function (s) { essMancanti(t, s).forEach(function (n) { items.push({ t: s.nome + ' – manca ' + n, s: 'scaduto', g: s.ult_mail && s.ult_mail.t ? mailTxt(s).toLowerCase() : 'documento mancante', d: oggi, u: 'personale.html#mail=' + t + ':' + s.id }); }); }); });
     localStorage.setItem('piattaforma_alert_esterni', JSON.stringify({ n: tutti().length, items: items, ts: Date.now() }));
   } catch (e) { }
 }
@@ -159,7 +163,7 @@ function renderScheda() {
   if (man.length) h += '<div class="banner red" style="margin-bottom:12px"><div class="bt">Manca il documento in ' + (man.length === 1 ? 'questa cartella' : 'queste ' + man.length + ' cartelle') + '<small>' + esc(man.join(', ')) + '</small></div></div><div class="bar-actions" style="margin:-4px 0 12px">' + man.map(function (x) { return '<button class="btn sm sec2" data-act="dcart" data-v="' + sv + '" data-id="' + esc(x) + '">+ ' + esc(x) + '</button>'; }).join('') + '</div>';
   if (prob.length) h += '<div class="banner ' + (prob.some(function (d) { return stato(d) === 'scaduto'; }) ? 'red' : 'org') + '" style="margin-bottom:12px"><div class="bt">Scadenze da controllare (' + prob.length + ')<small>' + prob.slice(0, 6).map(function (d) { return esc((d.cartella ? d.cartella + ': ' : '') + (d.tipo || 'Documento') + ' – ' + giorniTxt(d)); }).join('<br>') + (prob.length > 6 ? '<br>…e altre ' + (prob.length - 6) : '') + '</small></div></div>';
   var rich = richiesti(t, s);
-  if (!cart && rich.length) h += '<div class="box"><h3 style="margin:0 0 8px">Documenti da richiedere (' + rich.length + ')</h3><ul style="margin:0 0 10px;padding-left:18px">' + rich.map(function (r) { return '<li>' + esc(r.t) + ' <span class="small" style="' + (r.m === 'documento mancante' ? 'color:#ff5c5c;font-weight:700' : 'color:#aab6dd') + '">– ' + esc(r.m) + '</span></li>'; }).join('') + '</ul><p class="muted small" style="margin:0 0 10px">' + (s.comm_email ? 'Commercialista: ' + esc((s.comm_nome ? s.comm_nome + ' · ' : '') + s.comm_email) : 'E-mail del commercialista non ancora inserita: la scrivi nella finestra che si apre e resta salvata.') + '</p><button class="btn" data-act="esmail" data-v="' + sv + '">Prepara e-mail al commercialista</button></div>';
+  if (!cart && rich.length) h += '<div class="box"><h3 style="margin:0 0 8px">Documenti da richiedere (' + rich.length + ')</h3><ul style="margin:0 0 10px;padding-left:18px">' + rich.map(function (r) { return '<li>' + esc(r.t) + ' <span class="small" style="' + (r.m === 'documento mancante' ? 'color:#ff5c5c;font-weight:700' : 'color:#aab6dd') + '">– ' + esc(r.m) + '</span></li>'; }).join('') + '</ul>' + (mailTxt(s) ? '<p style="margin:0 0 10px;color:#7be8a4;font-weight:700">&#9993; ' + esc(mailTxt(s)) + ' &middot; ' + esc(new Date(s.ult_mail.t).toLocaleDateString('it-IT')) + '</p>' : '') + '<p class="muted small" style="margin:0 0 10px">' + (s.comm_email ? 'Commercialista: ' + esc((s.comm_nome ? s.comm_nome + ' · ' : '') + s.comm_email) : 'E-mail del commercialista non ancora inserita: la scrivi nella finestra che si apre e resta salvata.') + '</p><button class="btn" data-act="esmail" data-v="' + sv + '">Prepara e-mail al commercialista</button></div>';
   if (!cart) {
     h += '<div class="box"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><h3 style="margin:0;flex:1">Dati</h3><button class="btn sm sec2" data-act="esmod" data-v="' + sv + '">Modifica dati</button></div>' +
       (T.campi.some(function (c) { return valCampo(c, s); }) ? '<dl class="dl">' + T.campi.map(kv).join('') + '</dl>' : '<p class="muted small">Nessun dato inserito.</p>') + '</div>';
@@ -380,21 +384,22 @@ function reg() {
       ricostruisci();
     });
     f.addEventListener('change', function (ev) { if (ev.target.name === 'r') ricostruisci(); });
-    ricostruisci(); ui.mail = { f: f };
+    ricostruisci(); ui.mail = { f: f, s: s, sel: sel };
   };
   function datiMail() { var f = ui.mail && ui.mail.f; if (!f || !document.body.contains(f)) return null; var e = f.elements.ce.value.trim(); return { to: e, da: f.elements.da.value.trim(), su: f.elements.og.value, tx: f.elements.tx.value }; }
+  function segna(via) { var u = ui.mail; if (!u || !u.s) return; u.s.ult_mail = { t: new Date().toISOString(), via: via, docs: u.sel().map(function (r) { return r.t; }) }; C().save(); aggiornaAlert(); }
   A.esmwa = function () {
     var m = datiMail(); if (!m) return; var f = ui.mail.f, n = String(f.elements.wa ? f.elements.wa.value : '').replace(/\D+/g, '');
     if (n.indexOf('00') === 0) n = n.slice(2); if (n.length === 10 && n.charAt(0) === '3') n = '39' + n;
     if (n.length < 9) { C().toast('Scrivi il numero WhatsApp'); return; }
-    var url = 'https://wa.me/' + n + '?text=' + encodeURIComponent(m.tx); var w = window.open(url, '_blank'); if (!w) location.href = url;
+    var url = 'https://wa.me/' + n + '?text=' + encodeURIComponent(m.tx); segna('WhatsApp'); var w = window.open(url, '_blank'); if (!w) location.href = url;
   };
   A.esmcopia = function () { var m = datiMail(); if (!m) return; var ok = function () { C().toast('Testo copiato'); }; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(m.tx).then(ok, function () { ui.mail.f.elements.tx.select(); }); else ui.mail.f.elements.tx.select(); };
   A.esmgmail = function () { var m = datiMail(); if (!m) return; if (!m.to) { C().toast('Scrivi prima l\'e-mail del commercialista'); return; }
     var comp = 'https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(m.to) + '&su=' + encodeURIComponent(m.su) + '&body=' + encodeURIComponent(m.tx);
     var url = m.da ? 'https://accounts.google.com/AccountChooser?Email=' + encodeURIComponent(m.da) + '&continue=' + encodeURIComponent(comp) : comp;
-    var w = window.open(url, '_blank'); if (!w) location.href = url; };
-  A.esmposta = function () { var m = datiMail(); if (!m) return; if (!m.to) { C().toast('Scrivi prima l\'e-mail del commercialista'); return; } location.href = 'mailto:' + m.to + '?subject=' + encodeURIComponent(m.su) + '&body=' + encodeURIComponent(m.tx); };
+    segna('Gmail'); var w = window.open(url, '_blank'); if (!w) location.href = url; };
+  A.esmposta = function () { var m = datiMail(); if (!m) return; if (!m.to) { C().toast('Scrivi prima l\'e-mail del commercialista'); return; } segna('posta'); location.href = 'mailto:' + m.to + '?subject=' + encodeURIComponent(m.su) + '&body=' + encodeURIComponent(m.tx); };
 }
 /* trascinare i file ovunque: sulla riga di un lavoratore/ditta, sulla sua scheda, sul modulo del documento */
 function hasF(e) { var t = e.dataTransfer && e.dataTransfer.types; return t && Array.prototype.indexOf.call(t, 'Files') >= 0; }
