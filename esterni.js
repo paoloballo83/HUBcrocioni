@@ -33,17 +33,22 @@ function mancanti(t, s) {
 }
 /* documenti essenziali: se non c'è nessun documento di quel tipo, risultano MANCANTI */
 var ESS = {
-  aut: [['DURC / iscrizione CCIAA', /durc|cciaa/i], ['Visura camerale', /visura/i], ['Assicurazione RC', /assicur/i], ['Idoneità tecnico-professionale', /tecnic/i]],
-  dit: [['DURC', /durc/i], ['Visura camerale', /visura/i], ['Assicurazione RCT/RCO', /assicur/i], ['Idoneità tecnico-professionale', /tecnic/i]]
+  aut: [['DURC / iscrizione CCIAA', /durc|cciaa/i], ['Visura camerale', /visura/i]],
+  dit: [['DURC', /durc/i], ['Visura camerale', /visura/i]]
 };
-function essMancanti(t, s) { var docs = Array.isArray(s.docs) ? s.docs : []; return ESS[t].filter(function (e) { return !docs.some(function (d) { return e[1].test(d.tipo || ''); }); }).map(function (e) { return e[0]; }); }
+/* mancanti = cartelle ancora vuote + DURC e visura se non c'è nessun documento (né cartella vuota) con quel nome */
+function essMancanti(t, s) {
+  var docs = Array.isArray(s.docs) ? s.docs : [], vuote = mancanti(t, s), o = vuote.slice();
+  ESS[t].forEach(function (e) { if (!docs.some(function (d) { return e[1].test(d.tipo || '') || e[1].test(d.cartella || ''); }) && !vuote.some(function (c) { return e[1].test(c); })) o.push(e[0]); });
+  return o;
+}
 function richiesti(t, s) {
   var o = []; essMancanti(t, s).forEach(function (n) { o.push({ k: 'm:' + n, t: n, m: 'documento mancante' }); });
   (s.docs || []).forEach(function (d) { var z = stato(d); if (z === 'scaduto' || z === 'urgente') o.push({ k: 'd:' + d.id, t: d.tipo || 'Documento', m: giorniTxt(d) + (d.scadenza ? ' (scadenza ' + C().fmt(d.scadenza) + ')' : '') }); });
   return o;
 }
 function riep(s, t) {
-  var docs = Array.isArray(s.docs) ? s.docs : [], sc = 0, ur = 0, man = t ? mancanti(t, s).concat(essMancanti(t, s)) : [];
+  var docs = Array.isArray(s.docs) ? s.docs : [], sc = 0, ur = 0, man = t ? essMancanti(t, s) : [];
   docs.forEach(function (d) { var x = stato(d); if (x === 'scaduto') sc++; else if (x === 'urgente') ur++; });
   var cls = sc ? 'st-scaduto' : ur ? 'st-urgente' : (!docs.length || man.length) ? 'st-prossimo' : 'st-ok';
   var parti = [];
