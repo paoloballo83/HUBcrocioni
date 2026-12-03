@@ -354,7 +354,7 @@ function reg() {
   };
   A.esfiltro = function (d) { F = d.v; vistaScadenze(); };
   function salutoOra() { var h = new Date().getHours(); return h >= 5 && h < 13 ? 'Buongiorno' : h >= 13 && h < 18 ? 'Buon pomeriggio' : 'Buonasera'; }
-  function soloIo() { var u = ''; try { u = (window.HubSync && HubSync.utente && HubSync.utente()) || ''; } catch (x) { } return u.toLowerCase() === 'paoloballo83@gmail.com'; }
+  function soloIo() { return true; }
   function mittente() { var m = ''; try { m = localStorage.getItem('piattaforma_mittente') || ''; } catch (e) { } return m || 'crocioniedilizia@gmail.com'; }
   function testoMail(s, sel) {
     var rep = ''; try { rep = localStorage.getItem('piattaforma_email') || ''; } catch (e) { }
