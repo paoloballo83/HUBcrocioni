@@ -322,7 +322,7 @@ function vLista() {
     + '<li><b>Nuovo POS</b>: premi «+ Nuovo POS».</li>'
     + '<li><b>Passo 1 – PSC</b>: trascina il PSC (PDF fatto con CerTus). Si legge <b>gratis e senza intelligenza artificiale</b>: cantiere, committente, figure, lavorazioni, rischi, schede attrezzi e macchine. Controlla i dati e correggi se serve.</li>'
     + '<li><b>Passo 2 – Impresa e squadra</b>: scegli le figure (RSPP, RLS, medico…) e i lavoratori che vanno in cantiere.</li>'
-    + '<li><b>Passo 3 – Redazione</b>: «Redigi tutto il POS» scrive le parti di testo (richiede il credito API); le lavorazioni sono sempre solo quelle del PSC. Ogni sezione si corregge a mano.</li>'
+    + '<li><b>Passo 3 – Redazione</b>: i testi che non stanno nel PSC (mansioni, attività, ponteggi, sostanze, misure, procedure, DPI) li scrivi <b>gratis</b> col tuo Progetto Claude: «Copia richiesta» → incolla nel Progetto «POS Cantiere» → copia la risposta → «Incolla testi». Il pulsante «Redigi tutto» usa invece il credito API. Ogni sezione si corregge a mano.</li>'
     + '<li><b>Passo 4 – Controlli e PDF</b>: verifica i requisiti dell\'Allegato XV e scarica il PDF (anche con gli attestati allegati).</li>'
     + '<li><b>Schede attrezzi e macchine</b>: si raccolgono da sole da ogni PSC caricato e restano sempre le stesse.</li>'
     + '<li><b>Eliminare</b>: ogni PSC e ogni POS si può cancellare (con conferma).</li></ol>'
@@ -401,7 +401,7 @@ function tSq(c) {
   return h + '<div class="p-bar"><button class="btn" data-act="tab" data-v="pos">Avanti: redazione →</button></div>';
 }
 function tPos(c) {
-  var h = (c.psc && !c.psc.e.lavorazioni.length ? '<div class="p-box" style="border-color:#7a5a22"><b class="p-wa">Nel PSC non risulta nessuna lavorazione.</b><p style="margin:6px 0 0">Il POS parte dalle lavorazioni del PSC: vai al passo 1, «Controlla e correggi i dati», e aggiungile (o rileggi il PSC).</p></div>' : '') + '<div class="p-bar"><button class="btn" data-act="gentutto">Redigi tutto il POS</button><button class="btn sec2" data-act="tab" data-v="ctl">Vai ai controlli →</button></div><p class="muted">Ogni sezione si può correggere a mano o rigenerare. Dove manca un dato trovi [DA COMPLETARE].</p>';
+  var h = '<div class="p-box"><h3>Scrivi con il tuo Progetto Claude (gratis)</h3><p class="muted" style="margin-top:0">1) Premi «Copia richiesta». 2) Incollala nel Progetto «POS Cantiere» su Claude. 3) Copia la risposta di Claude e premi «Incolla testi».</p><div class="p-bar"><button class="btn" data-act="copiarichiesta">1 · Copia richiesta</button><button class="btn sec2" data-act="incollatesti">3 · Incolla testi</button></div></div>' + (c.psc && !c.psc.e.lavorazioni.length ? '<div class="p-box" style="border-color:#7a5a22"><b class="p-wa">Nel PSC non risulta nessuna lavorazione.</b><p style="margin:6px 0 0">Il POS parte dalle lavorazioni del PSC: vai al passo 1, «Controlla e correggi i dati», e aggiungile (o rileggi il PSC).</p></div>' : '') + '<div class="p-bar"><button class="btn" data-act="gentutto">Redigi tutto il POS</button><button class="btn sec2" data-act="tab" data-v="ctl">Vai ai controlli →</button></div><p class="muted">Ogni sezione si può correggere a mano o rigenerare. Dove manca un dato trovi [DA COMPLETARE].</p>';
   SEZ.forEach(function (s) { h += '<div class="p-box"><h3>' + esc(s.t) + '</h3><textarea class="p-t" data-p="sez.' + s.k + '" placeholder="(vuota)">' + esc(c.sez[s.k] || '') + '</textarea><div class="p-bar"><button class="btn sm sec2" data-act="gen" data-k="' + s.k + '">' + (c.sez[s.k] ? (s.auto ? 'Aggiorna' : 'Rigenera') : (s.auto ? 'Compila' : 'Redigi')) + '</button></div></div>'; });
   return h;
 }
@@ -575,6 +575,20 @@ var ACT = {
   annpsc: function () { ui.edit = false; render(); },
   repsc: function () { if (confirm('Sostituire il PSC? I dati letti verranno rifatti (le sezioni del POS già scritte restano).')) $('#fpsc').click(); },
   delpsc: function () { var c = cur(); if (confirm('Eliminare il PSC caricato e i dati letti? Le sezioni del POS già scritte restano.')) { c.psc = null; ui.err = ''; save(); idb().then(function (d) { d.transaction('files', 'readwrite').objectStore('files').delete('pos_psc_' + c.id); }).catch(function () { }); render(); toast('PSC eliminato'); } },
+  copiarichiesta: function () {
+    var c = cur(), ks = ['b', 'c', 'd', 'e', 'g', 'h', 'i'], p0 = promptSez(c, 'b'), base = p0.slice(0, p0.indexOf('SEZIONE b)'));
+    var t = base + 'COMPITO: scrivi TUTTE le sezioni seguenti del POS e rispondi con UN SOLO blocco di codice JSON del tipo {"b":"testo","c":"testo","d":"testo","e":"testo","g":"testo","h":"testo","i":"testo"}. Dentro ogni testo vai a capo con \\n, niente markdown. Usa le fonti e le regole del Progetto.\n\n' + ks.map(function (k) { var p = promptSez(c, k); return p.slice(p.indexOf('SEZIONE ' + k + ')')); }).join('\n\n');
+    function ok() { toast('Richiesta copiata: incollala nel Progetto «POS Cantiere»'); }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, function () { openModal('<h2>Copia la richiesta</h2><textarea rows="10" onfocus="this.select()">' + esc(t) + '</textarea><div class="foot"><button class="btn" data-act="chiudi">Chiudi</button></div>'); });
+    else openModal('<h2>Copia la richiesta</h2><textarea rows="10" onfocus="this.select()">' + esc(t) + '</textarea><div class="foot"><button class="btn" data-act="chiudi">Chiudi</button></div>');
+  },
+  incollatesti: function () { openModal('<h2>Incolla i testi di Claude</h2><p class="muted">Incolla la risposta del Progetto (il blocco JSON).</p><textarea id="ptesti" rows="10" placeholder="{ ... }"></textarea><div class="foot"><button class="btn sec2" data-act="chiudi">Annulla</button><button class="btn" data-act="importatesti">Importa</button></div>'); },
+  importatesti: function () {
+    var c = cur(), t = $('#ptesti').value, m = t.match(/\{[\s\S]*\}/), j; if (!m) { toast('Non trovo i testi: incolla tutto il blocco JSON'); return; }
+    try { j = JSON.parse(m[0]); } catch (e) { toast('Il blocco incollato non è completo: copialo tutto e riprova'); return; }
+    var n = 0; ['b', 'c', 'd', 'e', 'g', 'h', 'i'].forEach(function (k) { if (typeof j[k] === 'string' && j[k].trim()) { c.sez[k] = j[k].replace(/\\n/g, '\n'); n++; } });
+    save(); closeModal(); render(); toast(n + ' sezioni importate: controllale e correggi se serve');
+  },
   copiaprompt: function () {
     var t = PROMPT_PSC + '\nSe il PSC ha più di 100 pagine, caricalo in più parti e unisci tu i risultati in un solo oggetto JSON. Rispondi con un unico blocco di codice JSON.';
     function ok() { toast('Istruzioni copiate: incollale in una chat con Claude e carica il PSC'); }
