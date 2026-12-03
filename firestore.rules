@@ -1,10 +1,31 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{coll}/{doc} {
-      allow read, write: if coll in ['azienda','azienda_filemeta','azienda_filedata']
-        && request.auth != null
-        && request.auth.token.email in ['SOSTITUISCI@gmail.com'];
+
+    // AMMINISTRATORE: sostituisci con la tua e-mail Google (puoi metterne piu' di una)
+    function admin() {
+      return request.auth != null && request.auth.token.email in ['SOSTITUISCI@gmail.com'];
     }
+    function lista() {
+      return get(/databases/$(database)/documents/accessi/lista).data;
+    }
+    // chi e' nell'elenco "emails" (gestito dall'app: Home > Chi puo' entrare)
+    function socio() {
+      return admin() || (request.auth != null && request.auth.token.email in lista().emails);
+    }
+
+    match /accessi/lista {
+      allow read: if socio();
+      allow write: if admin();
+    }
+    // i POS li vede solo l'amministratore e chi ha la spunta POS
+    match /azienda/pos {
+      allow read, write: if admin() || (request.auth != null && request.auth.token.email in lista().emails_pos);
+    }
+    match /azienda/{d} {
+      allow read, write: if d != 'pos' && socio();
+    }
+    match /azienda_filemeta/{d} { allow read, write: if socio(); }
+    match /azienda_filedata/{d} { allow read, write: if socio(); }
   }
 }

@@ -74,12 +74,13 @@ function sincFile() {
   return seq.then(function () { S.fileBusy = false; mostra(S.fileErr ? 'errore' : 'ok', S.fileErr ? 'File non sincronizzati: ' + (S.fileKo || []).slice(0, 3).join(', ') + '. Se sono solo sul computer, aprilo e premi Sincronizza ora.' : ''); S.fileErr = false; S.fileKo = []; if (S.fileAncora) { S.fileAncora = false; return sincFile(); } });
 }
 function docRef(n) { return S.db.collection('azienda').doc(n); }
+function senzaPos(k) { return function (e) { if (k === 'pos_v1' && e && e.code === 'permission-denied') { lsSet('sync_nopos', '1'); S.posNegato = 1; return null; } throw e; }; }
 
 function invia() {
   if (S.stato !== 'attivo' || !S.db) return Promise.resolve();
   var p = chiavi().map(function (k) {
     var v = ls(k), t = tLoc(k); if (v === null) v = '';
-    return docRef(KEYS[k]).set({ v: v, t: t || Date.now(), by: dev() });
+    return docRef(KEYS[k]).set({ v: v, t: t || Date.now(), by: dev() }).catch(senzaPos(k));
   });
   return Promise.all(p).then(function () { lsSet('sync_ultimo', String(Date.now())); mostra('ok'); return sincFile(); }, function () { mostra('errore'); });
 }
@@ -96,7 +97,7 @@ function allinea() {
         if (d.v === v) return;
       }
       if (v !== '' || s.exists) return docRef(KEYS[k]).set({ v: v, t: tl || Date.now(), by: dev() });
-    });
+    }).catch(senzaPos(k));
   })).then(function () { lsSet('sync_ultimo', String(Date.now())); mostra('ok'); return sincFile(); })
     .then(function () { S.allineando = false; if (scarico) ricarica(); }, function () { S.allineando = false; mostra('errore'); });
 }
@@ -117,11 +118,12 @@ function ascolta() {
       if (!s.exists || s.metadata.hasPendingWrites) return; var d = s.data();
       if (d.by === dev() && d.t <= tLoc(k)) return;
       if (d.t > tLoc(k) && d.v !== (ls(k) || '')) { applica(k, d.v, d.t); mostra('ok'); ricarica(); }
-    });
+    }, function (e) { try { senzaPos(k)(e); } catch (x) { } });
   });
 }
 function primoAllineamento() {
-  return Promise.all(chiavi().map(function (k) { return docRef(KEYS[k]).get().then(function (s) { return { k: k, d: s.exists ? s.data() : null }; }); })).then(function (r) {
+  return Promise.all(chiavi().map(function (k) { return docRef(KEYS[k]).get().then(function (s) { return { k: k, d: s.exists ? s.data() : null }; }).catch(senzaPos(k)); })).then(function (r) {
+    r = r.filter(Boolean);
     var conflitto = [], daApplicare = [], daInviare = false;
     r.forEach(function (x) {
       var k = x.k, loc = ls(k) || '', t = tLoc(k), d = x.d;
@@ -167,6 +169,26 @@ function avvia(accesso) {
     return primoAllineamento().then(function () { mostra('ok'); });
   }).catch(function (e) { S.stato = 'spento'; mostra('errore', (e && e.code === 'permission-denied') || /permission/i.test(String(e && e.message)) ? 'Questo account non è autorizzato: aggiungi la sua e-mail nelle regole di Firestore.' : 'Impossibile collegarsi: controlla la connessione.'); });
 }
+
+/* Gestione accessi (solo amministratore): chi può entrare e chi vede anche il POS */
+function gestisciAccessi() {
+  var ref = S.db.collection('accessi').doc('lista'), dati = { emails: [], emails_pos: [] };
+  var o = document.createElement('div'); o.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(5,10,30,.92);display:flex;align-items:center;justify-content:center;padding:14px';
+  document.body.appendChild(o);
+  function disegna(msg) {
+    o.innerHTML = '<div style="background:#111c3d;border:1px solid #3a4a80;border-radius:14px;padding:18px;max-width:520px;width:100%;max-height:90vh;overflow:auto;color:#fff"><h2 style="margin:0 0 6px">Chi può entrare</h2><p class="small" style="color:#aab6dd;margin:0 0 12px">Aggiungi l\'e-mail Google di chi deve vedere i dati. Basta che acceda con quell\'account. Spunta «POS» solo per chi deve vedere anche i POS.</p>' +
+      (msg ? '<p style="color:#ffb3b3">' + msg + '</p>' : '') +
+      dati.emails.map(function (m, i) { return '<div style="display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #2a3866"><span style="flex:1;word-break:break-all">' + m.replace(/</g, '&lt;') + '</span><label style="display:flex;gap:5px;align-items:center;font-size:13px"><input type="checkbox" data-pos="' + i + '"' + (dati.emails_pos.indexOf(m) >= 0 ? ' checked' : '') + '> POS</label><button class="btn sm sec2" data-del="' + i + '">Togli</button></div>'; }).join('') +
+      (dati.emails.length ? '' : '<p class="small" style="color:#aab6dd">Nessuno aggiunto.</p>') +
+      '<div style="display:flex;gap:8px;margin-top:14px"><input id="ac-m" type="email" placeholder="email@gmail.com" style="flex:1"><button class="btn" id="ac-add">Aggiungi</button></div><div style="text-align:right;margin-top:14px"><button class="btn sec2" id="ac-x">Chiudi</button></div></div>';
+    o.querySelector('#ac-x').onclick = function () { o.remove(); };
+    o.querySelector('#ac-add').onclick = function () { var v = o.querySelector('#ac-m').value.trim().toLowerCase(); if (!/^\S+@\S+\.\S+$/.test(v)) return disegna('Scrivi un\'e-mail valida.'); if (dati.emails.indexOf(v) < 0) dati.emails.push(v); salva(); };
+    Array.prototype.forEach.call(o.querySelectorAll('[data-del]'), function (b) { b.onclick = function () { var m = dati.emails[+b.dataset.del]; dati.emails.splice(+b.dataset.del, 1); dati.emails_pos = dati.emails_pos.filter(function (x) { return x !== m; }); salva(); }; });
+    Array.prototype.forEach.call(o.querySelectorAll('[data-pos]'), function (b) { b.onchange = function () { var m = dati.emails[+b.dataset.pos], i = dati.emails_pos.indexOf(m); if (b.checked && i < 0) dati.emails_pos.push(m); if (!b.checked && i >= 0) dati.emails_pos.splice(i, 1); salva(); }; });
+  }
+  function salva() { ref.set({ emails: dati.emails, emails_pos: dati.emails_pos }).then(function () { disegna('Salvato.'); }, function (e) { disegna(e && e.code === 'permission-denied' ? 'Non hai il permesso: solo l\'amministratore può cambiare l\'elenco (e le Regole di Firebase vanno aggiornate).' : 'Errore: ' + (e && e.message)); }); }
+  ref.get().then(function (s) { if (s.exists) { var d = s.data(); dati.emails = d.emails || []; dati.emails_pos = d.emails_pos || []; } disegna(''); }, function () { disegna('Non riesco a leggere l\'elenco (Regole di Firebase da aggiornare?).'); });
+}
 function esci() { if (S.auth) S.auth.signOut(); lsSet('sync_on', '0'); S.stato = 'spento'; S.ascolto = false; mostra('spento'); }
 
 
@@ -190,9 +212,10 @@ function mostra(tipo, msg) {
   var riga = { spento: 'Non attiva', collego: 'Mi collego…', invio: 'Salvo online…', ok: 'Attiva' + u + (ult ? ' · salvato alle ' + new Date(ult).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : ''), file: msg || 'Sincronizzo i file…', errore: msg || 'Errore di sincronizzazione' }[tipo] || '';
   var colore = tipo === 'errore' ? '#ff8f8f' : tipo === 'ok' ? '#5fd49a' : '#aab6dd';
   el.innerHTML = '<div class="box" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px"><div style="flex:1;min-width:180px"><b>Sincronizzazione</b><div class="small" style="color:' + colore + '">' + riga + '</div><div class="small" style="color:#aab6dd;margin-top:2px">' + spazio() + '</div></div>' +
-    (S.stato === 'attivo' ? '<button class="btn sm sec2" id="sy-ora">Sincronizza ora</button><button class="btn sm sec2" id="sy-esci">Esci</button>' : '<button class="btn sm" id="sy-entra">Accedi con Google</button>') + '<label style="flex-basis:100%;display:flex;gap:8px;align-items:center;font-size:13px;color:#aab6dd;margin:0"><input type="checkbox" id="sy-nopos" style="width:18px;height:18px;margin:0"' + (ls('sync_nopos') === '1' ? ' checked' : '') + '> Su questo dispositivo nascondi il POS e non sincronizzarlo</label></div>';
+    (S.stato === 'attivo' ? '<button class="btn sm sec2" id="sy-ora">Sincronizza ora</button><button class="btn sm sec2" id="sy-acc">Chi può entrare</button><button class="btn sm sec2" id="sy-esci">Esci</button>' : '<button class="btn sm" id="sy-entra">Accedi con Google</button>') + '<label style="flex-basis:100%;display:flex;gap:8px;align-items:center;font-size:13px;color:#aab6dd;margin:0"><input type="checkbox" id="sy-nopos" style="width:18px;height:18px;margin:0"' + (ls('sync_nopos') === '1' ? ' checked' : '') + '> Su questo dispositivo nascondi il POS e non sincronizzarlo</label></div>';
   var b = document.getElementById('sy-entra'); if (b) b.onclick = function () { avvia(true); };
   b = document.getElementById('sy-nopos'); if (b) b.onchange = function () { lsSet('sync_nopos', b.checked ? '1' : '0'); location.reload(); };
+  b = document.getElementById('sy-acc'); if (b) b.onclick = gestisciAccessi;
   b = document.getElementById('sy-ora'); if (b) b.onclick = function () { allinea(); };
   b = document.getElementById('sy-esci'); if (b) b.onclick = esci;
 }
