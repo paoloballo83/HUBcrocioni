@@ -205,11 +205,23 @@ function potenza(L, ix) {
 }
 
 
+
+/* ---- separa i rischi uniti in una cella (usa il vocabolario dei rischi del documento) ---- */
+function dividiRischi(voci, vocab) {
+  var V = vocab.slice().sort(function (a, b) { return b.length - a.length; }), out = [];
+  voci.forEach(function (v) {
+    var t = norm(v), res = [], guard = 0;
+    while (t && guard++ < 12) { var m = V.filter(function (x) { return t.toLowerCase().indexOf(x.toLowerCase()) === 0; })[0]; if (!m) break; res.push(m); t = norm(t.slice(m.length)); }
+    if (res.length && !t) res.forEach(function (r) { if (out.indexOf(r) < 0) out.push(r); }); else if (out.indexOf(norm(v)) < 0) out.push(norm(v));
+  });
+  return out;
+}
+
 /* ---- analisi completa di un documento CerTus (PSC) ---- */
 function analizza(pagine) {
   var L = righe(pagine), ix = sezioni(L), lv = lavoro(L, ix), cm = committenti(L, ix), rp = responsabili(L, ix), h = intestazione(L);
   var P = potenza(L, ix); P.forEach(function (p) { p.testo = p.testo.replace(/^dB\(A\)\s*/, ''); });
-  var cp = capitoliPsc(L, ix); return { imprese: cp.imprese, capitoli: cp.capitoli, intestazione: h, lavoro: lv, committente: cm, responsabili: rp, lavorazioni: lavorazioni(L, ix), rischi: rischiMisure(L, ix), attrezzi: schede(L, ix, 'attrezzo'), macchine: schede(L, ix, 'macchina'), potenza: P, pagine: pagine.length };
+  var cp = capitoliPsc(L, ix); var RM = rischiMisure(L, ix), AT = schede(L, ix, 'attrezzo'), MA = schede(L, ix, 'macchina'); var vocab = []; RM.forEach(function (r) { vocab.push(r.rischio); }); AT.concat(MA).forEach(function (x) { x.rischi.forEach(function (r) { if (vocab.indexOf(r) < 0) vocab.push(r); }); }); var LV = lavorazioni(L, ix); LV.forEach(function (l) { l.rischiLav = dividiRischi(l.rischiLav || [], vocab); }); return { imprese: cp.imprese, capitoli: cp.capitoli, intestazione: h, lavoro: lv, committente: cm, responsabili: rp, lavorazioni: LV, rischi: RM, attrezzi: AT, macchine: MA, potenza: P, pagine: pagine.length };
 }
 
 
