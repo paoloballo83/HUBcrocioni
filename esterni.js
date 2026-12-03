@@ -353,10 +353,11 @@ function reg() {
     }, function () { C().toast('Non riesco ad aprire il file'); });
   };
   A.esfiltro = function (d) { F = d.v; vistaScadenze(); };
+  function salutoOra() { var h = new Date().getHours(); return h >= 5 && h < 13 ? 'Buongiorno' : h >= 13 && h < 18 ? 'Buon pomeriggio' : 'Buonasera'; }
   function mittente() { var m = ''; try { m = localStorage.getItem('piattaforma_mittente') || ''; } catch (e) { } return m || 'crocioniedilizia@gmail.com'; }
   function testoMail(s, sel) {
     var rep = ''; try { rep = localStorage.getItem('piattaforma_email') || ''; } catch (e) { }
-    return 'Buongiorno' + (s.comm_nome ? ' ' + s.comm_nome : '') + ',\n\nper la gestione del cantiere ci servono i seguenti documenti aggiornati relativi a ' + s.nome + (s.piva ? ' (P.IVA ' + s.piva + ')' : '') + ':\n\n' + sel.map(function (r) { return '- ' + r.t + ': ' + r.m; }).join('\n') + '\n\nPuò inviarli rispondendo a questa e-mail, allegando i file in PDF' + (rep ? ' oppure scrivendo a ' + rep : '') + '.\n\nGrazie e cordiali saluti\nEdilizia Crocioni snc';
+    return salutoOra() + (s.comm_nome ? ' ' + s.comm_nome : '') + ',\n\nper la gestione del cantiere ci servono i seguenti documenti aggiornati relativi a ' + s.nome + (s.piva ? ' (P.IVA ' + s.piva + ')' : '') + ':\n\n' + sel.map(function (r) { return '- ' + r.t + ': ' + r.m; }).join('\n') + '\n\nPuò inviarli rispondendo a questa e-mail, allegando i file in PDF' + (rep ? ' oppure scrivendo a ' + rep : '') + '.\n\nGrazie e cordiali saluti\nEdilizia Crocioni snc';
   }
   A.esmail = function (d) {
     var p = sp(d.v), t = p[0], s = trova(p[0], p[1]), rich = richiesti(t, s), toccato = false;

@@ -690,7 +690,7 @@ function dialogoPdfDitta() {
     var selD = legaleVoci(db.legali.persone.filter(function (s) { return s.id === lgId; })[0] || { }).map(function (x, i) { return { id: 'l' + i, label: x[0], value: x[1] }; }).concat(datiPdf().filter(function (x) { return ids.indexOf(x.id) >= 0 && x.value; })), selC = db.docs.filter(function (d) { return dd.indexOf(d.id) >= 0; }).sort(ordPos);
     var allega = vals('al').length > 0, sep = !!document.querySelector('#frm input[name="md"][value="sep"]:checked');
     closeModal(); toast('Preparo il PDF…');
-    var nome = 'Dati-ditta-Crocioni-' + iso(today()) + '.pdf', oggetto = 'Edilizia Crocioni snc - dati e documenti', corpo = 'Buongiorno,\n\nin allegato i dati e i documenti richiesti.\n\nCordiali saluti\nEdilizia Crocioni snc';
+    var nome = 'Dati-ditta-Crocioni-' + iso(today()) + '.pdf', oggetto = 'Edilizia Crocioni snc - dati e documenti', corpo = (function () { var h = new Date().getHours(); return h >= 5 && h < 13 ? 'Buongiorno' : h >= 13 && h < 18 ? 'Buon pomeriggio' : 'Buonasera'; })() + ',\n\nin allegato i dati e i documenti richiesti.\n\nCordiali saluti\nEdilizia Crocioni snc';
     var rep = { senza: [], nonunibili: [], tot: 0 };
     creaPdfDitta(selD, selC).then(function (pdf) {
       var base = pdf.output('blob');
