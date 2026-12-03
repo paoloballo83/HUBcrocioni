@@ -135,7 +135,7 @@ function primoAllineamento() {
       conflitto.push(x);
     });
     daApplicare.forEach(function (x) { applica(x.k, x.d.v, x.d.t); });
-    var fine = function () { return (daInviare ? invia() : Promise.resolve()).then(function () { ascolta(); sincFile(); if (daApplicare.length) ricarica(); }); };
+    var fine = function () { return (daInviare ? invia() : Promise.resolve()).then(function () { ascolta(); presenza(); sincFile(); if (daApplicare.length) ricarica(); }); };
     if (!conflitto.length) return fine();
     return new Promise(function (ok) {
       var m = document.getElementById('modal'); var box = document.createElement('div');
@@ -205,13 +205,28 @@ function spazio() {
 try { if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(function (e) { S.dispositivo = e.usage || 0; mostra(S.stato === 'attivo' ? 'ok' : 'spento'); }); } catch (e) { }
 
 /* riquadro di stato */
+/* chi è collegato adesso: ogni dispositivo scrive un "battito" ogni minuto in azienda/presenza */
+function presenza() {
+  if (S.pres || !S.db) return; S.pres = true;
+  var ref = docRef('presenza');
+  function chiave() { return (S.utente || '').replace(/[.#$\[\]\/]/g, '_'); }
+  function batti() { if (S.stato !== 'attivo' || document.hidden || !S.utente) return; var o = {}; o[chiave()] = { t: Date.now(), email: S.utente }; ref.set(o, { merge: true }).catch(function () { }); }
+  batti(); setInterval(batti, 60000); document.addEventListener('visibilitychange', batti);
+  ref.onSnapshot(function (sn) {
+    var d = sn.exists ? sn.data() : {}, ora = Date.now();
+    S.online = Object.keys(d).map(function (k) { return d[k]; }).filter(function (x) { return x && x.email && ora - x.t < 150000; }).map(function (x) { return x.email; });
+    mostra(S.ultTipo || 'ok');
+  }, function () { });
+  setInterval(function () { if (S.online) mostra(S.ultTipo || 'ok'); }, 60000);
+}
 function mostra(tipo, msg) {
+  S.ultTipo = tipo;
   var el = document.getElementById('syncbox'); if (!el) return;
   if (!conf()) { el.innerHTML = ''; return; }
   var u = S.utente ? ' · ' + S.utente.replace(/</g, '') : '', ult = +ls('sync_ultimo') || 0;
   var riga = { spento: 'Non attiva', collego: 'Mi collego…', invio: 'Salvo online…', ok: 'Attiva' + u + (ult ? ' · salvato alle ' + new Date(ult).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : ''), file: msg || 'Sincronizzo i file…', errore: msg || 'Errore di sincronizzazione' }[tipo] || '';
   var colore = tipo === 'errore' ? '#ff8f8f' : tipo === 'ok' ? '#5fd49a' : '#aab6dd';
-  el.innerHTML = '<div class="box" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px"><div style="flex:1;min-width:180px"><b>Sincronizzazione</b><div class="small" style="color:' + colore + '">' + riga + '</div><div class="small" style="color:#aab6dd;margin-top:2px">' + spazio() + '</div></div>' +
+  el.innerHTML = '<div class="box" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px"><div style="flex:1;min-width:180px"><b>Sincronizzazione</b><div class="small" style="color:' + colore + '">' + riga + '</div><div class="small" style="color:#aab6dd;margin-top:2px">' + spazio() + '</div>' + (S.stato === 'attivo' && S.online ? '<div class="small" style="color:#7be8a4;margin-top:4px">● Collegati ora: ' + (S.online.length ? S.online.map(function (e) { return e.replace(/</g, '').replace(/@.*/, ''); }).join(', ') : 'nessuno') + '</div>' : '') + '</div>' +
     (S.stato === 'attivo' ? '<button class="btn sm sec2" id="sy-ora">Sincronizza ora</button><button class="btn sm sec2" id="sy-acc">Chi può entrare</button><button class="btn sm sec2" id="sy-esci">Esci</button>' : '<button class="btn sm" id="sy-entra">Accedi con Google</button>') + '<label style="flex-basis:100%;display:flex;gap:8px;align-items:center;font-size:13px;color:#aab6dd;margin:0"><input type="checkbox" id="sy-nopos" style="width:18px;height:18px;margin:0"' + (ls('sync_nopos') === '1' ? ' checked' : '') + '> Su questo dispositivo nascondi il POS e non sincronizzarlo</label></div>';
   var b = document.getElementById('sy-entra'); if (b) b.onclick = function () { avvia(true); };
   b = document.getElementById('sy-nopos'); if (b) b.onchange = function () { lsSet('sync_nopos', b.checked ? '1' : '0'); location.reload(); };
