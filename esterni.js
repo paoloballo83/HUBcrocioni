@@ -50,7 +50,7 @@ function richiesti(t, s) {
 function riep(s, t) {
   var docs = Array.isArray(s.docs) ? s.docs : [], sc = 0, ur = 0, man = t ? essMancanti(t, s) : [];
   docs.forEach(function (d) { var x = stato(d); if (x === 'scaduto') sc++; else if (x === 'urgente') ur++; });
-  var cls = sc ? 'st-scaduto' : ur ? 'st-urgente' : (!docs.length || man.length) ? 'st-prossimo' : 'st-ok';
+  var cls = (sc || man.length) ? 'st-scaduto' : ur ? 'st-urgente' : !docs.length ? 'st-prossimo' : 'st-ok';
   var parti = [];
   if (sc) parti.push(sc + (sc === 1 ? ' documento scaduto' : ' documenti scaduti'));
   if (ur) parti.push(ur + ' in scadenza');
@@ -362,7 +362,7 @@ function reg() {
     C().openModal('<h2>E-mail al commercialista</h2><p class="muted small" style="margin:-8px 0 10px">' + esc(s.nome) + '</p><form id="frm" novalidate>' +
       '<label>Nome del commercialista<input name="cn" value="' + esc(s.comm_nome || '') + '" autocomplete="off"></label>' +
       '<label>E-mail del commercialista (resta salvata)<input name="ce" type="email" inputmode="email" value="' + esc(s.comm_email || '') + '" placeholder="nome@studio.it" autocomplete="off"></label>' +
-      '<div class="checks" style="max-height:none;margin-bottom:10px">' + (rich.length ? rich.map(function (r, i) { return '<label><input type="checkbox" name="r" value="' + i + '" checked>' + esc(r.t) + ' – ' + esc(r.m) + '</label>'; }).join('') : '<p class="muted small">Nessun documento da richiedere.</p>') + '</div>' +
+      '<div class="checks" style="max-height:none;margin-bottom:10px">' + (rich.length ? rich.map(function (r, i) { return '<label><input type="checkbox" name="r" value="' + i + '" checked>' + esc(r.t) + ' – <b style="' + (r.m === 'documento mancante' ? 'color:#ff5c5c' : 'font-weight:400') + '">' + esc(r.m) + '</b></label>'; }).join('') : '<p class="muted small">Nessun documento da richiedere.</p>') + '</div>' +
       '<label>Oggetto<input name="og" value="' + esc('Richiesta documenti – ' + s.nome) + '"></label><label>Testo<textarea name="tx" rows="11"></textarea></label>' +
       '<div class="foot" style="flex-wrap:wrap"><button type="button" class="btn sec2" data-act="chiudi">Chiudi</button><button type="button" class="btn sec2" data-act="esmcopia">Copia testo</button><button type="button" class="btn sec2" data-act="esmposta">Programma di posta</button><button type="button" class="btn" data-act="esmgmail">Apri Gmail</button></div></form>');
     var f = $('#frm');
