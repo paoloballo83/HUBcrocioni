@@ -41,7 +41,7 @@ function vistaScheda() {
     (app.length ? '<label>Prendi da «Cantieri»<select data-act-change="collega"><option value="">— scegli —</option>' + app.map(function (a) { return '<option value="' + esc(a.id) + '"' + (c.cid === a.id ? ' selected' : '') + '>' + esc((a.campi && a.campi.nome) || 'Senza nome') + '</option>'; }).join('') + '</select></label>' : '') +
     '<label>Nome<input data-k="nome" value="' + esc(c.nome || '') + '" autocomplete="off"></label>' +
     '<div class="fgrid">' + fi('importo', 'Importo lavori (€)', 'es. 100000') + fi('perc', 'Manodopera prevista (% sull\'importo)', 'es. 10') + '</div>' +
-    '<div class="fgrid">' + fi('min', 'Minimo di congruità (%) – dalla tabella', 'es. 14,28') + fi('costo_gg', 'Costo di una giornata (€) – formula provvisoria', 'es. 180') + '</div></div>';
+    '' + fi('costo_gg', 'Costo di una giornata (€) – formula provvisoria', 'es. 180') + '</div>';
   h += '<div class="box" id="ris">' + risultati(k) + '</div>';
   h += '<div class="box"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><h3 style="margin:0;flex:1">Giornate lavorate</h3><button class="btn sm" data-act="mese">+ Mese</button></div>' +
     ((c.mesi || []).length ? '<div class="list">' + c.mesi.slice().sort(function (a, b) { return a.mese < b.mese ? 1 : -1; }).map(function (m) { return '<div class="row"><span class="bar" style="background:#b07cff"></span><div style="flex:1"><b>' + esc(mesiTxt(m.mese)) + '</b><div class="muted small">' + esc(m.fonte || 'inserite a mano') + (m.note ? ' · ' + esc(m.note) : '') + '</div></div><b style="font-size:18px">' + dec(num(m.giorn)) + '</b><button class="btn sm sec2" data-act="mod-mese" data-v="' + m.id + '">Modifica</button></div>'; }).join('') + '</div>' : '<p class="muted small">Nessun mese inserito.</p>') +
@@ -56,7 +56,7 @@ function risultati(k) {
     barra(k.mat, k.prev, col) +
     '<div class="fgrid"><div><div class="muted small">Manodopera maturata</div><b style="font-size:20px">' + eur(k.mat) + '</b><div class="muted small">giornate × costo giornata</div></div>' +
     '<div><div class="muted small">Ancora da maturare</div><b style="font-size:20px">' + eur(k.manca) + '</b>' + (k.ggManca != null ? '<div class="muted small">circa ' + dec(k.ggManca, 1) + ' giornate</div>' : '') + '</div></div>' +
-    '<p style="margin:10px 0 0">Incidenza raggiunta: <b>' + dec(k.raggiunta) + '%</b>' + (k.min ? ' · minimo di congruità <b>' + dec(k.min) + '%</b> = ' + eur(k.minimo) + (k.imp && k.mat >= k.minimo ? ' — <b style="color:#2ecc8f">sopra il minimo</b>' : k.imp ? ' — <b style="color:#ff8f8f">sotto il minimo (mancano ' + eur(Math.max(0, k.minimo - k.mat)) + ')</b>' : '') : '') + '</p>';
+    '<p style="margin:10px 0 0">Incidenza raggiunta: <b>' + dec(k.raggiunta) + '%</b> dell\'importo lavori</p>';
   return s;
 }
 function aggiornaRis() { var c = cur(); if (c && $('#ris')) $('#ris').innerHTML = risultati(calc(c)); }
