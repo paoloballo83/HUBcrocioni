@@ -27,24 +27,30 @@ window.SCAD = (function () {
   function iso(d) { return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }
   function parse(s) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
   function oggi() { var d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
-  var RIP = { no: 'Non si ripete', '7': 'Ogni settimana', '1m': 'Ogni mese', '3m': 'Ogni 3 mesi', '6m': 'Ogni 6 mesi', '1y': 'Ogni anno' };
-  function avanza(s, rip) {
-    var d = parse(s); if (!d || !rip || rip === 'no') return s;
-    if (rip === '7') { d.setDate(d.getDate() + 7); return iso(d); }
-    var mesi = rip === '1y' ? 12 : parseInt(rip, 10), g = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + mesi);
+  /* ripetizione: 'no' oppure '<n><u>' con u = d (giorni), w (settimane), m (mesi), y (anni). Compatibile con i vecchi valori 7, 1m, 3m, 6m, 1y */
+  function rip(r) { if (!r || r === 'no') return null; if (r === '7') return { n: 1, u: 'w' }; var x = /^(\d+)([dwmy])$/.exec(String(r)); return x ? { n: Math.max(1, +x[1]), u: x[2] } : null; }
+  var UN = { d: ['giorno', 'giorni'], w: ['settimana', 'settimane'], m: ['mese', 'mesi'], y: ['anno', 'anni'] };
+  function ripTxt(r) { var x = rip(r); if (!x) return 'Non si ripete'; return x.n === 1 ? { d: 'Ogni giorno', w: 'Ogni settimana', m: 'Ogni mese', y: 'Ogni anno' }[x.u] : 'Ogni ' + x.n + ' ' + UN[x.u][1]; }
+  var RIP = {};
+  ['no', '1d', '1w', '2w', '1m', '2m', '3m', '4m', '6m', '1y', '2y', '3y', '5y'].forEach(function (k) { RIP[k] = ripTxt(k); });
+  function avanza(s, r) {
+    var d = parse(s), x = rip(r); if (!d || !x) return s;
+    if (x.u === 'd' || x.u === 'w') { d.setDate(d.getDate() + x.n * (x.u === 'w' ? 7 : 1)); return iso(d); }
+    var mesi = x.u === 'y' ? 12 * x.n : x.n, g = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + mesi);
     var ult = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); d.setDate(Math.min(g, ult)); return iso(d);
   }
   function giorni(s) { var d = parse(s); return d ? Math.round((d - oggi()) / 86400000) : null; }
   function txt(g) { return g < 0 ? 'scaduta da ' + (-g) + (g === -1 ? ' giorno' : ' giorni') : g === 0 ? 'scade oggi' : g === 1 ? 'scade domani' : 'tra ' + g + ' giorni'; }
+  function antic(x) { var a = Array.isArray(x.anticipi) && x.anticipi.length ? x.anticipi : [x.anticipo == null ? 7 : x.anticipo]; return a.map(Number).filter(function (n) { return !isNaN(n); }).sort(function (p, q) { return q - p; }); }
   function dati() { try { var d = JSON.parse(localStorage.getItem('scadenziario_v1')); return d && Array.isArray(d.items) ? d.items : []; } catch (e) { return []; } }
   function alerts() {
     var o = [];
     dati().forEach(function (x) {
       if (x.fatta || !x.allarmi || !x.allarmi.home) return; var g = giorni(x.data); if (g == null) return;
-      var a = x.anticipo == null ? 7 : +x.anticipo; if (g > a) return;
+      var a = Math.max.apply(null, antic(x)); if (g > a) return;
       o.push({ t: x.titolo || 'Scadenza', s: g < 0 ? 'scaduto' : 'urgente', g: txt(g), d: x.data, n: x.allarmi.notifica ? 1 : 0, u: 'scadenziario.html#s=' + x.id });
     });
     return o;
   }
-  return { RIP: RIP, avanza: avanza, giorni: giorni, txt: txt, parse: parse, iso: iso, dati: dati, alerts: alerts };
+  return { RIP: RIP, rip: rip, ripTxt: ripTxt, UN: UN, antic: antic, avanza: avanza, giorni: giorni, txt: txt, parse: parse, iso: iso, dati: dati, alerts: alerts };
 })();
