@@ -98,8 +98,17 @@ function modal(html) { var m = $('#modal'); m.innerHTML = '<div class="sheet" ro
 function chiudi() { var m = $('#modal'); m.hidden = true; m.innerHTML = ''; }
 function oggiMese() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); }
 function formMese(m) {
-  modal('<h2>' + (m ? 'Modifica mese' : 'Nuovo mese') + '</h2><label>Mese<input type="month" id="fm-mese" value="' + esc(m ? m.mese : oggiMese()) + '"></label><label>Giornate lavorate nel cantiere<input id="fm-g" inputmode="decimal" value="' + esc(m ? m.giorn : '') + '" placeholder="es. 86,5" autocomplete="off"></label><label>Note<input id="fm-n" value="' + esc(m ? m.note || '' : '') + '" autocomplete="off"></label><div class="foot">' + (m ? '<button type="button" class="btn dng" data-act="del-mese" data-v="' + m.id + '" style="margin-right:auto">Elimina</button>' : '') + '<button type="button" class="btn sec2" data-act="chiudi">Annulla</button><button type="button" class="btn" data-act="salva-mese" data-v="' + (m ? m.id : '') + '">Salva</button></div>');
-  $('#fm-g').focus();
+  var d = (m && m.det) || {}, f = function (id, lab, col, v) { return '<label style="border-left:4px solid ' + col + ';padding-left:8px">' + lab + '<input id="' + id + '" inputmode="decimal" value="' + esc(v == null || v === 0 ? (v === 0 ? '0' : '') : String(v).replace('.', ',')) + '" placeholder="0" autocomplete="off"></label>'; };
+  modal('<h2>' + (m ? 'Modifica mese' : 'Nuovo mese') + '</h2><label>Mese<input type="month" id="fm-mese" value="' + esc(m ? m.mese : oggiMese()) + '"></label>' +
+    '<div class="small muted" style="margin:4px 0">Giornate del mese divise per categoria (se le sai):</div>' +
+    f('fm-dip', 'Dipendenti', '#4d8dff', m && m.det ? d.dip : '') + f('fm-tit', 'Soci', '#f5c518', m && m.det ? d.tit : '') + f('fm-aut', 'Lavoratori autonomi', '#2ecc8f', m && m.det ? d.aut : '') +
+    '<label>Giornate totali del mese<input id="fm-g" inputmode="decimal" value="' + esc(m ? m.giorn : '') + '" placeholder="si calcolano da sole se scrivi le tre categorie" autocomplete="off"></label>' +
+    '<p class="small" style="margin:-4px 0 10px;color:#c9a8ff">Somma delle tre categorie: <b id="fm-somma">0</b></p>' +
+    '<label>Note<input id="fm-n" value="' + esc(m ? m.note || '' : '') + '" autocomplete="off"></label><div class="foot">' + (m ? '<button type="button" class="btn dng" data-act="del-mese" data-v="' + m.id + '" style="margin-right:auto">Elimina</button>' : '') + '<button type="button" class="btn sec2" data-act="chiudi">Annulla</button><button type="button" class="btn" data-act="salva-mese" data-v="' + (m ? m.id : '') + '">Salva</button></div>');
+  var somma = function () { var t = num($('#fm-dip').value) + num($('#fm-tit').value) + num($('#fm-aut').value); $('#fm-somma').textContent = dec(t); return t; };
+  ['fm-dip', 'fm-tit', 'fm-aut'].forEach(function (id) { $('#' + id).addEventListener('input', function () { var t = somma(); if (!$('#fm-g').dataset.mano) $('#fm-g').value = t ? String(t).replace('.', ',') : ''; }); });
+  $('#fm-g').addEventListener('input', function () { this.dataset.mano = '1'; });
+  somma(); $('#fm-dip').focus();
 }
 function salvaMese(id, mese, giorn, note, fonte, det, sel) {
   var c = cur(); c.mesi = c.mesi || []; var m = id ? c.mesi.filter(function (x) { return x.id === id; })[0] : null;
@@ -179,7 +188,14 @@ var A = {
   anno: function (d) { ui.anni = ui.anni || {}; ui.anni[d.v] = !ui.anni[d.v]; render(); },
   'det-mese': function (d) { dettaglioMese(d.v); },
   'mod-mese': function (d) { formMese(cur().mesi.filter(function (m) { return m.id === d.v; })[0]); },
-  'salva-mese': function (d) { var mese = $('#fm-mese').value, g = $('#fm-g').value; if (!mese) { toast('Scegli il mese'); return; } if (!String(g).trim()) { toast('Scrivi le giornate'); return; } salvaMese(d.v, mese, num(g), $('#fm-n').value.trim()); chiudi(); render(); toast('Salvato'); },
+  'salva-mese': function (d) {
+    var mese = $('#fm-mese').value, g = $('#fm-g').value, v = ['fm-dip', 'fm-tit', 'fm-aut'].map(function (id) { return String($('#' + id).value).trim(); }), haDet = v.some(Boolean), det = { dip: num(v[0]), tit: num(v[1]), aut: num(v[2]) };
+    if (!mese) { toast('Scegli il mese'); return; }
+    if (!String(g).trim()) { if (haDet) g = det.dip + det.tit + det.aut; else { toast('Scrivi le giornate'); return; } }
+    var m0 = d.v ? cur().mesi.filter(function (x) { return x.id === d.v; })[0] : null, fonte = m0 && m0.fonte && m0.fonte.indexOf('letto') === 0 ? 'letto dal PDF, corretto a mano' : null;
+    salvaMese(d.v, mese, num(g), $('#fm-n').value.trim(), fonte, haDet ? det : null, haDet ? 'inserito a mano' : ''); if (!haDet && d.v) { var mm = cur().mesi.filter(function (x) { return x.id === d.v; })[0]; if (mm) { delete mm.det; delete mm.sel; save(); } }
+    chiudi(); render(); toast('Salvato');
+  },
   'del-mese': function (d) { window.confermaPass('Eliminare questo mese?', function () { var c = cur(); c.mesi = c.mesi.filter(function (m) { return m.id !== d.v; }); save(); render(); toast('Eliminato'); }); },
   pdf: function () { ui.pdf = null; if (!window.caricaPdfjs || !window.DurcPdf) { toast('Lettore PDF non disponibile'); return; } vistaPdf(); },
   'pdf-sig': function (d) { var c = cur(), sg = sigleScelte(c.sigla), k = String(d.v).toUpperCase(), n = sg.indexOf(k); if (n >= 0) sg.splice(n, 1); else sg.push(k); c.sigla = sg.join(', '); save(); $('#pd-sigla').value = c.sigla; elencoPdf(); },
