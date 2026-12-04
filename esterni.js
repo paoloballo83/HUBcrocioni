@@ -198,7 +198,7 @@ function formDoc(t, s, d) {
   var T = TIPI[t], v = d || { tipo: ui.tipoPre || '', numero: '', ente: '', emissione: '', scadenza: '', note: '' }; ui.tipoPre = ''; var pre = d ? (d.cartella || '') : (ui.ultCart != null ? ui.ultCart : (V && V.id === s.id ? V.cart : ''));
   C().openModal('<h2>' + (d ? 'Modifica documento' : 'Nuovo documento') + '</h2><p class="muted" style="margin:-8px 0 10px">' + esc(s.nome) + '</p><form id="frm" novalidate>' +
     '<label>' + (d && d.file ? 'Sostituisci il file (' + esc(d.file.name) + ')' : 'File (PDF o foto): lo leggo io e compilo i campi') + '<input name="file" type="file" accept="application/pdf,image/*"></label><div class="aistat" id="aistat" hidden></div>' +
-    '<label>Cartella di destinazione<select name="cartella" id="sel-cart"><option value="">Cartella principale (fuori cartella)</option>' + cartelle(s).map(function (c) { return '<option value="' + esc(c) + '"' + (c === pre ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '<option value="__nuova">+ Crea nuova cartella…</option></select></label><label id="nc-wrap" hidden>Nome della nuova cartella<input name="nuovacartella" placeholder="Es. Documenti 2026"></label>' +
+    '<label>Cartella di destinazione<select name="cartella" id="sel-cart"><option value="">Cartella principale (fuori cartella)</option>' + cartelle(s).map(function (c) { return '<option value="' + esc(c) + '"' + (c === pre ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></label>' +
     '<label>Tipo di documento<input name="tipo" list="dl-tipi" autocomplete="off" value="' + esc(v.tipo) + '" placeholder="Scegli o scrivi"><datalist id="dl-tipi">' + T.docs.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></label>' +
     '<div class="fgrid"><label>Numero<input name="numero" value="' + esc(v.numero || '') + '"></label><label>Rilasciato da<input name="ente" value="' + esc(v.ente || '') + '"></label></div>' +
     '<div class="fgrid"><label>Data emissione<input name="emissione" type="date" value="' + esc(v.emissione || '') + '"></label><label>Data di scadenza<input name="scadenza" type="date" value="' + esc(v.scadenza || '') + '"></label></div>' +
@@ -207,7 +207,6 @@ function formDoc(t, s, d) {
     '<span style="display:flex;gap:8px"><button type="button" class="btn sec2" data-act="esapri" data-v="' + t + ':' + esc(s.id) + '">Annulla</button><button class="btn" type="submit">Salva</button></span></div></form>');
   var f = $('#frm'), st = $('#aistat');
   var say = function (cls, tx) { st.hidden = false; st.className = 'aistat ' + cls; st.textContent = tx; };
-  $('#sel-cart').addEventListener('change', function () { $('#nc-wrap').hidden = this.value !== '__nuova'; if (this.value === '__nuova') f.elements.nuovacartella.focus(); });
   f.elements.file.addEventListener('change', function () {
     var file = f.elements.file.files && f.elements.file.files[0]; if (!file || !window.leggiDocumentoAI) return;
     var key = ''; try { key = localStorage.getItem('archivio_ditta_apikey') || ''; } catch (x) { }
@@ -223,7 +222,7 @@ function formDoc(t, s, d) {
   f.addEventListener('submit', function (ev) {
     ev.preventDefault(); var el = f.elements, tipo = el.tipo.value.trim();
     if (!tipo) { C().toast('Scrivi il tipo di documento'); return; }
-    var cart = el.cartella.value; if (cart === '__nuova') { cart = el.nuovacartella.value.trim(); if (!cart) { C().toast('Scrivi il nome della nuova cartella'); return; } }
+    var cart = el.cartella.value;
     var fl = el.file.files && el.file.files[0], doc = d || { id: C().uid() };
     doc.tipo = tipo; doc.cartella = cart; if (!cart) delete doc.cartella; ui.ultCart = null;
     doc.numero = el.numero.value.trim(); doc.ente = el.ente.value.trim(); doc.emissione = el.emissione.value; doc.scadenza = el.scadenza.value; doc.note = el.note.value.trim();
