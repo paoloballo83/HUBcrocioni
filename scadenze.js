@@ -31,7 +31,8 @@ function datiAll() {
       ext.push({ id: d.id, tipo: d.tipo, intestatario: so.nome, categoria: k[1], numero: d.numero, ente: d.ente, scadenza: d.scadenza, esterno: k[2] });
     }); });
   });
-  A.docs = A.docs.concat(ext); return A;
+  var mie = []; try { (window.SCAD ? window.SCAD.dati() : []).forEach(function (x) { if (!x.fatta && !x.sospeso && x.data) mie.push({ id: x.id, tipo: x.titolo || 'Scadenza', intestatario: 'Scadenziario', scadenza: x.data, mia: true }); }); } catch (e) { }
+  A.docs = A.docs.concat(ext, mie); return A;
 }
 function lista() {
   var A = datiAll();
@@ -67,7 +68,7 @@ function render() {
   else h += '<div class="list">' + L.items.map(function (x) {
     var cls = { scaduto: 'st-scaduto', urgente: 'st-urgente', valido: 'st-ok' }[x.st];
     if (x.d.manuale) return '<div class="row ' + cls + '" data-act="apri-m" data-id="' + esc(x.d.id) + '" style="cursor:pointer"><div class="bar"></div><div class="rmain"><div class="rt">' + esc(x.d.titolo) + '</div><div class="rs">' + esc([x.d.intestatario, x.d.ricorrenza ? 'si ripete ' + RIC[x.d.ricorrenza][0] : 'scadenza manuale'].filter(Boolean).join(' - ')) + '</div></div><div class="rd"><b>' + fmt(x.d.scadenza) + '</b><span>' + giorniTxt(x.g) + '</span></div></div>';
-    return '<a class="row ' + cls + '" href="' + (x.d.esterno ? 'personale.html?v=' + x.d.esterno : 'archivio.html') + '" style="color:inherit"><div class="bar"></div><div class="rmain"><div class="rt">' + esc(x.t) + '</div><div class="rs">' + esc([x.d.numero ? 'N. ' + x.d.numero : '', x.d.ente].filter(Boolean).join(' - ') || esc(x.d.categoria || '')) + '</div></div><div class="rd"><b>' + fmt(x.d.scadenza) + '</b><span>' + giorniTxt(x.g) + '</span></div></a>';
+    return '<a class="row ' + cls + '" href="' + (x.d.mia ? 'scadenziario.html#s=' + encodeURIComponent(x.d.id) : x.d.esterno ? 'personale.html?v=' + x.d.esterno : 'archivio.html') + '" style="color:inherit"><div class="bar"></div><div class="rmain"><div class="rt">' + esc(x.t) + '</div><div class="rs">' + esc([x.d.numero ? 'N. ' + x.d.numero : '', x.d.ente].filter(Boolean).join(' - ') || esc(x.d.categoria || '')) + '</div></div><div class="rd"><b>' + fmt(x.d.scadenza) + '</b><span>' + giorniTxt(x.g) + '</span></div></a>';
   }).join('') + '</div>';
   if (L.senza) h += '<p class="muted small" style="margin-top:10px">' + L.senza + (L.senza === 1 ? ' documento senza scadenza non compare' : ' documenti senza scadenza non compaiono') + ' in questo elenco.</p>';
   h += '<div class="box" style="margin-top:16px"><h3>Invia l\'elenco per e-mail</h3><p class="muted small">Prepara un messaggio con le scadenze che vedi qui sopra. Scrivi l\'indirizzo a cui mandarlo, anche il tuo.</p>' +
