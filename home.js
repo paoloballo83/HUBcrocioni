@@ -8,6 +8,8 @@ function saluto() { var h = new Date().getHours(); return h >= 5 && h < 13 ? 'Bu
   var mods = window.MODULI.filter(function (m) { return !(m.id === 'pos' && localStorage.getItem('sync_nopos') === '1') && m.id !== 'whatsapp'; }).map(function (m) {
     var a = m.id === 'scadenziario' ? { items: window.SCAD.alerts() } : leggi(m.id), items = (a.items || []).map(function (i) { i.m = m; return i; });
     alerts = alerts.concat(items);
+    if (m.sotto) return '';
+    if (m.id === 'scadenziario') items = items.concat(window.MODULI.filter(function (z) { return z.sotto === 'scadenziario'; }).reduce(function (t, z) { return t.concat(leggi(z.id).items || []); }, []));
     return '<a class="mod' + (m.cls ? ' ' + m.cls : '') + (m.presto ? ' soon' : '') + '"' + (m.url ? ' href="' + esc(m.url) + '"' + (m.blank ? ' target="_blank" rel="noopener"' : '') : '') + '>' +
       (items.length ? '<span class="badge">' + items.length + '</span>' : '') +
       '<svg viewBox="0 0 24 24" aria-hidden="true">' + m.icon + '</svg><div><b>' + esc(m.nome) + '</b><small>' + (m.presto ? 'In arrivo' : esc(m.desc)) + '</small></div></a>';
