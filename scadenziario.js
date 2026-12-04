@@ -21,7 +21,7 @@ function render() {
   if (!att.length) h += '<div class="box"><p class="muted">Nessuna scadenza. Premi «+ Nuova scadenza».</p></div>';
   else h += '<div class="list">' + att.map(function (x) {
     var g = S.giorni(x.data), cls = g == null ? '' : g < 0 ? 'st-scaduto' : g <= Math.max.apply(null, S.antic(x)) ? 'st-urgente' : g <= 30 ? 'st-prossimo' : 'st-ok';
-    return '<div class="row ' + cls + '"><span class="bar"></span><div style="flex:1;min-width:0;cursor:pointer" data-act="modifica" data-v="' + x.id + '"><b>' + esc(x.titolo || 'Scadenza') + '</b><div class="small" style="color:#9db7ff">' + fmt(x.data) + (g == null ? '' : ' · ' + S.txt(g)) + (S.rip(x.rip) ? ' · ' + S.ripTxt(x.rip) : '') + '</div><div class="muted small">' + esc(alText(x)) + (x.note ? ' · ' + esc(x.note) : '') + '</div></div><button class="btn sm" data-act="fatto" data-v="' + x.id + '">Fatto</button></div>';
+    if (x.sospeso) cls = ''; return '<div class="row ' + cls + '"' + (x.sospeso ? ' style="opacity:.7"' : '') + '><span class="bar"></span><div style="flex:1;min-width:0;cursor:pointer" data-act="modifica" data-v="' + x.id + '"><b>' + esc(x.titolo || 'Scadenza') + '</b><div class="small" style="color:#9db7ff">' + fmt(x.data) + (g == null ? '' : ' · ' + S.txt(g)) + (S.rip(x.rip) ? ' · ' + S.ripTxt(x.rip) : '') + '</div><div class="muted small">' + (x.sospeso ? '<b style="color:#e8a317">Allarme sospeso (già fatto)</b> · ' : '') + esc(alText(x)) + (x.note ? ' · ' + esc(x.note) : '') + '</div></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="fatto" data-v="' + x.id + '">Fatto</button><button class="btn sm sec2" data-act="sospendi" data-v="' + x.id + '">' + (x.sospeso ? 'Riattiva allarme' : 'Sospendi allarme') + '</button></div></div>';
   }).join('') + '</div>';
   if (fat.length) h += '<p style="margin:16px 0 6px"><a href="#" data-act="fatte" style="color:#9db7ff">' + (ui.mostraFatte ? 'Nascondi' : 'Mostra') + ' le scadenze fatte (' + fat.length + ')</a></p>' + (ui.mostraFatte ? '<div class="list">' + fat.map(function (x) { return '<div class="row"><span class="bar"></span><div style="flex:1"><b style="text-decoration:line-through;opacity:.7">' + esc(x.titolo) + '</b><div class="muted small">' + fmt(x.data) + '</div></div><button class="btn sm sec2" data-act="riapri" data-v="' + x.id + '">Riapri</button><button class="btn dng sm" data-act="elimina" data-v="' + x.id + '">Elimina</button></div>'; }).join('') + '</div>' : '');
   $('#main').innerHTML = h;
@@ -50,7 +50,7 @@ function ics() {
   var L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Crocioni//Scadenziario//IT', 'CALSCALE:GREGORIAN'], n = 0, st = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
   function e(s) { return String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n'); }
   D.items.forEach(function (x) {
-    if (x.fatta || !x.allarmi || !x.allarmi.calendario || !x.data) return; n++;
+    if (x.fatta || x.sospeso || !x.allarmi || !x.allarmi.calendario || !x.data) return; n++;
     var a = x.data.replace(/-/g, ''), d = S.parse(x.data); d.setDate(d.getDate() + 1); var b = S.iso(d).replace(/-/g, ''), rp = S.rip(x.rip), rr = rp ? 'FREQ=' + { d: 'DAILY', w: 'WEEKLY', m: 'MONTHLY', y: 'YEARLY' }[rp.u] + (rp.n > 1 ? ';INTERVAL=' + rp.n : '') : '';
     L.push('BEGIN:VEVENT', 'UID:' + x.id + '@scadenziario-crocioni', 'DTSTAMP:' + st, 'DTSTART;VALUE=DATE:' + a, 'DTEND;VALUE=DATE:' + b, 'SUMMARY:' + e(x.titolo));
     if (rr) L.push('RRULE:' + rr); if (x.note) L.push('DESCRIPTION:' + e(x.note));
@@ -72,7 +72,8 @@ var A = {
     x.titolo = t; x.data = dt; x.rip = f.rip.value === '__c' ? (Math.max(1, +f.rn.value || 1) + f.ru.value) : f.rip.value; x.anticipi = ants; x.anticipo = ants[0]; x.note = f.note.value.trim(); x.allarmi = { home: f.home.checked, notifica: f.notifica.checked, calendario: f.calendario.checked };
     save(); A.chiudi(); render(); toast('Salvata');
   },
-  fatto: function (d) { var x = trova(d.v); if (!x) return; if (S.rip(x.rip)) { var g = x.data; do { g = S.avanza(g, x.rip); } while (S.giorni(g) < 0 && g !== x.data); x.ult = x.data; x.data = g; toast('Fatto. Prossima scadenza: ' + fmt(g)); } else { x.fatta = true; toast('Fatto'); } save(); render(); },
+  fatto: function (d) { var x = trova(d.v); if (!x) return; if (S.rip(x.rip)) { var g = x.data; do { g = S.avanza(g, x.rip); } while (S.giorni(g) < 0 && g !== x.data); x.ult = x.data; x.data = g; x.sospeso = false; toast('Fatto. Prossima scadenza: ' + fmt(g)); } else { x.fatta = true; toast('Fatto'); } save(); render(); },
+  sospendi: function (d) { var x = trova(d.v); x.sospeso = !x.sospeso; save(); render(); toast(x.sospeso ? 'Allarme sospeso' + (S.rip(x.rip) ? ' fino a quando premi «Fatto» o «Riattiva»' : '') : 'Allarme riattivato'); },
   riapri: function (d) { var x = trova(d.v); x.fatta = false; save(); render(); },
   elimina: function (d) { D.items = D.items.filter(function (x) { return x.id !== d.v; }); save(); A.chiudi(); render(); toast('Eliminata'); },
   fatte: function () { ui.mostraFatte = !ui.mostraFatte; render(); },

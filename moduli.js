@@ -46,7 +46,7 @@ window.SCAD = (function () {
   function alerts() {
     var o = [];
     dati().forEach(function (x) {
-      if (x.fatta || !x.allarmi || !x.allarmi.home) return; var g = giorni(x.data); if (g == null) return;
+      if (x.fatta || x.sospeso || !x.allarmi || !x.allarmi.home) return; var g = giorni(x.data); if (g == null) return;
       var a = Math.max.apply(null, antic(x)); if (g > a) return;
       o.push({ t: x.titolo || 'Scadenza', s: g < 0 ? 'scaduto' : 'urgente', g: txt(g), d: x.data, n: x.allarmi.notifica ? 1 : 0, u: 'scadenziario.html#s=' + x.id });
     });
