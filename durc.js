@@ -76,41 +76,57 @@ function salvaMese(id, mese, giorn, note, fonte) {
   m.mese = mese; m.giorn = String(giorn); m.note = note || ''; m.fonte = fonte || (m.fonte && id ? m.fonte : 'inserite a mano'); save();
 }
 
-/* ---- lettura PDF: conta le sigle ---- */
-function sigleDef(c) { var o = []; String(c.sigle || '').split(/\r?\n/).forEach(function (r) { r = r.trim(); if (!r) return; var p = r.split('='); var s = p[0].trim(); if (s) o.push({ s: s, v: p.length > 1 ? num(p[1]) : 1 }); }); return o; }
+/* ---- lettura PDF «DURC CONGRUITA'»: persone × giorni, conta le giornate per sigla del cantiere ---- */
+function sigleScelte(txt) { return String(txt || '').split(/[,;\n]+/).map(function (x) { return x.trim().toUpperCase(); }).filter(Boolean); }
+function catScelte(c) { var k = c.cat || {}; return { dip: k.dip !== false, tit: k.tit !== false, aut: k.aut !== false }; }
 function leggiPdf(file) {
   return file.arrayBuffer().then(function (ab) { return window.caricaPdfjs().then(function (lib) { return lib.getDocument({ data: new Uint8Array(ab) }).promise; }); }).then(function (doc) {
-    var out = [], seq = Promise.resolve();
-    for (var n = 1; n <= doc.numPages; n++) (function (n) { seq = seq.then(function () { return doc.getPage(n); }).then(function (pg) { return pg.getTextContent(); }).then(function (tc) { var y = null, line = ''; tc.items.forEach(function (it) { var yy = Math.round(it.transform[5]); if (y !== null && Math.abs(yy - y) > 3) { out.push(line); line = ''; } y = yy; line += (line ? ' ' : '') + it.str; }); if (line) out.push(line); out.push('--- pagina ' + n + ' ---'); }); })(n);
-    return seq.then(function () { return out.join('\n'); });
+    return doc.getPage(1).then(function (pg) { return pg.getTextContent(); });
+  }).then(function (tc) {
+    var items = tc.items.map(function (i) { return { x: i.transform[4], y: i.transform[5], w: i.width, s: i.str }; });
+    var a = window.DurcPdf.analizza(items); a.cont = window.DurcPdf.conta(a); return a;
   });
 }
-function contaSigle(testo, def) {
-  var tok = testo.split(/[^A-Za-z0-9ÀÈÉÌÒÙàèéìòù]+/).filter(Boolean), cont = {};
-  tok.forEach(function (t) { cont[t] = (cont[t] || 0) + 1; });
-  var tot = 0, det = def.map(function (d) { var n = cont[d.s] || 0; tot += n * d.v; return { s: d.s, n: n, v: d.v }; });
-  return { tot: tot, det: det };
+function totaleMese(r, c) {
+  if (!r.a) return 0; var sg = sigleScelte(c.sigla), cs = catScelte(c), t = 0;
+  Object.keys(r.a.cont.sigle).forEach(function (k) { if (sg.indexOf(k.toUpperCase()) < 0) return; var v = r.a.cont.sigle[k]; t += (cs.dip ? v.dip : 0) + (cs.tit ? v.tit : 0) + (cs.aut ? v.aut : 0); });
+  return t;
+}
+function nomeCantiere(r, k) { var m = (r.a.cantieri || []).filter(function (x) { return x.sigla.toUpperCase() === k.toUpperCase(); })[0]; return m ? m.nome : ''; }
+function elencoPdf() {
+  var c = cur(), p = ui.pdf || [], cs = catScelte(c);
+  var box = $('#pd-res'); if (!box) return;
+  box.innerHTML = p.map(function (r, i) {
+    if (r.err || !r.a.mese) return '<div class="box" style="margin:8px 0"><b>' + esc(r.nome) + '</b><div style="color:#ff8f8f">' + esc(r.err || (r.a.errori[0] || 'Non riconosco questo foglio.')) + '</div></div>';
+    var mese = r.a.anno + '-' + r.a.mese, ch = Object.keys(r.a.cont.sigle).map(function (k) { var v = r.a.cont.sigle[k], on = sigleScelte(c.sigla).indexOf(k.toUpperCase()) >= 0, nm = nomeCantiere(r, k); return '<button type="button" class="btn sm ' + (on ? '' : 'sec2') + '" data-act="pd-sig" data-v="' + esc(k) + '" title="' + esc(nm) + '" style="margin:2px">' + esc(k) + ' · ' + dec(v.dip + v.tit + v.aut) + '</button>'; }).join('');
+    var t = totaleMese(r, c), sg = sigleScelte(c.sigla);
+    return '<div class="box" style="margin:8px 0"><b>' + esc(mesiTxt(mese)) + '</b> <span class="muted small">' + esc(r.nome) + '</span><div class="small muted" style="margin:6px 0 2px">Tocca la sigla del tuo cantiere (accanto: giornate totali di tutti):</div><div>' + ch + '</div>' +
+      '<div style="margin-top:8px">Giornate del cantiere' + (sg.length ? ' «' + esc(sg.join(', ')) + '»' : '') + ': <b style="font-size:19px">' + dec(t) + '</b></div>' +
+      '<div class="small muted">Ferie ' + dec(r.a.cont.assenze.ferie) + ' · malattia ' + dec(r.a.cont.assenze.malattia) + ' · cassa integrazione ' + dec(r.a.cont.assenze.cig) + ' (non contate)</div>' +
+      '<div style="margin-top:8px"><button type="button" class="btn sm" data-act="pdf-usa" data-v="' + i + '"' + (sg.length ? '' : ' disabled') + '>Salva questo mese</button></div></div>';
+  }).join('') + (p.filter(function (r) { return r.a && r.a.mese; }).length > 1 ? '<p><button type="button" class="btn" data-act="pdf-tutti"' + (sigleScelte(c.sigla).length ? '' : ' disabled') + '>Salva tutti i mesi</button></p>' : '');
 }
 function vistaPdf() {
-  var c = cur(), p = ui.pdf || [];
-  var h = '<h2>Leggi giornate dai PDF</h2><p class="muted small" style="margin-top:-6px">1) Scrivi le sigle da contare, una per riga (es. <b>P=1</b>, <b>M=0,5</b>; senza «=» vale 1). 2) Scegli i PDF. 3) Controlla i numeri e salva il mese.</p>' +
-    '<label>Sigle da contare<textarea id="pd-sigle" rows="4" placeholder="P=1&#10;M=0,5" style="font-family:monospace">' + esc(c.sigle || '') + '</textarea></label>' +
-    '<label>PDF<input type="file" id="pd-file" accept="application/pdf" multiple></label><div id="pd-res">' +
-    p.map(function (r, i) { return '<div class="box" style="margin:8px 0"><b>' + esc(r.nome) + '</b>' + (r.err ? '<div style="color:#ff8f8f">' + esc(r.err) + '</div>' : '<div class="small">' + (r.det.length ? r.det.map(function (d) { return esc(d.s) + ' × ' + d.n; }).join(' · ') : 'nessuna sigla scritta') + '</div><div>Giornate trovate: <b>' + dec(r.tot) + '</b></div><div style="display:flex;gap:8px;align-items:end;margin-top:6px"><label style="flex:1;margin:0">Mese<input type="month" data-pm="' + i + '" value="' + esc(r.mese || oggiMese()) + '"></label><button type="button" class="btn sm" data-act="pdf-usa" data-v="' + i + '">Salva questo mese</button></div><details style="margin-top:8px"><summary class="small" style="cursor:pointer">Mostra il testo letto dal PDF</summary><textarea readonly rows="8" style="font-family:monospace;font-size:11px;width:100%">' + esc(r.testo.slice(0, 6000)) + '</textarea><button type="button" class="btn sm sec2" data-act="pdf-copia" data-v="' + i + '">Copia il testo</button></details>') + '</div>'; }).join('') + '</div>' +
-    '<div class="foot"><button type="button" class="btn sec2" data-act="chiudi">Chiudi</button></div>';
-  modal(h);
-  $('#pd-sigle').addEventListener('input', function () { c.sigle = this.value; save(); });
+  var c = cur(), cs = catScelte(c);
+  modal('<h2>Leggi giornate dai PDF</h2><p class="muted small" style="margin-top:-6px">Scegli i PDF «DURC CONGRUITA\'» dei mesi (anche tutti insieme). Il programma li legge e conta i giorni di ogni sigla.</p>' +
+    '<label>PDF<input type="file" id="pd-file" accept="application/pdf" multiple></label>' +
+    '<label>Sigla del tuo cantiere (anche più sigle, separate da virgola)<input id="pd-sigla" value="' + esc(c.sigla || '') + '" placeholder="es. CIP" autocomplete="off" autocapitalize="characters"></label>' +
+    '<div style="margin-bottom:10px"><div class="small muted" style="margin-bottom:4px">Chi contare</div><div style="display:flex;gap:14px;flex-wrap:wrap">' + [['dip', 'Dipendenti'], ['tit', 'Titolari'], ['aut', 'Autonomi']].map(function (k) { return '<label class="ck" style="display:flex;gap:6px;align-items:center;margin:0;width:auto;color:var(--tx)"><input type="checkbox" data-cat="' + k[0] + '" style="width:20px;height:20px;margin:0"' + (cs[k[0]] ? ' checked' : '') + '> ' + k[1] + '</label>'; }).join('') + '</div></div>' +
+    '<div id="pd-res"></div><div class="foot"><button type="button" class="btn sec2" data-act="chiudi">Chiudi</button></div>');
+  $('#pd-sigla').addEventListener('input', function () { c.sigla = this.value; save(); elencoPdf(); });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-cat]'), function (x) { x.addEventListener('change', function () { c.cat = c.cat || {}; c.cat[this.dataset.cat] = this.checked; save(); elencoPdf(); }); });
   $('#pd-file').addEventListener('change', function () {
-    var fl = Array.prototype.slice.call(this.files), def; c.sigle = $('#pd-sigle').value; save(); def = sigleDef(c);
-    if (!fl.length) return; $('#pd-res').innerHTML = '<p class="muted">Leggo i PDF…</p>';
-    var res = []; fl.reduce(function (pr, f) { return pr.then(function () { return leggiPdf(f).then(function (t) { var r = contaSigle(t, def); var m = /(20\d{2})[-_ .]?(0[1-9]|1[0-2])/.exec(f.name); res.push({ nome: f.name, testo: t, tot: r.tot, det: r.det, mese: m ? m[1] + '-' + m[2] : '' }); }, function (e) { res.push({ nome: f.name, err: 'Non riesco a leggerlo (' + (e && e.message || 'errore') + ')', testo: '', det: [], tot: 0 }); }); }); }, Promise.resolve()).then(function () { ui.pdf = res; vistaPdf(); });
+    var fl = Array.prototype.slice.call(this.files); if (!fl.length) return; $('#pd-res').innerHTML = '<p class="muted">Leggo i PDF…</p>';
+    var res = []; fl.reduce(function (pr, f) { return pr.then(function () { return leggiPdf(f).then(function (a) { res.push({ nome: f.name, a: a }); }, function (e) { res.push({ nome: f.name, err: 'Non riesco a leggerlo (' + (e && e.message || 'errore') + ')' }); }); }); }, Promise.resolve()).then(function () {
+      res.sort(function (x, y) { return ((x.a && x.a.anno + x.a.mese) || '') < ((y.a && y.a.anno + y.a.mese) || '') ? -1 : 1; }); ui.pdf = res; elencoPdf();
+    });
   });
 }
 function copia(t) { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { toast('Copiato'); }, function () { toast('Copia non riuscita'); }); else toast('Copia non disponibile'); }
 
 /* ---- azioni ---- */
 var A = {
-  nuovo: function () { var c = { id: uid(), nome: '', importo: '', perc: '', min: '', costo_gg: '', sigle: '', mesi: [] }; D.cantieri.unshift(c); save(); ui.id = c.id; ui.v = 'scheda'; render(); window.scrollTo(0, 0); var n = $('[data-k=nome]'); if (n) n.focus(); },
+  nuovo: function () { var c = { id: uid(), nome: '', importo: '', perc: '', costo_gg: '', sigla: '', mesi: [] }; D.cantieri.unshift(c); save(); ui.id = c.id; ui.v = 'scheda'; render(); window.scrollTo(0, 0); var n = $('[data-k=nome]'); if (n) n.focus(); },
   apri: function (d) { ui.id = d.v; ui.v = 'scheda'; render(); window.scrollTo(0, 0); },
   lista: function () { ui.v = 'lista'; render(); },
   chiudi: chiudi,
@@ -119,9 +135,10 @@ var A = {
   'mod-mese': function (d) { formMese(cur().mesi.filter(function (m) { return m.id === d.v; })[0]); },
   'salva-mese': function (d) { var mese = $('#fm-mese').value, g = $('#fm-g').value; if (!mese) { toast('Scegli il mese'); return; } if (!String(g).trim()) { toast('Scrivi le giornate'); return; } salvaMese(d.v, mese, num(g), $('#fm-n').value.trim()); chiudi(); render(); toast('Salvato'); },
   'del-mese': function (d) { window.confermaPass('Eliminare questo mese?', function () { var c = cur(); c.mesi = c.mesi.filter(function (m) { return m.id !== d.v; }); save(); render(); toast('Eliminato'); }); },
-  pdf: function () { ui.pdf = null; if (!window.caricaPdfjs) { toast('Lettore PDF non disponibile'); return; } vistaPdf(); },
-  'pdf-usa': function (d) { var r = ui.pdf[+d.v], i = document.querySelector('[data-pm="' + d.v + '"]'); var mese = i && i.value; if (!mese) { toast('Scegli il mese'); return; } salvaMese(null, mese, r.tot, '', 'letto da ' + r.nome); render(); toast('Mese salvato: ' + dec(r.tot) + ' giornate'); },
-  'pdf-copia': function (d) { copia(ui.pdf[+d.v].testo); }
+  pdf: function () { ui.pdf = null; if (!window.caricaPdfjs || !window.DurcPdf) { toast('Lettore PDF non disponibile'); return; } vistaPdf(); },
+  'pdf-sig': function (d) { var c = cur(), sg = sigleScelte(c.sigla), k = String(d.v).toUpperCase(), n = sg.indexOf(k); if (n >= 0) sg.splice(n, 1); else sg.push(k); c.sigla = sg.join(', '); save(); $('#pd-sigla').value = c.sigla; elencoPdf(); },
+  'pdf-usa': function (d) { var c = cur(), r = ui.pdf[+d.v]; salvaMese(null, r.a.anno + '-' + r.a.mese, totaleMese(r, c), '', 'letto dal PDF ' + r.nome); render(); elencoPdf(); toast('Salvato ' + mesiTxt(r.a.anno + '-' + r.a.mese) + ': ' + dec(totaleMese(r, c)) + ' giornate'); },
+  'pdf-tutti': function () { var c = cur(), n = 0; (ui.pdf || []).forEach(function (r) { if (r.a && r.a.mese) { salvaMese(null, r.a.anno + '-' + r.a.mese, totaleMese(r, c), '', 'letto dal PDF ' + r.nome); n++; } }); render(); elencoPdf(); toast('Salvati ' + n + ' mesi'); }
 };
 document.addEventListener('click', function (e) { var t = e.target.closest('[data-act]'); if (!t) return; var f = A[t.dataset.act]; if (f) { e.preventDefault(); f(t.dataset); } });
 document.addEventListener('input', function (e) { var t = e.target, c = cur(); if (!c || !t.dataset || !t.dataset.k) return; c[t.dataset.k] = t.value; if (t.dataset.k === 'nome') $('#tit').textContent = t.value || 'Senza nome'; save(); aggiornaRis(); });
