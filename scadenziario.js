@@ -1,0 +1,83 @@
+/* Scadenziario semplice: scadenza fissa, ripetizione, tipo di allarme e anticipo. */
+(function () {
+'use strict';
+var KEY = 'scadenziario_v1', S = window.SCAD;
+var ANT = [[0, 'Il giorno stesso'], [1, '1 giorno prima'], [2, '2 giorni prima'], [3, '3 giorni prima'], [7, '1 settimana prima'], [15, '15 giorni prima'], [30, '1 mese prima'], [60, '2 mesi prima'], [90, '3 mesi prima']];
+var D = { items: [] }, ui = { mostraFatte: false };
+function $(s) { return document.querySelector(s); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function uid() { return 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
+var tt; function toast(m) { var t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(function () { t.hidden = true; }, 2400); }
+function load() { D = { items: S.dati() }; }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) { toast('Non riesco a salvare'); } }
+function fmt(s) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; }
+function trova(id) { return D.items.filter(function (x) { return x.id === id; })[0]; }
+function alText(x) { var a = x.allarmi || {}, o = []; if (a.home) o.push('Home'); if (a.notifica) o.push('notifica'); if (a.calendario) o.push('calendario'); var n = ANT.filter(function (k) { return k[0] === +x.anticipo; })[0]; return (o.length ? o.join(' + ') : 'nessun allarme') + (o.length ? ' · ' + (n ? n[1] : x.anticipo + ' giorni prima') : ''); }
+
+function render() {
+  var att = D.items.filter(function (x) { return !x.fatta; }).sort(function (a, b) { return (a.data || '9') < (b.data || '9') ? -1 : 1; }), fat = D.items.filter(function (x) { return x.fatta; });
+  var h = '<div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap"><button class="btn" data-act="nuova">+ Nuova scadenza</button><button class="btn sec2" data-act="ics">Aggiungi al calendario</button></div>';
+  if (!att.length) h += '<div class="box"><p class="muted">Nessuna scadenza. Premi «+ Nuova scadenza».</p></div>';
+  else h += '<div class="list">' + att.map(function (x) {
+    var g = S.giorni(x.data), cls = g == null ? '' : g < 0 ? 'st-scaduto' : g <= (x.anticipo == null ? 7 : +x.anticipo) ? 'st-urgente' : g <= 30 ? 'st-prossimo' : 'st-ok';
+    return '<div class="row ' + cls + '"><span class="bar"></span><div style="flex:1;min-width:0;cursor:pointer" data-act="modifica" data-v="' + x.id + '"><b>' + esc(x.titolo || 'Scadenza') + '</b><div class="small" style="color:#9db7ff">' + fmt(x.data) + (g == null ? '' : ' · ' + S.txt(g)) + (x.rip && x.rip !== 'no' ? ' · ' + S.RIP[x.rip] : '') + '</div><div class="muted small">' + esc(alText(x)) + (x.note ? ' · ' + esc(x.note) : '') + '</div></div><button class="btn sm" data-act="fatto" data-v="' + x.id + '">Fatto</button></div>';
+  }).join('') + '</div>';
+  if (fat.length) h += '<p style="margin:16px 0 6px"><a href="#" data-act="fatte" style="color:#9db7ff">' + (ui.mostraFatte ? 'Nascondi' : 'Mostra') + ' le scadenze fatte (' + fat.length + ')</a></p>' + (ui.mostraFatte ? '<div class="list">' + fat.map(function (x) { return '<div class="row"><span class="bar"></span><div style="flex:1"><b style="text-decoration:line-through;opacity:.7">' + esc(x.titolo) + '</b><div class="muted small">' + fmt(x.data) + '</div></div><button class="btn sm sec2" data-act="riapri" data-v="' + x.id + '">Riapri</button><button class="btn dng sm" data-act="elimina" data-v="' + x.id + '">Elimina</button></div>'; }).join('') + '</div>' : '');
+  $('#main').innerHTML = h;
+}
+
+function form(x) {
+  var nuovo = !x, v = x || { titolo: '', data: '', rip: 'no', anticipo: 7, allarmi: { home: true, notifica: true, calendario: false }, note: '' }, a = v.allarmi || {};
+  var m = $('#modal');
+  m.innerHTML = '<div class="sheet"><h2>' + (nuovo ? 'Nuova scadenza' : 'Modifica scadenza') + '</h2><form id="frm" novalidate>' +
+    '<label>Cosa scade<input name="titolo" value="' + esc(v.titolo) + '" placeholder="Es. Revisione furgone" autocomplete="off"></label>' +
+    '<label>Data<input name="data" type="date" value="' + esc(v.data) + '"></label>' +
+    '<label>Si ripete?<select name="rip">' + Object.keys(S.RIP).map(function (k) { return '<option value="' + k + '"' + (k === (v.rip || 'no') ? ' selected' : '') + '>' + S.RIP[k] + '</option>'; }).join('') + '</select></label>' +
+    '<div style="margin-bottom:11px"><div style="font-size:13px;color:var(--mut);margin-bottom:6px">Che allarme vuoi?</div>' +
+    '<label class="ck" style="display:flex;gap:8px;align-items:center;color:var(--tx);margin:0 0 6px"><input type="checkbox" name="home" style="width:20px;height:20px;margin:0"' + (a.home ? ' checked' : '') + '> Avviso nella Home (rosso/arancione)</label>' +
+    '<label class="ck" style="display:flex;gap:8px;align-items:center;color:var(--tx);margin:0 0 6px"><input type="checkbox" name="notifica" style="width:20px;height:20px;margin:0"' + (a.notifica ? ' checked' : '') + '> Notifica sul telefono/PC (quando apri l\'app)</label>' +
+    '<label class="ck" style="display:flex;gap:8px;align-items:center;color:var(--tx);margin:0"><input type="checkbox" name="calendario" style="width:20px;height:20px;margin:0"' + (a.calendario ? ' checked' : '') + '> Allarme nel calendario del telefono (suona anche ad app chiusa)</label></div>' +
+    '<label>Quanto prima ti avviso<select name="anticipo">' + ANT.map(function (k) { return '<option value="' + k[0] + '"' + (k[0] === +v.anticipo ? ' selected' : '') + '>' + k[1] + '</option>'; }).join('') + '</select></label>' +
+    '<label>Note<input name="note" value="' + esc(v.note || '') + '" autocomplete="off"></label>' +
+    '<div class="foot">' + (nuovo ? '' : '<button type="button" class="btn dng" data-act="elimina" data-v="' + v.id + '" style="margin-right:auto">Elimina</button>') + '<button type="button" class="btn sec2" data-act="chiudi">Annulla</button><button type="button" class="btn" data-act="salva" data-v="' + (nuovo ? '' : v.id) + '">Salva</button></div></form></div>';
+  m.hidden = false; if (nuovo) $('#frm').elements.titolo.focus();
+}
+function csv(f) { return f; }
+function ics() {
+  var L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Crocioni//Scadenziario//IT', 'CALSCALE:GREGORIAN'], n = 0, st = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+  function e(s) { return String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n'); }
+  D.items.forEach(function (x) {
+    if (x.fatta || !x.allarmi || !x.allarmi.calendario || !x.data) return; n++;
+    var a = x.data.replace(/-/g, ''), d = S.parse(x.data); d.setDate(d.getDate() + 1); var b = S.iso(d).replace(/-/g, ''), rr = { '7': 'FREQ=WEEKLY', '1m': 'FREQ=MONTHLY', '3m': 'FREQ=MONTHLY;INTERVAL=3', '6m': 'FREQ=MONTHLY;INTERVAL=6', '1y': 'FREQ=YEARLY' }[x.rip];
+    L.push('BEGIN:VEVENT', 'UID:' + x.id + '@scadenziario-crocioni', 'DTSTAMP:' + st, 'DTSTART;VALUE=DATE:' + a, 'DTEND;VALUE=DATE:' + b, 'SUMMARY:' + e(x.titolo));
+    if (rr) L.push('RRULE:' + rr); if (x.note) L.push('DESCRIPTION:' + e(x.note));
+    L.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + e((x.titolo || 'Scadenza') + (+x.anticipo ? ' tra ' + x.anticipo + ' giorni' : ' oggi')), 'TRIGGER:-P' + (+x.anticipo || 0) + 'D', 'END:VALARM');
+    if (+x.anticipo) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + e((x.titolo || 'Scadenza') + ' - scade oggi'), 'TRIGGER:PT8H', 'END:VALARM');
+    L.push('END:VEVENT');
+  });
+  if (!n) { toast('Nessuna scadenza con «allarme nel calendario» spuntato'); return; }
+  L.push('END:VCALENDAR'); var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([L.join('\r\n')], { type: 'text/calendar' })); a.download = 'scadenziario-crocioni.ics'; document.body.appendChild(a); a.click(); a.remove(); toast('File calendario scaricato: aprilo per aggiungere ' + n + ' scadenze');
+}
+var A = {
+  nuova: function () { form(null); },
+  modifica: function (d) { form(trova(d.v)); },
+  chiudi: function () { $('#modal').hidden = true; },
+  salva: function (d) {
+    var f = $('#frm').elements, t = f.titolo.value.trim(), dt = f.data.value;
+    if (!t) { toast('Scrivi cosa scade'); return; } if (!dt) { toast('Scegli la data'); return; }
+    var x = d.v ? trova(d.v) : { id: uid(), fatta: false }; if (!d.v) D.items.push(x);
+    x.titolo = t; x.data = dt; x.rip = f.rip.value; x.anticipo = +f.anticipo.value; x.note = f.note.value.trim(); x.allarmi = { home: f.home.checked, notifica: f.notifica.checked, calendario: f.calendario.checked };
+    save(); A.chiudi(); render(); toast('Salvata');
+  },
+  fatto: function (d) { var x = trova(d.v); if (!x) return; if (x.rip && x.rip !== 'no') { var g = x.data; do { g = S.avanza(g, x.rip); } while (S.giorni(g) < 0 && g !== x.data); x.ult = x.data; x.data = g; toast('Fatto. Prossima scadenza: ' + fmt(g)); } else { x.fatta = true; toast('Fatto'); } save(); render(); },
+  riapri: function (d) { var x = trova(d.v); x.fatta = false; save(); render(); },
+  elimina: function (d) { D.items = D.items.filter(function (x) { return x.id !== d.v; }); save(); A.chiudi(); render(); toast('Eliminata'); },
+  fatte: function () { ui.mostraFatte = !ui.mostraFatte; render(); },
+  ics: ics
+};
+document.addEventListener('click', function (e) { var t = e.target.closest('[data-act]'); if (!t || !A[t.dataset.act]) return; e.preventDefault(); A[t.dataset.act](t.dataset); });
+window.addEventListener('storage', function (e) { if (e.key === KEY) { load(); render(); } });
+load(); render();
+var hv = /#s=(.+)$/.exec(location.hash || ''); if (hv && trova(hv[1])) form(trova(hv[1]));
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(function () { });
+})();

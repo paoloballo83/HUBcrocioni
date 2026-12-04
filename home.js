@@ -6,7 +6,7 @@ function saluto() { var h = new Date().getHours(); return h >= 5 && h < 13 ? 'Bu
   var alerts = [];
   var utenteSync = (localStorage.getItem('sync_user') || '').toLowerCase();
   var mods = window.MODULI.filter(function (m) { return !(m.id === 'pos' && localStorage.getItem('sync_nopos') === '1') && m.id !== 'whatsapp'; }).map(function (m) {
-    var a = leggi(m.id), items = (a.items || []).map(function (i) { i.m = m; return i; });
+    var a = m.id === 'scadenziario' ? { items: window.SCAD.alerts() } : leggi(m.id), items = (a.items || []).map(function (i) { i.m = m; return i; });
     alerts = alerts.concat(items);
     return '<a class="mod' + (m.cls ? ' ' + m.cls : '') + (m.presto ? ' soon' : '') + '"' + (m.url ? ' href="' + esc(m.url) + '"' + (m.blank ? ' target="_blank" rel="noopener"' : '') : '') + '>' +
       (items.length ? '<span class="badge">' + items.length + '</span>' : '') +
@@ -27,7 +27,7 @@ function saluto() { var h = new Date().getHours(); return h >= 5 && h < 13 ? 'Bu
 (function () {
   try {
     if (!('Notification' in window)) return;
-    var urg = []; ['archivio', 'esterni'].forEach(function (id) { try { urg = urg.concat((JSON.parse(localStorage.getItem('piattaforma_alert_' + id)) || { items: [] }).items); } catch (e) { } });
+    var urg = []; ['archivio', 'esterni'].forEach(function (id) { try { urg = urg.concat((JSON.parse(localStorage.getItem('piattaforma_alert_' + id)) || { items: [] }).items); } catch (e) { } }); try { urg = urg.concat(window.SCAD.alerts().filter(function (i) { return i.n; })); } catch (e) { }
     var box = document.querySelector('.sec');
     if (Notification.permission === 'default' && urg.length && box) {
       var b = document.createElement('button'); b.className = 'btn sm sec2'; b.textContent = 'Attiva le notifiche sul dispositivo'; b.style.margin = '0 0 12px';
