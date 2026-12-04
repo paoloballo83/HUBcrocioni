@@ -9,6 +9,8 @@ window.MODULI = [
     icon: '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>' },
   { id: 'scadenziario', col: '#ff5a6e', nome: 'Scadenziario', desc: 'Mie scadenze, scadenze ditta e ditte esterne', url: 'scadenziario.html',
     icon: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4.500l3 1.500M9 3h6M5 5l2 2M19 5l-2 2"/>' },
+  { id: 'durc', col: '#b07cff', nome: 'Contatore DURC di congruità', desc: 'Importo lavori, % manodopera e giornate lavorate', url: 'durc.html',
+    icon: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/><path d="M13 7l3-3 3 3"/>' },
   { id: 'cantieri', col: '#f5c518', nome: 'Cantieri', desc: 'CUP, CIG, CNCE, committente, importi e figure', url: 'cantieri.html',
     icon: '<path d="M3 21h18M5 21V9l7-5 7 5v12"/><path d="M9 21v-6h6v6M9 11h.01M15 11h.01"/>' },
   { id: 'scadenze', nome: 'Scadenze', desc: 'Elenco di tutte le scadenze, invio e-mail', url: 'scadenze.html', sotto: 'scadenziario',
