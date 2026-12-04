@@ -22,7 +22,7 @@ function calc(c) {
   var gg = (c.mesi || []).reduce(function (t, m) { return t + num(m.giorn); }, 0);
   var perc = euro ? (imp ? num(c.prev_euro) / imp * 100 : 0) : num(c.perc);
   var prev = euro ? num(c.prev_euro) : imp * perc / 100, minimo = imp * min / 100, mat = gg * cg;
-  return { imp: imp, perc: perc, min: min, cg: cg, gg: gg, prev: prev, minimo: minimo, mat: mat, raggiunta: imp ? mat / imp * 100 : 0, manca: Math.max(0, prev - mat), ggManca: cg ? Math.max(0, prev - mat) / cg : null, oltre: Math.max(0, mat - prev), ggOltre: cg ? Math.max(0, mat - prev) / cg : null };
+  return { imp: imp, perc: perc, min: min, cg: cg, gg: gg, prev: prev, minimo: minimo, mat: mat, raggiunta: imp ? mat / imp * 100 : 0, cat: totCat(c), manca: Math.max(0, prev - mat), ggManca: cg ? Math.max(0, prev - mat) / cg : null, oltre: Math.max(0, mat - prev), ggOltre: cg ? Math.max(0, mat - prev) / cg : null };
 }
 function barra(v, tot) {
   var r = tot > 0 ? v / tot : 0, p = Math.min(100, Math.round(r * 100));
@@ -60,7 +60,7 @@ function elencoMesi(c) {
   return Object.keys(anni).sort().reverse().map(function (y) {
     var l = anni[y].sort(function (a, b) { return a.mese < b.mese ? 1 : -1; }), tot = l.reduce(function (t, m) { return t + numMese(m); }, 0), ap = ui.anni && ui.anni[y];
     return '<div style="border:1px solid var(--line);border-radius:10px;margin-bottom:8px;overflow:hidden"><div data-act="anno" data-v="' + y + '" style="cursor:pointer;display:flex;align-items:center;gap:8px;padding:11px 12px;background:rgba(176,124,255,.12)"><b style="flex:1;font-size:17px">' + y + '</b><span class="muted small">' + l.length + (l.length === 1 ? ' mese' : ' mesi') + ' · ' + dec(tot) + ' giornate</span><span style="color:#c9a8ff">' + (ap ? '▲' : '▼') + '</span></div>' +
-      (ap ? '<div class="list" style="padding:6px">' + l.map(function (m) { var z = numMese(m) === 0; return '<div class="row" style="cursor:pointer" data-act="det-mese" data-v="' + m.id + '"><span class="bar" style="background:' + (z ? '#6b7699' : '#b07cff') + '"></span><div style="flex:1;min-width:0"><b>' + esc(mesiTxt(m.mese)) + '</b>' + (z ? '<div class="small" style="color:#ffb86b">Manodopera non presente</div>' : '') + '</div>' + (z ? '' : '<b style="font-size:18px">' + dec(numMese(m)) + '</b>') + '<span style="color:#93a3cc">›</span></div>'; }).join('') + '</div>' : '') + '</div>';
+      (ap ? boxCatAnno(l) + '<div class="list" style="padding:6px">' + l.map(function (m) { var z = numMese(m) === 0; return '<div class="row" style="cursor:pointer" data-act="det-mese" data-v="' + m.id + '"><span class="bar" style="background:' + (z ? '#6b7699' : '#b07cff') + '"></span><div style="flex:1;min-width:0"><b>' + esc(mesiTxt(m.mese)) + '</b>' + (z ? '<div class="small" style="color:#ffb86b">Manodopera non presente</div>' : (m.det ? '<div class="small"><span style="color:#7fb0ff">Dip ' + dec(num(m.det.dip)) + '</span> · <span style="color:#f5c518">Soci ' + dec(num(m.det.tit)) + '</span> · <span style="color:#2ecc8f">Aut ' + dec(num(m.det.aut)) + '</span></div>' : '')) + '</div>' + (z ? '' : '<b style="font-size:18px">' + dec(numMese(m)) + '</b>') + '<span style="color:#93a3cc">›</span></div>'; }).join('') + '</div>' : '') + '</div>';
   }).join('');
 }
 function dettaglioMese(id) {
@@ -69,6 +69,12 @@ function dettaglioMese(id) {
     (d ? '<div class="list"><div class="row"><span class="bar" style="background:#4d8dff"></span><div style="flex:1"><b>Dipendenti</b></div><b>' + dec(d.dip || 0) + '</b></div><div class="row"><span class="bar" style="background:#f5c518"></span><div style="flex:1"><b>Soci</b></div><b>' + dec(d.tit || 0) + '</b></div><div class="row"><span class="bar" style="background:#2ecc8f"></span><div style="flex:1"><b>Lavoratori autonomi</b></div><b>' + dec(d.aut || 0) + '</b></div></div>' + (m.sel ? '<p class="muted small">Contati nel totale: ' + esc(m.sel) + '</p>' : '') : '<p class="muted small">Giornate inserite a mano: nessun dettaglio per categoria.</p>') +
     '<p class="muted small">' + esc(m.fonte || 'inserite a mano') + (m.note ? ' · ' + esc(m.note) : '') + '</p><div class="foot"><button type="button" class="btn sec2" data-act="chiudi">Chiudi</button><button type="button" class="btn" data-act="mod-mese" data-v="' + m.id + '">Modifica</button></div>');
 }
+function totCat(c) { var t = { dip: 0, tit: 0, aut: 0, n: 0, senza: 0 }; (c.mesi || []).forEach(function (m) { if (m.det) { t.dip += num(m.det.dip); t.tit += num(m.det.tit); t.aut += num(m.det.aut); t.n++; } else if (numMese(m)) t.senza++; }); return t; }
+function boxCat(t, mt) {
+  var T = function (col, lab, v) { return '<div style="flex:1;min-width:92px;border:1px solid var(--line);border-left:4px solid ' + col + ';border-radius:10px;padding:8px 10px"><div class="muted small">' + lab + '</div><b style="font-size:19px">' + dec(v) + '</b></div>'; };
+  return '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:' + (mt == null ? 12 : mt) + 'px 0 4px">' + T('#4d8dff', 'Dipendenti', t.dip) + T('#f5c518', 'Soci', t.tit) + T('#2ecc8f', 'Autonomi', t.aut) + '</div>' + (t.senza ? '<p class="muted small" style="margin:4px 0 0">' + t.senza + (t.senza === 1 ? ' mese inserito a mano non è' : ' mesi inseriti a mano non sono') + ' divisi per categoria.</p>' : '');
+}
+function boxCatAnno(l) { var t = totCat({ mesi: l }); return t.n ? '<div style="padding:6px 6px 0">' + boxCat(t, 4) + '</div>' : ''; }
 function risultati(k) {
   var s = '<h3 style="margin:0 0 8px">Risultato</h3>' +
     '<div class="fgrid"><div><div class="muted small">Manodopera prevista</div><b style="font-size:20px">' + eur(k.prev) + '</b><div class="muted small">' + dec(k.perc) + '% di ' + eur(k.imp) + '</div></div>' +
@@ -76,7 +82,7 @@ function risultati(k) {
     barra(k.mat, k.prev) +
     '<div class="fgrid"><div><div class="muted small">Manodopera maturata</div><b style="font-size:20px">' + eur(k.mat) + '</b><div class="muted small">giornate × costo giornata</div></div>' +
     (k.prev > 0 && k.mat > k.prev ? '<div><div class="muted small">Superata di</div><b style="font-size:20px;color:#2ecc8f">' + eur(k.oltre) + '</b>' + (k.ggOltre != null ? '<div class="muted small" style="color:#2ecc8f">circa ' + dec(k.ggOltre, 1) + ' giornate in più</div>' : '') + '</div></div>' : '<div><div class="muted small">Ancora da maturare</div><b style="font-size:20px">' + eur(k.manca) + '</b>' + (k.ggManca != null ? '<div class="muted small">circa ' + dec(k.ggManca, 1) + ' giornate</div>' : '') + '</div></div>') +
-    '<p style="margin:10px 0 0">Incidenza raggiunta: <b>' + dec(k.raggiunta) + '%</b> dell\'importo lavori</p>';
+    '<p style="margin:10px 0 0">Incidenza raggiunta: <b>' + dec(k.raggiunta) + '%</b> dell\'importo lavori</p>' + (k.cat && k.cat.n ? '<div class="muted small" style="margin-top:12px">Giornate divise per categoria (tutti i mesi)</div>' + boxCat(k.cat, 4) : '');
   return s;
 }
 function aggiornaRis() { var c = cur(); if (c && $('#ris')) { var k = calc(c); $('#ris').innerHTML = risultati(k); if ($('#pcalc')) $('#pcalc').textContent = dec(k.perc, 4) + '%'; } }
