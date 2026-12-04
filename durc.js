@@ -39,10 +39,8 @@ function vistaLista() {
 }
 function vistaScheda() {
   var c = cur(), k = calc(c), fi = function (kk, lab, ph, type) { return '<label>' + lab + '<input data-k="' + kk + '" value="' + esc(c[kk] || '') + '"' + (ph ? ' placeholder="' + ph + '"' : '') + ' inputmode="' + (type || 'decimal') + '" autocomplete="off"></label>'; };
-  var app = cantieriApp();
   var h = '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><button class="btn sec2 sm" data-act="lista">&larr; Elenco</button><b id="tit" style="flex:1;font-size:18px;min-width:120px">' + esc(c.nome || 'Senza nome') + '</b><button class="btn dng sm" data-act="elimina">Elimina</button></div>';
   h += '<div class="box"><h3 style="margin:0 0 8px">Dati del cantiere</h3>' +
-    (app.length ? '<label>Prendi da «Cantieri»<select data-act-change="collega"><option value="">— scegli —</option>' + app.map(function (a) { return '<option value="' + esc(a.id) + '"' + (c.cid === a.id ? ' selected' : '') + '>' + esc((a.campi && a.campi.nome) || 'Senza nome') + '</option>'; }).join('') + '</select></label>' : '') +
     '<label>Nome<input data-k="nome" value="' + esc(c.nome || '') + '" autocomplete="off"></label>' +
     '<div class="fgrid">' + fi('importo', 'Importo lavori (€)', 'es. 100000') + fi('perc', 'Manodopera prevista (% sull\'importo)', 'es. 10') + '</div>' +
     '' + fi('costo_gg', 'Costo di una giornata (€) – formula provvisoria', 'es. 180') + '</div>';
