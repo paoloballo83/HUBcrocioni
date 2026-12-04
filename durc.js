@@ -53,6 +53,12 @@ function vistaScheda() {
     '<p style="margin:12px 0 0"><button class="btn sec2" data-act="pdf">Leggi giornate dai PDF</button></p></div>';
   $('#main').innerHTML = h;
 }
+function nSel() { return Object.keys(ui.sel || {}).filter(function (k) { return ui.sel[k]; }).length; }
+function barraSel(y, l) {
+  if (ui.selY !== y) return '<div style="padding:6px 6px 0"><button type="button" class="btn sm sec2" data-act="sel-on" data-v="' + y + '">Scegli i mesi da cancellare</button></div>';
+  var n = nSel();
+  return '<div style="padding:8px 6px 0;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button type="button" class="btn sm sec2" data-act="sel-tutti" data-v="' + y + '">Tutti i mesi del ' + y + '</button><button type="button" class="btn sm sec2" data-act="sel-nessuno">Nessuno</button><button type="button" class="btn sm dng" data-act="sel-del"' + (n ? '' : ' disabled') + '>Cancella ' + n + (n === 1 ? ' mese' : ' mesi') + '</button><button type="button" class="btn sm sec2" data-act="sel-off">Annulla</button></div><p class="muted small" style="margin:6px 8px 0">Tocca i mesi da cancellare.</p>';
+}
 function numMese(m) { return num(m.giorn); }
 function elencoMesi(c) {
   var ms = (c.mesi || []); if (!ms.length) return '<p class="muted small">Nessun mese inserito.</p>';
@@ -60,7 +66,7 @@ function elencoMesi(c) {
   return Object.keys(anni).sort().reverse().map(function (y) {
     var l = anni[y].sort(function (a, b) { return a.mese < b.mese ? 1 : -1; }), tot = l.reduce(function (t, m) { return t + numMese(m); }, 0), ap = ui.anni && ui.anni[y];
     return '<div style="border:1px solid var(--line);border-radius:10px;margin-bottom:8px;overflow:hidden"><div data-act="anno" data-v="' + y + '" style="cursor:pointer;display:flex;align-items:center;gap:8px;padding:11px 12px;background:rgba(176,124,255,.12)"><b style="flex:1;font-size:17px">' + y + '</b><span class="muted small">' + l.length + (l.length === 1 ? ' mese' : ' mesi') + ' · ' + dec(tot) + ' giornate</span><span style="color:#c9a8ff">' + (ap ? '▲' : '▼') + '</span></div>' +
-      (ap ? boxCatAnno(l) + '<div class="list" style="padding:6px">' + l.map(function (m) { var z = numMese(m) === 0; return '<div class="row" style="cursor:pointer" data-act="det-mese" data-v="' + m.id + '"><span class="bar" style="background:' + (z ? '#6b7699' : '#b07cff') + '"></span><div style="flex:1;min-width:0"><b>' + esc(mesiTxt(m.mese)) + '</b>' + (z ? '<div class="small" style="color:#ffb86b">Manodopera non presente</div>' : (m.det ? '<div class="small"><span style="color:#7fb0ff">Dip ' + dec(num(m.det.dip)) + '</span> · <span style="color:#f5c518">Soci ' + dec(num(m.det.tit)) + '</span> · <span style="color:#2ecc8f">Aut ' + dec(num(m.det.aut)) + '</span></div>' : '')) + '</div>' + (z ? '' : '<b style="font-size:18px">' + dec(numMese(m)) + '</b>') + '<span style="color:#93a3cc">›</span></div>'; }).join('') + '</div>' : '') + '</div>';
+      (ap ? boxCatAnno(l) + barraSel(y, l) + '<div class="list" style="padding:6px">' + l.map(function (m) { var z = numMese(m) === 0; var sm = ui.selY === y; return '<div class="row" style="cursor:pointer" data-act="' + (sm ? 'sel-mese' : 'det-mese') + '" data-v="' + m.id + '"><span class="bar" style="background:' + (z ? '#6b7699' : '#b07cff') + '"></span>' + (sm ? '<input type="checkbox" tabindex="-1" style="width:22px;height:22px;margin:0 6px 0 0;pointer-events:none"' + (ui.sel && ui.sel[m.id] ? ' checked' : '') + '>' : '') + '<div style="flex:1;min-width:0"><b>' + esc(mesiTxt(m.mese)) + '</b>' + (z ? '<div class="small" style="color:#ffb86b">Manodopera non presente</div>' : (m.det ? '<div class="small"><span style="color:#7fb0ff">Dip ' + dec(num(m.det.dip)) + '</span> · <span style="color:#f5c518">Soci ' + dec(num(m.det.tit)) + '</span> · <span style="color:#2ecc8f">Aut ' + dec(num(m.det.aut)) + '</span></div>' : '')) + '</div>' + (z ? '' : '<b style="font-size:18px">' + dec(numMese(m)) + '</b>') + '<span style="color:#93a3cc">›</span></div>'; }).join('') + '</div>' : '') + '</div>';
   }).join('');
 }
 function dettaglioMese(id) {
@@ -159,10 +165,16 @@ function copia(t) { if (navigator.clipboard && navigator.clipboard.writeText) na
 var A = {
   nuovo: function () { var c = { id: uid(), nome: '', importo: '', perc: '', costo_gg: '', sigla: '', mesi: [] }; D.cantieri.unshift(c); save(); ui.id = c.id; ui.v = 'scheda'; render(); window.scrollTo(0, 0); var n = $('[data-k=nome]'); if (n) n.focus(); },
   apri: function (d) { ui.id = d.v; ui.v = 'scheda'; render(); window.scrollTo(0, 0); },
-  lista: function () { ui.v = 'lista'; render(); },
+  lista: function () { ui.v = 'lista'; ui.selY = null; ui.sel = {}; render(); },
   chiudi: chiudi,
   elimina: function () { var c = cur(); window.confermaPass('Eliminare il conteggio «' + (c.nome || 'senza nome') + '» con tutte le giornate?', function () { D.cantieri = D.cantieri.filter(function (x) { return x.id !== c.id; }); save(); ui.v = 'lista'; render(); toast('Eliminato'); }); },
   modo: function (d) { var c = cur(); if (c.modo === d.v || (d.v === 'perc' && !c.modo)) return; var k = calc(c); if (d.v === 'euro') { c.prev_euro = c.prev_euro || (k.prev ? String(Math.round(k.prev * 100) / 100).replace('.', ',') : ''); } else { c.perc = k.imp && k.prev ? String(Math.round(k.perc * 10000) / 10000).replace('.', ',') : (c.perc || ''); } c.modo = d.v; save(); render(); },
+  'sel-on': function (d) { ui.selY = d.v; ui.sel = {}; render(); },
+  'sel-off': function () { ui.selY = null; ui.sel = {}; render(); },
+  'sel-mese': function (d) { ui.sel = ui.sel || {}; ui.sel[d.v] = !ui.sel[d.v]; render(); },
+  'sel-tutti': function (d) { ui.sel = {}; cur().mesi.forEach(function (m) { if (String(m.mese).slice(0, 4) === d.v) ui.sel[m.id] = true; }); render(); },
+  'sel-nessuno': function () { ui.sel = {}; render(); },
+  'sel-del': function () { var c = cur(), ids = Object.keys(ui.sel || {}).filter(function (k) { return ui.sel[k]; }); if (!ids.length) return; window.confermaPass('Eliminare ' + ids.length + (ids.length === 1 ? ' mese' : ' mesi') + ' di ' + ui.selY + ' dal conteggio «' + (c.nome || 'senza nome') + '»?', function () { c.mesi = c.mesi.filter(function (m) { return ids.indexOf(m.id) < 0; }); save(); ui.selY = null; ui.sel = {}; render(); toast('Eliminati ' + ids.length + (ids.length === 1 ? ' mese' : ' mesi')); }); },
   mese: function () { formMese(null); },
   anno: function (d) { ui.anni = ui.anni || {}; ui.anni[d.v] = !ui.anni[d.v]; render(); },
   'det-mese': function (d) { dettaglioMese(d.v); },
