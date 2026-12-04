@@ -224,3 +224,7 @@ label{display:block;font-size:13px;color:var(--mut);margin-bottom:11px}
 .scnav{display:flex;gap:6px;padding:10px 14px 0;overflow-x:auto}
 .scnav a{flex:1;white-space:nowrap;text-align:center;padding:9px 12px;border-radius:10px;background:var(--card);border:1px solid var(--line);color:var(--mut);font:600 14px "Barlow",sans-serif}
 .scnav a.on{background:var(--acc);border-color:var(--acc);color:#fff}
+
+.mod[style*="--mc"]{border-top:4px solid var(--mc);background:linear-gradient(180deg,color-mix(in srgb,var(--mc) 16%,var(--card)),var(--card) 70%)}
+.mod[style*="--mc"] svg{stroke:var(--mc)}
+.mod[style*="--mc"] b{color:var(--mc)}

@@ -10,7 +10,7 @@ function saluto() { var h = new Date().getHours(); return h >= 5 && h < 13 ? 'Bu
     alerts = alerts.concat(items);
     if (m.sotto) return '';
     if (m.id === 'scadenziario') items = items.concat(window.MODULI.filter(function (z) { return z.sotto === 'scadenziario'; }).reduce(function (t, z) { return t.concat(leggi(z.id).items || []); }, []));
-    return '<a class="mod' + (m.cls ? ' ' + m.cls : '') + (m.presto ? ' soon' : '') + '"' + (m.url ? ' href="' + esc(m.url) + '"' + (m.blank ? ' target="_blank" rel="noopener"' : '') : '') + '>' +
+    return '<a class="mod' + (m.cls ? ' ' + m.cls : '') + (m.presto ? ' soon' : '') + '"' + (m.col ? ' style="--mc:' + m.col + '"' : '') + (m.url ? ' href="' + esc(m.url) + '"' + (m.blank ? ' target="_blank" rel="noopener"' : '') : '') + '>' +
       (items.length ? '<span class="badge">' + items.length + '</span>' : '') +
       '<svg viewBox="0 0 24 24" aria-hidden="true">' + m.icon + '</svg><div><b>' + esc(m.nome) + '</b><small>' + (m.presto ? 'In arrivo' : esc(m.desc)) + '</small></div></a>';
   }).join('');
