@@ -46,9 +46,25 @@ function vistaScheda() {
     '' + fi('costo_gg', 'Costo di una giornata (€) – formula provvisoria', 'es. 180') + '</div>';
   h += '<div class="box" id="ris">' + risultati(k) + '</div>';
   h += '<div class="box"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><h3 style="margin:0;flex:1">Giornate lavorate</h3><button class="btn sm" data-act="mese">+ Mese</button></div>' +
-    ((c.mesi || []).length ? '<div class="list">' + c.mesi.slice().sort(function (a, b) { return a.mese < b.mese ? 1 : -1; }).map(function (m) { return '<div class="row"><span class="bar" style="background:#b07cff"></span><div style="flex:1"><b>' + esc(mesiTxt(m.mese)) + '</b><div class="muted small">' + esc(m.fonte || 'inserite a mano') + (m.note ? ' · ' + esc(m.note) : '') + '</div></div><b style="font-size:18px">' + dec(num(m.giorn)) + '</b><button class="btn sm sec2" data-act="mod-mese" data-v="' + m.id + '">Modifica</button></div>'; }).join('') + '</div>' : '<p class="muted small">Nessun mese inserito.</p>') +
+    elencoMesi(c) +
     '<p style="margin:12px 0 0"><button class="btn sec2" data-act="pdf">Leggi giornate dai PDF</button></p></div>';
   $('#main').innerHTML = h;
+}
+function numMese(m) { return num(m.giorn); }
+function elencoMesi(c) {
+  var ms = (c.mesi || []); if (!ms.length) return '<p class="muted small">Nessun mese inserito.</p>';
+  var anni = {}; ms.forEach(function (m) { var y = String(m.mese).slice(0, 4); (anni[y] = anni[y] || []).push(m); });
+  return Object.keys(anni).sort().reverse().map(function (y) {
+    var l = anni[y].sort(function (a, b) { return a.mese < b.mese ? 1 : -1; }), tot = l.reduce(function (t, m) { return t + numMese(m); }, 0), ap = ui.anni && ui.anni[y];
+    return '<div style="border:1px solid var(--line);border-radius:10px;margin-bottom:8px;overflow:hidden"><div data-act="anno" data-v="' + y + '" style="cursor:pointer;display:flex;align-items:center;gap:8px;padding:11px 12px;background:rgba(176,124,255,.12)"><b style="flex:1;font-size:17px">' + y + '</b><span class="muted small">' + l.length + (l.length === 1 ? ' mese' : ' mesi') + ' · ' + dec(tot) + ' giornate</span><span style="color:#c9a8ff">' + (ap ? '▲' : '▼') + '</span></div>' +
+      (ap ? '<div class="list" style="padding:6px">' + l.map(function (m) { var z = numMese(m) === 0; return '<div class="row" style="cursor:pointer" data-act="det-mese" data-v="' + m.id + '"><span class="bar" style="background:' + (z ? '#6b7699' : '#b07cff') + '"></span><div style="flex:1;min-width:0"><b>' + esc(mesiTxt(m.mese)) + '</b>' + (z ? '<div class="small" style="color:#ffb86b">Manodopera non presente</div>' : '') + '</div>' + (z ? '' : '<b style="font-size:18px">' + dec(numMese(m)) + '</b>') + '<span style="color:#93a3cc">›</span></div>'; }).join('') + '</div>' : '') + '</div>';
+  }).join('');
+}
+function dettaglioMese(id) {
+  var c = cur(), m = c.mesi.filter(function (x) { return x.id === id; })[0]; if (!m) return; var d = m.det;
+  modal('<h2>' + esc(mesiTxt(m.mese)) + '</h2>' + (numMese(m) === 0 ? '<p style="color:#ffb86b;font-weight:700">Manodopera non presente</p>' : '<p style="font-size:22px;margin:0 0 8px"><b>' + dec(numMese(m)) + '</b> <span class="muted small">giornate contate</span></p>') +
+    (d ? '<div class="list"><div class="row"><span class="bar" style="background:#4d8dff"></span><div style="flex:1"><b>Dipendenti</b></div><b>' + dec(d.dip || 0) + '</b></div><div class="row"><span class="bar" style="background:#f5c518"></span><div style="flex:1"><b>Soci</b></div><b>' + dec(d.tit || 0) + '</b></div><div class="row"><span class="bar" style="background:#2ecc8f"></span><div style="flex:1"><b>Lavoratori autonomi</b></div><b>' + dec(d.aut || 0) + '</b></div></div>' + (m.sel ? '<p class="muted small">Contati nel totale: ' + esc(m.sel) + '</p>' : '') : '<p class="muted small">Giornate inserite a mano: nessun dettaglio per categoria.</p>') +
+    '<p class="muted small">' + esc(m.fonte || 'inserite a mano') + (m.note ? ' · ' + esc(m.note) : '') + '</p><div class="foot"><button type="button" class="btn sec2" data-act="chiudi">Chiudi</button><button type="button" class="btn" data-act="mod-mese" data-v="' + m.id + '">Modifica</button></div>');
 }
 function risultati(k) {
   var s = '<h3 style="margin:0 0 8px">Risultato</h3>' +
@@ -70,10 +86,10 @@ function formMese(m) {
   modal('<h2>' + (m ? 'Modifica mese' : 'Nuovo mese') + '</h2><label>Mese<input type="month" id="fm-mese" value="' + esc(m ? m.mese : oggiMese()) + '"></label><label>Giornate lavorate nel cantiere<input id="fm-g" inputmode="decimal" value="' + esc(m ? m.giorn : '') + '" placeholder="es. 86,5" autocomplete="off"></label><label>Note<input id="fm-n" value="' + esc(m ? m.note || '' : '') + '" autocomplete="off"></label><div class="foot">' + (m ? '<button type="button" class="btn dng" data-act="del-mese" data-v="' + m.id + '" style="margin-right:auto">Elimina</button>' : '') + '<button type="button" class="btn sec2" data-act="chiudi">Annulla</button><button type="button" class="btn" data-act="salva-mese" data-v="' + (m ? m.id : '') + '">Salva</button></div>');
   $('#fm-g').focus();
 }
-function salvaMese(id, mese, giorn, note, fonte) {
+function salvaMese(id, mese, giorn, note, fonte, det, sel) {
   var c = cur(); c.mesi = c.mesi || []; var m = id ? c.mesi.filter(function (x) { return x.id === id; })[0] : null;
   if (!m) { m = c.mesi.filter(function (x) { return x.mese === mese; })[0]; if (!m) { m = { id: uid() }; c.mesi.push(m); } }
-  m.mese = mese; m.giorn = String(giorn); m.note = note || ''; m.fonte = fonte || (m.fonte && id ? m.fonte : 'inserite a mano'); save();
+  m.mese = mese; m.giorn = String(giorn); m.note = note || ''; m.fonte = fonte || (m.fonte && id ? m.fonte : 'inserite a mano'); if (det) { m.det = det; m.sel = sel || ''; } else if (!id) { delete m.det; delete m.sel; } save();
 }
 
 /* ---- lettura PDF «DURC CONGRUITA'»: persone × giorni, conta le giornate per sigla del cantiere ---- */
@@ -87,6 +103,12 @@ function leggiPdf(file) {
     var a = window.DurcPdf.analizza(items); a.cont = window.DurcPdf.conta(a); return a;
   });
 }
+function detMese(r, c) {
+  var d = { dip: 0, tit: 0, aut: 0 }; if (!r.a) return d; var sg = sigleScelte(c.sigla);
+  Object.keys(r.a.cont.sigle).forEach(function (k) { if (sg.indexOf(k.toUpperCase()) < 0) return; var v = r.a.cont.sigle[k]; d.dip += v.dip; d.tit += v.tit; d.aut += v.aut; });
+  return d;
+}
+function selTxt(c) { var k = catScelte(c); return [k.dip && 'dipendenti', k.tit && 'soci', k.aut && 'autonomi'].filter(Boolean).join(', '); }
 function totaleMese(r, c) {
   if (!r.a) return 0; var sg = sigleScelte(c.sigla), cs = catScelte(c), t = 0;
   Object.keys(r.a.cont.sigle).forEach(function (k) { if (sg.indexOf(k.toUpperCase()) < 0) return; var v = r.a.cont.sigle[k]; t += (cs.dip ? v.dip : 0) + (cs.tit ? v.tit : 0) + (cs.aut ? v.aut : 0); });
@@ -101,7 +123,7 @@ function elencoPdf() {
     var mese = r.a.anno + '-' + r.a.mese, ch = Object.keys(r.a.cont.sigle).map(function (k) { var v = r.a.cont.sigle[k], on = sigleScelte(c.sigla).indexOf(k.toUpperCase()) >= 0, nm = nomeCantiere(r, k); return '<button type="button" class="btn sm ' + (on ? '' : 'sec2') + '" data-act="pd-sig" data-v="' + esc(k) + '" title="' + esc(nm) + '" style="margin:2px">' + esc(k) + ' · ' + dec(v.dip + v.tit + v.aut) + '</button>'; }).join('');
     var t = totaleMese(r, c), sg = sigleScelte(c.sigla);
     return '<div class="box" style="margin:8px 0"><b>' + esc(mesiTxt(mese)) + '</b> <span class="muted small">' + esc(r.nome) + '</span><div class="small muted" style="margin:6px 0 2px">Tocca la sigla del tuo cantiere (accanto: giornate totali di tutti):</div><div>' + ch + '</div>' +
-      '<div style="margin-top:8px">Giornate del cantiere' + (sg.length ? ' «' + esc(sg.join(', ')) + '»' : '') + ': <b style="font-size:19px">' + dec(t) + '</b></div>' +
+      (sg.length && t === 0 ? '<div style="margin-top:8px;color:#ffb86b"><b>' + esc(mesiTxt(mese)) + ': manodopera non presente</b></div>' : '<div style="margin-top:8px">Giornate del cantiere' + (sg.length ? ' «' + esc(sg.join(', ')) + '»' : '') + ': <b style="font-size:19px">' + dec(t) + '</b></div>' + (sg.length ? '<div class="small">Dipendenti <b>' + dec(detMese(r, c).dip) + '</b> · Soci <b>' + dec(detMese(r, c).tit) + '</b> · Autonomi <b>' + dec(detMese(r, c).aut) + '</b></div>' : '')) +
       '<div class="small muted">Ferie ' + dec(r.a.cont.assenze.ferie) + ' · malattia ' + dec(r.a.cont.assenze.malattia) + ' · cassa integrazione ' + dec(r.a.cont.assenze.cig) + ' (non contate)</div>' +
       '<div style="margin-top:8px"><button type="button" class="btn sm" data-act="pdf-usa" data-v="' + i + '"' + (sg.length ? '' : ' disabled') + '>Salva questo mese</button></div></div>';
   }).join('') + (p.filter(function (r) { return r.a && r.a.mese; }).length > 1 ? '<p><button type="button" class="btn" data-act="pdf-tutti"' + (sigleScelte(c.sigla).length ? '' : ' disabled') + '>Salva tutti i mesi</button></p>' : '');
@@ -132,13 +154,15 @@ var A = {
   chiudi: chiudi,
   elimina: function () { var c = cur(); window.confermaPass('Eliminare il conteggio «' + (c.nome || 'senza nome') + '» con tutte le giornate?', function () { D.cantieri = D.cantieri.filter(function (x) { return x.id !== c.id; }); save(); ui.v = 'lista'; render(); toast('Eliminato'); }); },
   mese: function () { formMese(null); },
+  anno: function (d) { ui.anni = ui.anni || {}; ui.anni[d.v] = !ui.anni[d.v]; render(); },
+  'det-mese': function (d) { dettaglioMese(d.v); },
   'mod-mese': function (d) { formMese(cur().mesi.filter(function (m) { return m.id === d.v; })[0]); },
   'salva-mese': function (d) { var mese = $('#fm-mese').value, g = $('#fm-g').value; if (!mese) { toast('Scegli il mese'); return; } if (!String(g).trim()) { toast('Scrivi le giornate'); return; } salvaMese(d.v, mese, num(g), $('#fm-n').value.trim()); chiudi(); render(); toast('Salvato'); },
   'del-mese': function (d) { window.confermaPass('Eliminare questo mese?', function () { var c = cur(); c.mesi = c.mesi.filter(function (m) { return m.id !== d.v; }); save(); render(); toast('Eliminato'); }); },
   pdf: function () { ui.pdf = null; if (!window.caricaPdfjs || !window.DurcPdf) { toast('Lettore PDF non disponibile'); return; } vistaPdf(); },
   'pdf-sig': function (d) { var c = cur(), sg = sigleScelte(c.sigla), k = String(d.v).toUpperCase(), n = sg.indexOf(k); if (n >= 0) sg.splice(n, 1); else sg.push(k); c.sigla = sg.join(', '); save(); $('#pd-sigla').value = c.sigla; elencoPdf(); },
-  'pdf-usa': function (d) { var c = cur(), r = ui.pdf[+d.v]; salvaMese(null, r.a.anno + '-' + r.a.mese, totaleMese(r, c), '', 'letto dal PDF ' + r.nome); render(); elencoPdf(); toast('Salvato ' + mesiTxt(r.a.anno + '-' + r.a.mese) + ': ' + dec(totaleMese(r, c)) + ' giornate'); },
-  'pdf-tutti': function () { var c = cur(), n = 0; (ui.pdf || []).forEach(function (r) { if (r.a && r.a.mese) { salvaMese(null, r.a.anno + '-' + r.a.mese, totaleMese(r, c), '', 'letto dal PDF ' + r.nome); n++; } }); render(); elencoPdf(); toast('Salvati ' + n + ' mesi'); }
+  'pdf-usa': function (d) { var c = cur(), r = ui.pdf[+d.v]; salvaMese(null, r.a.anno + '-' + r.a.mese, totaleMese(r, c), '', 'letto dal PDF ' + r.nome, detMese(r, c), selTxt(c)); render(); elencoPdf(); toast('Salvato ' + mesiTxt(r.a.anno + '-' + r.a.mese) + ': ' + dec(totaleMese(r, c)) + ' giornate'); },
+  'pdf-tutti': function () { var c = cur(), n = 0; (ui.pdf || []).forEach(function (r) { if (r.a && r.a.mese) { salvaMese(null, r.a.anno + '-' + r.a.mese, totaleMese(r, c), '', 'letto dal PDF ' + r.nome, detMese(r, c), selTxt(c)); n++; } }); render(); elencoPdf(); toast('Salvati ' + n + ' mesi'); }
 };
 document.addEventListener('click', function (e) { var t = e.target.closest('[data-act]'); if (!t) return; var f = A[t.dataset.act]; if (f) { e.preventDefault(); f(t.dataset); } });
 document.addEventListener('input', function (e) { var t = e.target, c = cur(); if (!c || !t.dataset || !t.dataset.k) return; c[t.dataset.k] = t.value; if (t.dataset.k === 'nome') $('#tit').textContent = t.value || 'Senza nome'; save(); aggiornaRis(); });
