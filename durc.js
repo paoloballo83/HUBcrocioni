@@ -23,14 +23,18 @@ function calc(c) {
   var prev = imp * perc / 100, minimo = imp * min / 100, mat = gg * cg;
   return { imp: imp, perc: perc, min: min, cg: cg, gg: gg, prev: prev, minimo: minimo, mat: mat, raggiunta: imp ? mat / imp * 100 : 0, manca: Math.max(0, prev - mat), ggManca: cg ? Math.max(0, prev - mat) / cg : null };
 }
-function barra(v, tot, col) { var p = tot > 0 ? Math.min(100, Math.round(v / tot * 100)) : 0; return '<div style="height:12px;border-radius:6px;background:rgba(255,255,255,.1);overflow:hidden;margin:6px 0"><div style="height:100%;width:' + p + '%;background:' + col + '"></div></div>'; }
+function barra(v, tot) {
+  var r = tot > 0 ? v / tot : 0, p = Math.min(100, Math.round(r * 100)), ok = r >= 1;
+  var bg = ok ? '#2ecc8f' : 'linear-gradient(90deg,#ff5a5f,#ff8a1a 35%,#f5c518 65%,#2ecc8f)';
+  return '<div style="height:14px;border-radius:7px;background:rgba(255,255,255,.1);overflow:hidden;margin:6px 0"><div style="height:100%;width:' + p + '%;background:' + bg + (ok || !p ? '' : ';background-size:' + Math.round(10000 / p) + '% 100%') + ';transition:width .4s"></div></div>';
+}
 
 /* ---- viste ---- */
 function render() { if (ui.v === 'scheda' && cur()) vistaScheda(); else { ui.v = 'lista'; vistaLista(); } }
 function vistaLista() {
   var h = '<div style="display:flex;gap:8px;margin-bottom:12px"><button class="btn" data-act="nuovo">+ Nuovo conteggio</button></div>';
   if (!D.cantieri.length) h += '<div class="box"><p class="muted">Nessun conteggio. Premi «+ Nuovo conteggio»: scrivi importo lavori e percentuale di manodopera, poi aggiungi le giornate di ogni mese.</p></div>';
-  else h += '<div class="list">' + D.cantieri.map(function (c) { var k = calc(c); return '<div class="row" style="cursor:pointer" data-act="apri" data-v="' + c.id + '"><span class="bar" style="background:#b07cff"></span><div style="flex:1;min-width:0"><b>' + esc(c.nome || 'Senza nome') + '</b><div class="muted small">Lavori ' + eur(k.imp) + ' · manodopera prevista ' + eur(k.prev) + '</div>' + barra(k.mat, k.prev, '#b07cff') + '<div class="small" style="color:#c9a8ff">' + dec(k.gg) + ' giornate · maturata ' + eur(k.mat) + '</div></div></div>'; }).join('') + '</div>';
+  else h += '<div class="list">' + D.cantieri.map(function (c) { var k = calc(c); return '<div class="row" style="cursor:pointer" data-act="apri" data-v="' + c.id + '"><span class="bar" style="background:#b07cff"></span><div style="flex:1;min-width:0"><b>' + esc(c.nome || 'Senza nome') + '</b><div class="muted small">Lavori ' + eur(k.imp) + ' · manodopera prevista ' + eur(k.prev) + '</div>' + barra(k.mat, k.prev) + '<div class="small" style="color:#c9a8ff">' + dec(k.gg) + ' giornate · maturata ' + eur(k.mat) + '</div></div></div>'; }).join('') + '</div>';
   $('#main').innerHTML = h;
 }
 function vistaScheda() {
@@ -49,11 +53,10 @@ function vistaScheda() {
   $('#main').innerHTML = h;
 }
 function risultati(k) {
-  var col = k.mat >= k.prev && k.prev > 0 ? '#2ecc8f' : '#b07cff';
   var s = '<h3 style="margin:0 0 8px">Risultato</h3>' +
     '<div class="fgrid"><div><div class="muted small">Manodopera prevista</div><b style="font-size:20px">' + eur(k.prev) + '</b><div class="muted small">' + dec(k.perc) + '% di ' + eur(k.imp) + '</div></div>' +
     '<div><div class="muted small">Giornate totali</div><b style="font-size:20px">' + dec(k.gg) + '</b></div></div>' +
-    barra(k.mat, k.prev, col) +
+    barra(k.mat, k.prev) +
     '<div class="fgrid"><div><div class="muted small">Manodopera maturata</div><b style="font-size:20px">' + eur(k.mat) + '</b><div class="muted small">giornate × costo giornata</div></div>' +
     '<div><div class="muted small">Ancora da maturare</div><b style="font-size:20px">' + eur(k.manca) + '</b>' + (k.ggManca != null ? '<div class="muted small">circa ' + dec(k.ggManca, 1) + ' giornate</div>' : '') + '</div></div>' +
     '<p style="margin:10px 0 0">Incidenza raggiunta: <b>' + dec(k.raggiunta) + '%</b> dell\'importo lavori</p>';
