@@ -62,3 +62,22 @@ window.scNav = function (a) {
   el.className = 'scnav';
   el.innerHTML = T.map(function (t) { return '<a href="' + t[2] + '"' + (t[0] === a ? ' class="on"' : '') + '>' + t[1] + '</a>'; }).join('');
 };
+
+/* Conferma di cancellazione con la stessa password usata nel resto dell'app (Archivio → Altro). Se non c'è password, chiede solo conferma. */
+window.confermaPass = function (msg, onYes, label) {
+  var hp = ''; try { hp = localStorage.getItem('piattaforma_delpass') || ''; } catch (e) { }
+  function hash(s) {
+    s = 'crocioni|' + s;
+    if (window.crypto && crypto.subtle && window.TextEncoder) return crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)).then(function (b) { return Array.prototype.map.call(new Uint8Array(b), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); });
+    var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return Promise.resolve('f' + h);
+  }
+  var m = document.getElementById('modal');
+  var e = document.createElement('div'); e.textContent = msg;
+  m.innerHTML = '<div class="sheet" role="dialog" aria-modal="true"><h2>Conferma cancellazione</h2><p>' + e.innerHTML + '</p>' + (hp ? '<label>Password di cancellazione<input type="text" id="dp" name="conferma-cancellazione" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="-webkit-text-security:disc;text-security:disc"></label><div id="dperr" class="small" style="color:#ff8f8f;min-height:18px"></div>' : '') + '<div class="foot"><button type="button" class="btn sec2" id="cf-no">Annulla</button><button type="button" class="btn dng" id="cf-yes">' + (label || 'Elimina') + '</button></div></div>';
+  m.hidden = false;
+  function chiudi() { m.hidden = true; m.innerHTML = ''; }
+  document.getElementById('cf-no').onclick = chiudi;
+  function vai() { if (!hp) { chiudi(); onYes(); return; } hash(document.getElementById('dp').value).then(function (h) { if (h === hp) { chiudi(); onYes(); } else document.getElementById('dperr').textContent = 'Password errata'; }); }
+  document.getElementById('cf-yes').onclick = vai;
+  if (hp) { var d = document.getElementById('dp'); d.focus(); d.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); vai(); } }); }
+};

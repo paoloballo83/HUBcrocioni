@@ -90,7 +90,7 @@ function riepilogo(c) {
   return o.join('\n');
 }
 function conferma(msg, ok) {
-  var m = $('#modal'); m.innerHTML = '<div class="sheet"><h2>' + esc(msg) + '</h2><div class="foot"><button class="btn sec2" data-act="chiudi">Annulla</button><button class="btn dng" data-act="si">Sì, elimina</button></div></div>'; m.hidden = false; ui.ok = ok;
+  window.confermaPass(msg, ok, 'Sì, elimina');
 }
 var A = {
   nuovo: function () { var c = { id: uid(), creato: Date.now(), campi: { stato: 'In corso' }, imprese: [], extra: [], note: '' }; D.cantieri.unshift(c); save(); ui.id = c.id; ui.v = 'scheda'; render(); window.scrollTo(0, 0); var n = $('[data-k=nome]'); if (n) n.focus(); },

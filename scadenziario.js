@@ -75,7 +75,7 @@ var A = {
   fatto: function (d) { var x = trova(d.v); if (!x) return; if (S.rip(x.rip)) { var g = x.data; do { g = S.avanza(g, x.rip); } while (S.giorni(g) < 0 && g !== x.data); x.ult = x.data; x.data = g; x.sospeso = false; toast('Fatto. Prossima scadenza: ' + fmt(g)); } else { x.fatta = true; toast('Fatto'); } save(); render(); },
   sospendi: function (d) { var x = trova(d.v); x.sospeso = !x.sospeso; save(); render(); toast(x.sospeso ? 'Allarme sospeso' + (S.rip(x.rip) ? ' fino a quando premi «Fatto» o «Riattiva»' : '') : 'Allarme riattivato'); },
   riapri: function (d) { var x = trova(d.v); x.fatta = false; save(); render(); },
-  elimina: function (d) { D.items = D.items.filter(function (x) { return x.id !== d.v; }); save(); A.chiudi(); render(); toast('Eliminata'); },
+  elimina: function (d) { var x = trova(d.v); window.confermaPass('Eliminare la scadenza «' + ((x && x.titolo) || 'senza nome') + '»?', function () { D.items = D.items.filter(function (y) { return y.id !== d.v; }); save(); A.chiudi(); render(); toast('Eliminata'); }); },
   fatte: function () { ui.mostraFatte = !ui.mostraFatte; render(); },
   ics: ics
 };
