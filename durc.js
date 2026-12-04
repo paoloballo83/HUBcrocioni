@@ -18,9 +18,10 @@ function cantieriApp() { try { var c = JSON.parse(localStorage.getItem('cantieri
 
 /* ---- calcoli ---- */
 function calc(c) {
-  var imp = num(c.importo), perc = num(c.perc), min = num(c.min), cg = num(c.costo_gg);
+  var imp = num(c.importo), min = num(c.min), cg = num(c.costo_gg), euro = c.modo === 'euro';
   var gg = (c.mesi || []).reduce(function (t, m) { return t + num(m.giorn); }, 0);
-  var prev = imp * perc / 100, minimo = imp * min / 100, mat = gg * cg;
+  var perc = euro ? (imp ? num(c.prev_euro) / imp * 100 : 0) : num(c.perc);
+  var prev = euro ? num(c.prev_euro) : imp * perc / 100, minimo = imp * min / 100, mat = gg * cg;
   return { imp: imp, perc: perc, min: min, cg: cg, gg: gg, prev: prev, minimo: minimo, mat: mat, raggiunta: imp ? mat / imp * 100 : 0, manca: Math.max(0, prev - mat), ggManca: cg ? Math.max(0, prev - mat) / cg : null, oltre: Math.max(0, mat - prev), ggOltre: cg ? Math.max(0, mat - prev) / cg : null };
 }
 function barra(v, tot) {
@@ -42,7 +43,9 @@ function vistaScheda() {
   var h = '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><button class="btn sec2 sm" data-act="lista">&larr; Elenco</button><b id="tit" style="flex:1;font-size:18px;min-width:120px">' + esc(c.nome || 'Senza nome') + '</b><button class="btn dng sm" data-act="elimina">Elimina</button></div>';
   h += '<div class="box"><h3 style="margin:0 0 8px">Dati del cantiere</h3>' +
     '<label>Nome<input data-k="nome" value="' + esc(c.nome || '') + '" autocomplete="off"></label>' +
-    '<div class="fgrid">' + fi('importo', 'Importo lavori (€)', 'es. 100000') + fi('perc', 'Manodopera prevista (% sull\'importo)', 'es. 10') + '</div>' +
+    fi('importo', 'Importo lavori edili (€)', 'es. 100000') +
+    '<div style="margin:2px 0 10px"><div class="small muted" style="margin-bottom:4px">Manodopera prevista: come la indichi?</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm ' + (c.modo === 'euro' ? 'sec2' : '') + '" data-act="modo" data-v="perc">Scrivo io la percentuale</button><button type="button" class="btn sm ' + (c.modo === 'euro' ? '' : 'sec2') + '" data-act="modo" data-v="euro">Scrivo l\'importo, calcola lui la %</button></div></div>' +
+    (c.modo === 'euro' ? fi('prev_euro', 'Importo della manodopera prevista (€)', 'es. 12000') + '<p style="margin:-4px 0 10px">Percentuale calcolata: <b id="pcalc" style="font-size:18px;color:#c9a8ff">' + dec(k.perc, 4) + '%</b></p>' : fi('perc', 'Manodopera prevista (% sull\'importo)', 'es. 10')) +
     '' + fi('costo_gg', 'Costo di una giornata (€) – formula provvisoria', 'es. 180') + '</div>';
   h += '<div class="box" id="ris">' + risultati(k) + '</div>';
   h += '<div class="box"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><h3 style="margin:0;flex:1">Giornate lavorate</h3><button class="btn sm" data-act="mese">+ Mese</button></div>' +
@@ -76,7 +79,7 @@ function risultati(k) {
     '<p style="margin:10px 0 0">Incidenza raggiunta: <b>' + dec(k.raggiunta) + '%</b> dell\'importo lavori</p>';
   return s;
 }
-function aggiornaRis() { var c = cur(); if (c && $('#ris')) $('#ris').innerHTML = risultati(calc(c)); }
+function aggiornaRis() { var c = cur(); if (c && $('#ris')) { var k = calc(c); $('#ris').innerHTML = risultati(k); if ($('#pcalc')) $('#pcalc').textContent = dec(k.perc, 4) + '%'; } }
 
 /* ---- finestre ---- */
 function modal(html) { var m = $('#modal'); m.innerHTML = '<div class="sheet" role="dialog" aria-modal="true">' + html + '</div>'; m.hidden = false; }
@@ -153,6 +156,7 @@ var A = {
   lista: function () { ui.v = 'lista'; render(); },
   chiudi: chiudi,
   elimina: function () { var c = cur(); window.confermaPass('Eliminare il conteggio «' + (c.nome || 'senza nome') + '» con tutte le giornate?', function () { D.cantieri = D.cantieri.filter(function (x) { return x.id !== c.id; }); save(); ui.v = 'lista'; render(); toast('Eliminato'); }); },
+  modo: function (d) { var c = cur(); if (c.modo === d.v || (d.v === 'perc' && !c.modo)) return; var k = calc(c); if (d.v === 'euro') { c.prev_euro = c.prev_euro || (k.prev ? String(Math.round(k.prev * 100) / 100).replace('.', ',') : ''); } else { c.perc = k.imp && k.prev ? String(Math.round(k.perc * 10000) / 10000).replace('.', ',') : (c.perc || ''); } c.modo = d.v; save(); render(); },
   mese: function () { formMese(null); },
   anno: function (d) { ui.anni = ui.anni || {}; ui.anni[d.v] = !ui.anni[d.v]; render(); },
   'det-mese': function (d) { dettaglioMese(d.v); },
