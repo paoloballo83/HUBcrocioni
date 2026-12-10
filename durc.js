@@ -199,17 +199,17 @@ function creaXls() {
     ws.mergeCells('A1:E1'); ws.getCell('A1').value = 'CONTATORE DURC DI CONGRUITÀ'; ws.getCell('A1').font = { name: 'Calibri', size: 18, bold: true, color: { argb: 'FFFFFFFF' } }; ws.getCell('A1').alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }; fill(ws.getCell('A1'), NAVY); ws.getRow(1).height = 34;
     ws.mergeCells('A2:E2'); ws.getCell('A2').value = 'Edilizia Crocioni S.N.C. · giornate lavorate per anno e per mese'; ws.getCell('A2').font = { name: 'Calibri', size: 11, color: { argb: 'FFFFFFFF' } }; ws.getCell('A2').alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }; fill(ws.getCell('A2'), BLU); ws.getRow(2).height = 22;
     ws.addRow([]);
-    var info = [['Cantiere', c.nome || ''], ['Importo lavori edili', k.imp, EUR], ['Manodopera prevista', Math.round(k.perc * 10000) / 10000 / 100, '0.00%'], ['Manodopera prevista (€)', Math.round(k.prev * 100) / 100, EUR], ['Costo di una giornata', cg, EUR], ['Mesi inclusi', solo ? 'Solo controllati da me' : 'Tutti i mesi']];
+    var info = [['Cantiere', c.nome || ''], ['Importo lavori edili', k.imp, EUR], ['Manodopera prevista', Math.round(k.perc * 10000) / 10000 / 100, '0.00%'], ['Manodopera prevista (€)', Math.round(k.prev * 100) / 100, EUR], ['Costo di una giornata', cg || 'non indicato', cg ? EUR : null], ['Mesi inclusi', solo ? 'Solo controllati da me' : 'Tutti i mesi']];
     info.forEach(function (x) { var r = ws.addRow([x[0], x[1]]); ws.mergeCells('B' + r.number + ':C' + r.number); r.getCell(1).font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF5A6A8C' } }; r.getCell(2).font = { name: 'Calibri', size: 11, bold: true, color: { argb: NAVY } }; r.getCell(2).alignment = { horizontal: 'left' }; if (x[2]) r.getCell(2).numFmt = x[2]; });
     ws.addRow([]);
     var totG = 0, totE = 0;
     anni.forEach(function (y) {
       var ms = (c.mesi || []).filter(function (m) { return String(m.mese).slice(0, 4) === y && (!solo || m.ctrl); }).sort(function (a, b) { return a.mese < b.mese ? -1 : 1; }), ty = 0;
-      var bar = riga(['ANNO ' + y, '', 'Giornate', 'Manodopera (€)', 'Controllo'], { fill: NAVY, font: { name: 'Calibri', size: 12, bold: true, color: { argb: 'FFFFFFFF' } }, h: 24, border: false });
+      var bar = riga(['ANNO ' + y, '', 'Giornate', cg ? 'Manodopera (€)' : '', 'Controllo'], { fill: NAVY, font: { name: 'Calibri', size: 12, bold: true, color: { argb: 'FFFFFFFF' } }, h: 24, border: false });
       if (!ms.length) { riga(['', 'Nessun mese incluso', '', '', ''], { font: { name: 'Calibri', italic: true, color: { argb: 'FF8A94AD' } } }); return; }
       ms.forEach(function (m) {
         var dt = m.det, gg = num(m.giorn), mn = mesiTxt(m.mese).replace(/ \d{4}$/, '').replace(/^./, function (x) { return x.toUpperCase(); }); ty += gg;
-        var rm = riga([mn, '', gg, Math.round(gg * cg * 100) / 100, m.ctrl ? '✓ Controllato da me' : 'Da controllare'], { fill: 'FFDCE6F7', font: { name: 'Calibri', size: 12, bold: true, color: { argb: NAVY } }, h: 22 });
+        var rm = riga([mn, '', gg, cg ? Math.round(gg * cg * 100) / 100 : '', m.ctrl ? '✓ Controllato da me' : 'Da controllare'], { fill: 'FFDCE6F7', font: { name: 'Calibri', size: 12, bold: true, color: { argb: NAVY } }, h: 22 });
         rm.getCell(3).numFmt = GG; rm.getCell(4).numFmt = EUR; rm.getCell(5).font = { name: 'Calibri', size: 11, bold: true, color: { argb: m.ctrl ? 'FF1E8449' : 'FFB9770E' } };
         if (gg === 0) { riga(['', 'Manodopera non presente', '', '', ''], { font: { name: 'Calibri', italic: true, color: { argb: 'FFB9770E' } } }); return; }
         if (!dt) { riga(['', 'Giornate inserite senza divisione per categoria', '', '', ''], { font: { name: 'Calibri', italic: true, color: { argb: 'FF8A94AD' } } }); return; }
@@ -221,11 +221,11 @@ function creaXls() {
           }
         });
       });
-      var rt = riga(['TOTALE ' + y, '', ty, Math.round(ty * cg * 100) / 100, ''], { fill: 'FFFFF1CF', font: { name: 'Calibri', size: 12, bold: true, color: { argb: NAVY } }, h: 24 }); rt.getCell(3).numFmt = GG; rt.getCell(4).numFmt = EUR;
+      var rt = riga(['TOTALE ' + y, '', ty, cg ? Math.round(ty * cg * 100) / 100 : '', ''], { fill: 'FFFFF1CF', font: { name: 'Calibri', size: 12, bold: true, color: { argb: NAVY } }, h: 24 }); rt.getCell(3).numFmt = GG; rt.getCell(4).numFmt = EUR;
       rt.eachCell({ includeEmpty: true }, function (cl, n) { if (n <= 5) cl.border = { top: { style: 'medium', color: { argb: AMB } }, bottom: { style: 'medium', color: { argb: AMB } } }; });
       ws.addRow([]); totG += ty; totE += ty * cg;
     });
-    if (anni.length > 1) { var rg = riga(['TOTALE GENERALE', '', totG, Math.round(totE * 100) / 100, ''], { fill: NAVY, font: { name: 'Calibri', size: 13, bold: true, color: { argb: 'FFFFFFFF' } }, h: 28, border: false }); rg.getCell(3).numFmt = GG; rg.getCell(4).numFmt = EUR; }
+    if (anni.length > 1) { var rg = riga(['TOTALE GENERALE', '', totG, cg ? Math.round(totE * 100) / 100 : '', ''], { fill: NAVY, font: { name: 'Calibri', size: 13, bold: true, color: { argb: 'FFFFFFFF' } }, h: 28, border: false }); rg.getCell(3).numFmt = GG; rg.getCell(4).numFmt = EUR; }
     ws.addRow([]); var nt = ws.addRow(['La divisione per categoria e i nomi degli autonomi ci sono per i mesi letti dai PDF o inseriti con la divisione.']); nt.getCell(1).font = { name: 'Calibri', size: 9, italic: true, color: { argb: 'FF8A94AD' } };
     return wb.xlsx.writeBuffer().then(function (buf) {
       var nome = 'Giornate_' + String(c.nome || 'cantiere').replace(/[^A-Za-z0-9À-ÿ]+/g, '_').replace(/^_|_$/g, '') + '.xlsx', u = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })), a = document.createElement('a');
