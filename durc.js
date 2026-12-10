@@ -115,7 +115,7 @@ function creaPdfRis() {
     var t = function (x, s) { return String(s == null ? '' : s).replace(/[^\x20-\x7e\xa0-\xff€]/g, function (ch) { return ({ '–': '-', '—': '-', '’': "'", '‘': "'", '“': '"', '”': '"', '✓': 'OK' })[ch] || ''; }); };
     var nuova = function (h) { if (y + h > 280) { pdf.addPage(); y = 16; } };
     pdf.setFillColor(NAVY[0], NAVY[1], NAVY[2]); pdf.rect(0, 0, 210, 26, 'F');
-    pdf.setTextColor(255, 255, 255); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(16); pdf.text('CONTATORE DURC DI CONGRUITA', L, 12);
+    pdf.setTextColor(255, 255, 255); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(16); pdf.text('CONTATORE GIORNATE PER DURC DI CONGRUITA', L, 12);
     pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.text('Edilizia Crocioni S.N.C. - risultato del cantiere', L, 19);
     pdf.text(new Date().toLocaleDateString('it-IT'), R, 19, { align: 'right' }); y = 38;
     pdf.setTextColor(20, 25, 45); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(18); pdf.text(t(0, c.nome || 'Cantiere'), L, y); y += 10;
@@ -271,7 +271,7 @@ function creaXls() {
     function fill(cell, argb) { cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb } }; }
     function riga(vals, o) { var r = ws.addRow(vals); o = o || {}; if (o.h) r.height = o.h; r.eachCell({ includeEmpty: true }, function (cl, n) { if (n > 4) return; if (o.fill) fill(cl, o.fill); cl.font = o.font || { name: 'Calibri', size: 11 }; cl.alignment = { vertical: 'middle', horizontal: n >= 3 ? 'right' : 'left', indent: 0 }; if (o.border !== false) cl.border = { bottom: thin }; }); return r; }
     /* intestazione */
-    ws.mergeCells('A1:D1'); ws.getCell('A1').value = 'CONTATORE DURC DI CONGRUITÀ'; ws.getCell('A1').font = { name: 'Calibri', size: 18, bold: true, color: { argb: 'FFFFFFFF' } }; ws.getCell('A1').alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }; fill(ws.getCell('A1'), NAVY); ws.getRow(1).height = 34;
+    ws.mergeCells('A1:D1'); ws.getCell('A1').value = 'CONTATORE GIORNATE PER DURC DI CONGRUITÀ'; ws.getCell('A1').font = { name: 'Calibri', size: 18, bold: true, color: { argb: 'FFFFFFFF' } }; ws.getCell('A1').alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }; fill(ws.getCell('A1'), NAVY); ws.getRow(1).height = 34;
     ws.mergeCells('A2:D2'); ws.getCell('A2').value = 'Edilizia Crocioni S.N.C. · giornate lavorate per anno e per mese'; ws.getCell('A2').font = { name: 'Calibri', size: 11, color: { argb: 'FFFFFFFF' } }; ws.getCell('A2').alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }; fill(ws.getCell('A2'), BLU); ws.getRow(2).height = 22;
     ws.addRow([]);
     var info = [['Cantiere', c.nome || ''], ['Importo lavori edili', k.imp, EUR], ['Manodopera prevista', Math.round(k.perc * 10000) / 10000 / 100, '0.00%'], ['Mesi inclusi', solo ? 'Solo controllati da me' : 'Tutti i mesi']];
@@ -332,7 +332,7 @@ function creaXls() {
     });
     ws.addRow([]); var nt = ws.addRow(['I nomi compaiono per i mesi letti dai PDF o inseriti a mano con nome e giorni.']); nt.getCell(1).font = { name: 'Calibri', size: 9, italic: true, color: { argb: 'FF8A94AD' } };
     return wb.xlsx.writeBuffer().then(function (buf) {
-      var nome = 'Giornate_' + String(c.nome || 'cantiere').replace(/[^A-Za-z0-9À-ÿ]+/g, '_').replace(/^_|_$/g, '') + '.xlsx', u = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })), a = document.createElement('a');
+      var nome = 'Contatore_giornate_DURC_' + String(c.nome || 'cantiere').replace(/[^A-Za-z0-9À-ÿ]+/g, '_').replace(/^_|_$/g, '') + '.xlsx', u = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })), a = document.createElement('a');
       a.href = u; a.download = nome; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(u); a.remove(); }, 4000); chiudi(); toast('Excel scaricato');
     });
   }).catch(function () { toast('Per creare l\'Excel serve la connessione internet'); });
