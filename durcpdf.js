@@ -45,7 +45,7 @@ function conta(a, oreGiorno) {
       var t = p.celle[g].replace(/\s+/g, ' ').trim(), ore = /(\d+(?:[.,]\d+)?)\s*ORE/i.exec(t), v = 1; if (ore) { v = parseFloat(ore[1].replace(',', '.')) / oreGiorno; t = t.replace(/(\d+(?:[.,]\d+)?)\s*ORE/i, '').trim(); }
       if (!t) return;
       if (ASSENZE.test(t)) { if (/^FER/i.test(t)) ass.ferie += v; else if (/^MAL/i.test(t)) ass.malattia += v; else if (/^CIG/i.test(t)) ass.cig += v; else ass.altro += v; return; }
-      var k = T[t] = T[t] || { dip: 0, tit: 0, aut: 0, nomiAut: {} }; k[p.ruolo === 'DIPENDENTE' ? 'dip' : p.ruolo === 'TITOLARE' ? 'tit' : 'aut'] += v; if (p.ruolo === 'AUTONOMO') k.nomiAut[p.nome] = (k.nomiAut[p.nome] || 0) + v;
+      var k = T[t] = T[t] || { dip: 0, tit: 0, aut: 0, nomi: { dip: {}, tit: {}, aut: {} } }, cat = p.ruolo === 'DIPENDENTE' ? 'dip' : p.ruolo === 'TITOLARE' ? 'tit' : 'aut'; k[cat] += v; k.nomi[cat][p.nome] = (k.nomi[cat][p.nome] || 0) + v;
     });
   });
   return { sigle: T, assenze: ass };
