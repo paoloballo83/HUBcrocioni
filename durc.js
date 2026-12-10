@@ -129,7 +129,9 @@ function leggiPdf(file) {
 }
 function detMese(r, c) {
   var d = { dip: 0, tit: 0, aut: 0 }; if (!r.a) return d; var sg = sigleScelte(c.sigla);
-  Object.keys(r.a.cont.sigle).forEach(function (k) { if (sg.indexOf(k.toUpperCase()) < 0) return; var v = r.a.cont.sigle[k]; d.dip += v.dip; d.tit += v.tit; d.aut += v.aut; });
+  var na = {};
+  Object.keys(r.a.cont.sigle).forEach(function (k) { if (sg.indexOf(k.toUpperCase()) < 0) return; var v = r.a.cont.sigle[k]; d.dip += v.dip; d.tit += v.tit; d.aut += v.aut; Object.keys(v.nomiAut || {}).forEach(function (n) { na[n] = (na[n] || 0) + v.nomiAut[n]; }); });
+  d.nomiAut = Object.keys(na).map(function (n) { return { n: n, g: na[n] }; });
   return d;
 }
 function selTxt(c) { var k = catScelte(c); return [k.dip && 'dipendenti', k.tit && 'soci', k.aut && 'autonomi'].filter(Boolean).join(', '); }
@@ -170,15 +172,15 @@ function vistaPdf() {
 }
 function copia(t) { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { toast('Copiato'); }, function () { toast('Copia non riuscita'); }); else toast('Copia non disponibile'); }
 
-/* ---- Excel: un foglio per anno, un rigo per mese ---- */
-function caricaXlsx() {
-  if (window.XLSX) return Promise.resolve(window.XLSX);
-  return new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; sc.onload = function () { ok(window.XLSX); }; sc.onerror = function () { ko(new Error('Rete non disponibile')); }; document.head.appendChild(sc); });
+/* ---- Excel: una sola pagina, per anno e per mese, con nomi degli autonomi ---- */
+function caricaExcelJs() {
+  if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
+  return new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js'; sc.onload = function () { ok(window.ExcelJS); }; sc.onerror = function () { ko(new Error('Rete non disponibile')); }; document.head.appendChild(sc); });
 }
 function anniDi(c) { var a = {}; (c.mesi || []).forEach(function (m) { a[String(m.mese).slice(0, 4)] = 1; }); return Object.keys(a).sort(); }
 function formXls() {
   var c = cur(), an = anniDi(c);
-  modal('<h2>Esporta in Excel</h2><p class="muted small" style="margin-top:-6px">Un foglio «Per mese» (anno → mese → dipendenti, soci, autonomi) e un foglio per ogni anno.</p>' +
+  modal('<h2>Esporta in Excel</h2><p class="muted small" style="margin-top:-6px">Una sola pagina: per ogni anno e mese i giorni di dipendenti, soci e autonomi (con i nomi degli autonomi).</p>' +
     '<div class="small muted" style="margin-bottom:4px">Anni da includere</div><div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px">' + an.map(function (y) { return '<label class="ck" style="display:flex;gap:6px;align-items:center;margin:0;width:auto;color:var(--tx)"><input type="checkbox" data-xy="' + y + '" checked style="width:20px;height:20px;margin:0"> ' + y + '</label>'; }).join('') + '</div>' +
     '<div class="small muted" style="margin-bottom:4px">Quali mesi</div><label class="ck" style="display:flex;gap:8px;align-items:center;margin:0 0 6px;color:var(--tx)"><input type="radio" name="xm" value="tutti" checked style="width:20px;height:20px;margin:0"> Tutti i mesi</label><label class="ck" style="display:flex;gap:8px;align-items:center;margin:0 0 10px;color:var(--tx)"><input type="radio" name="xm" value="ctrl" style="width:20px;height:20px;margin:0"> Solo i mesi che ho controllato io (☑)</label>' +
     '<div class="foot"><button type="button" class="btn sec2" data-act="chiudi">Annulla</button><button type="button" class="btn" data-act="xls-ok">Scarica Excel</button></div>');
@@ -187,39 +189,49 @@ function creaXls() {
   var c = cur(), anni = Array.prototype.filter.call(document.querySelectorAll('[data-xy]'), function (x) { return x.checked; }).map(function (x) { return x.dataset.xy; }), solo = document.querySelector('[name=xm]:checked').value === 'ctrl';
   if (!anni.length) { toast('Scegli almeno un anno'); return; }
   toast('Preparo il file…');
-  caricaXlsx().then(function (X) {
-    var k = calc(c), wb = X.utils.book_new(), cg = num(c.costo_gg), riep = [['CONTATORE DURC DI CONGRUITÀ'], ['Cantiere', c.nome || ''], ['Importo lavori edili (€)', k.imp], ['Manodopera prevista (%)', Math.round(k.perc * 10000) / 10000], ['Manodopera prevista (€)', Math.round(k.prev * 100) / 100], ['Costo di una giornata (€)', cg], ['Mesi inclusi', solo ? 'Solo controllati da me' : 'Tutti'], [], ['Anno', 'Mesi', 'Dipendenti', 'Soci', 'Autonomi', 'Giornate contate', 'Manodopera maturata (€)']];
-    var totG = 0, totD = 0, totS = 0, totA = 0;
-    anni.forEach(function (y) {
-      var ms = (c.mesi || []).filter(function (m) { return String(m.mese).slice(0, 4) === y && (!solo || m.ctrl); }).sort(function (a, b) { return a.mese < b.mese ? -1 : 1; });
-      var rows = [['Mese', 'Dipendenti', 'Soci', 'Autonomi', 'Giornate contate', 'Manodopera maturata (€)', 'Controllato da me', 'Note']], d = 0, t = 0, a = 0, g = 0;
-      ms.forEach(function (m, i) {
-        var dt = m.det || null, gg = num(m.giorn), r = i + 2; d += dt ? num(dt.dip) : 0; t += dt ? num(dt.tit) : 0; a += dt ? num(dt.aut) : 0; g += gg;
-        rows.push([mesiTxt(m.mese).replace(/ \d{4}$/, '').replace(/^./, function (x) { return x.toUpperCase(); }), dt ? num(dt.dip) : '', dt ? num(dt.tit) : '', dt ? num(dt.aut) : '', gg, { f: 'E' + r + '*Riepilogo!$B$6', v: gg * cg }, m.ctrl ? 'Sì' : 'No', gg === 0 ? 'Manodopera non presente' : (!dt ? 'Giornate inserite senza divisione per categoria' : '')]);
-      });
-      var n = ms.length + 1; rows.push(['TOTALE ' + y, { f: 'SUM(B2:B' + n + ')', v: d }, { f: 'SUM(C2:C' + n + ')', v: t }, { f: 'SUM(D2:D' + n + ')', v: a }, { f: 'SUM(E2:E' + n + ')', v: g }, { f: 'SUM(F2:F' + n + ')', v: g * cg }, '', '']);
-      var ws = X.utils.aoa_to_sheet(rows); ws['!cols'] = [{ wch: 14 }, { wch: 13 }, { wch: 9 }, { wch: 11 }, { wch: 17 }, { wch: 24 }, { wch: 17 }, { wch: 44 }]; X.utils.book_append_sheet(wb, ws, y);
-      riep.push([y, ms.length, d, t, a, g, g * cg]); totG += g; totD += d; totS += t; totA += a;
-    });
-    /* foglio «Per mese»: anno → mese → categoria, giorni per categoria */
-    var pm = [['Anno', 'Mese', 'Categoria', 'Giornate', 'Controllato da me']], fmt = [];
+  caricaExcelJs().then(function (EX) {
+    var k = calc(c), cg = num(c.costo_gg), wb = new EX.Workbook(), ws = wb.addWorksheet('Giornate', { views: [{ showGridLines: false }], pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: .4, right: .4, top: .5, bottom: .5, header: .2, footer: .2 } } });
+    ws.columns = [{ width: 30 }, { width: 38 }, { width: 13 }, { width: 17 }, { width: 22 }];
+    var NAVY = 'FF12264C', BLU = 'FF1D3F9E', AMB = 'FFE8A317', thin = { style: 'thin', color: { argb: 'FFD5DCEB' } }, EUR = '#,##0.00 "€"', GG = 'General';
+    function fill(cell, argb) { cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb } }; }
+    function riga(vals, o) { var r = ws.addRow(vals); o = o || {}; if (o.h) r.height = o.h; r.eachCell({ includeEmpty: true }, function (cl, n) { if (n > 5) return; if (o.fill) fill(cl, o.fill); cl.font = o.font || { name: 'Calibri', size: 11 }; cl.alignment = { vertical: 'middle', horizontal: n >= 3 ? 'right' : 'left', indent: 0 }; if (o.border !== false) cl.border = { bottom: thin }; }); return r; }
+    /* intestazione */
+    ws.mergeCells('A1:E1'); ws.getCell('A1').value = 'CONTATORE DURC DI CONGRUITÀ'; ws.getCell('A1').font = { name: 'Calibri', size: 18, bold: true, color: { argb: 'FFFFFFFF' } }; ws.getCell('A1').alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }; fill(ws.getCell('A1'), NAVY); ws.getRow(1).height = 34;
+    ws.mergeCells('A2:E2'); ws.getCell('A2').value = 'Edilizia Crocioni S.N.C. · giornate lavorate per anno e per mese'; ws.getCell('A2').font = { name: 'Calibri', size: 11, color: { argb: 'FFFFFFFF' } }; ws.getCell('A2').alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }; fill(ws.getCell('A2'), BLU); ws.getRow(2).height = 22;
+    ws.addRow([]);
+    var info = [['Cantiere', c.nome || ''], ['Importo lavori edili', k.imp, EUR], ['Manodopera prevista', Math.round(k.perc * 10000) / 10000 / 100, '0.00%'], ['Manodopera prevista (€)', Math.round(k.prev * 100) / 100, EUR], ['Costo di una giornata', cg, EUR], ['Mesi inclusi', solo ? 'Solo controllati da me' : 'Tutti i mesi']];
+    info.forEach(function (x) { var r = ws.addRow([x[0], x[1]]); ws.mergeCells('B' + r.number + ':C' + r.number); r.getCell(1).font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF5A6A8C' } }; r.getCell(2).font = { name: 'Calibri', size: 11, bold: true, color: { argb: NAVY } }; r.getCell(2).alignment = { horizontal: 'left' }; if (x[2]) r.getCell(2).numFmt = x[2]; });
+    ws.addRow([]);
+    var totG = 0, totE = 0;
     anni.forEach(function (y) {
       var ms = (c.mesi || []).filter(function (m) { return String(m.mese).slice(0, 4) === y && (!solo || m.ctrl); }).sort(function (a, b) { return a.mese < b.mese ? -1 : 1; }), ty = 0;
+      var bar = riga(['ANNO ' + y, '', 'Giornate', 'Manodopera (€)', 'Controllo'], { fill: NAVY, font: { name: 'Calibri', size: 12, bold: true, color: { argb: 'FFFFFFFF' } }, h: 24, border: false });
+      if (!ms.length) { riga(['', 'Nessun mese incluso', '', '', ''], { font: { name: 'Calibri', italic: true, color: { argb: 'FF8A94AD' } } }); return; }
       ms.forEach(function (m) {
-        var dt = m.det, mn = mesiTxt(m.mese).replace(/ \d{4}$/, '').replace(/^./, function (x) { return x.toUpperCase(); }), ck = m.ctrl ? 'Sì' : 'No';
-        if (num(m.giorn) === 0) pm.push([y, mn, 'Manodopera non presente', 0, ck]);
-        else if (dt) { pm.push([y, mn, 'Dipendenti', num(dt.dip), ck], [y, mn, 'Soci', num(dt.tit), ck], [y, mn, 'Lavoratori autonomi', num(dt.aut), ck], [y, mn, 'TOTALE ' + mn.toUpperCase(), num(m.giorn), ck]); }
-        else pm.push([y, mn, 'Totale (senza divisione per categoria)', num(m.giorn), ck]);
-        pm.push([]); ty += num(m.giorn);
+        var dt = m.det, gg = num(m.giorn), mn = mesiTxt(m.mese).replace(/ \d{4}$/, '').replace(/^./, function (x) { return x.toUpperCase(); }); ty += gg;
+        var rm = riga([mn, '', gg, Math.round(gg * cg * 100) / 100, m.ctrl ? '✓ Controllato da me' : 'Da controllare'], { fill: 'FFDCE6F7', font: { name: 'Calibri', size: 12, bold: true, color: { argb: NAVY } }, h: 22 });
+        rm.getCell(3).numFmt = GG; rm.getCell(4).numFmt = EUR; rm.getCell(5).font = { name: 'Calibri', size: 11, bold: true, color: { argb: m.ctrl ? 'FF1E8449' : 'FFB9770E' } };
+        if (gg === 0) { riga(['', 'Manodopera non presente', '', '', ''], { font: { name: 'Calibri', italic: true, color: { argb: 'FFB9770E' } } }); return; }
+        if (!dt) { riga(['', 'Giornate inserite senza divisione per categoria', '', '', ''], { font: { name: 'Calibri', italic: true, color: { argb: 'FF8A94AD' } } }); return; }
+        [['Dipendenti', dt.dip, 'FF2F5FD0'], ['Soci', dt.tit, 'FFB7950B'], ['Lavoratori autonomi', dt.aut, 'FF1E8449']].forEach(function (cat) {
+          var r = riga(['', cat[0], num(cat[1]), '', ''], { font: { name: 'Calibri', size: 11, bold: true, color: { argb: cat[2] } } }); r.getCell(3).numFmt = GG; r.getCell(3).font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF1B2540' } };
+          if (cat[0] === 'Lavoratori autonomi' && num(cat[1]) > 0) {
+            if (dt.nomiAut && dt.nomiAut.length) dt.nomiAut.slice().sort(function (a, b) { return b.g - a.g; }).forEach(function (p) { var n = riga(['', '      ' + String(p.n).replace(/\s+/g, ' ').toLowerCase().replace(/(^|\s)\S/g, function (x) { return x.toUpperCase(); }), num(p.g), '', ''], { font: { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF4A5878' } } }); n.getCell(3).numFmt = GG; });
+            else riga(['', '      (nomi non salvati: rileggi il PDF di questo mese)', '', '', ''], { font: { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF8A94AD' } } });
+          }
+        });
       });
-      pm.push([y, '', 'TOTALE ANNO ' + y, ty, ''], [], []);
+      var rt = riga(['TOTALE ' + y, '', ty, Math.round(ty * cg * 100) / 100, ''], { fill: 'FFFFF1CF', font: { name: 'Calibri', size: 12, bold: true, color: { argb: NAVY } }, h: 24 }); rt.getCell(3).numFmt = GG; rt.getCell(4).numFmt = EUR;
+      rt.eachCell({ includeEmpty: true }, function (cl, n) { if (n <= 5) cl.border = { top: { style: 'medium', color: { argb: AMB } }, bottom: { style: 'medium', color: { argb: AMB } } }; });
+      ws.addRow([]); totG += ty; totE += ty * cg;
     });
-    var wp = X.utils.aoa_to_sheet(pm); wp['!cols'] = [{ wch: 8 }, { wch: 14 }, { wch: 38 }, { wch: 11 }, { wch: 17 }]; X.utils.book_append_sheet(wb, wp, 'Per mese');
-    riep.push(['TOTALE', '', totD, totS, totA, totG, totG * cg], [], ['Le giornate delle categorie sono presenti solo per i mesi letti dai PDF o inseriti con la divisione.']);
-    var wr = X.utils.aoa_to_sheet(riep); wr['!cols'] = [{ wch: 28 }, { wch: 26 }, { wch: 12 }, { wch: 10 }, { wch: 11 }, { wch: 17 }, { wch: 24 }]; wb.SheetNames.unshift('Riepilogo'); wb.Sheets['Riepilogo'] = wr; wb.SheetNames.splice(wb.SheetNames.indexOf('Per mese'), 1); wb.SheetNames.splice(1, 0, 'Per mese');
-    var nome = 'Giornate_' + String(c.nome || 'cantiere').replace(/[^A-Za-z0-9À-ÿ]+/g, '_').replace(/^_|_$/g, '') + '.xlsx';
-    X.writeFile(wb, nome); chiudi(); toast('Excel scaricato');
-  }, function () { toast('Per creare l\'Excel serve la connessione internet'); });
+    if (anni.length > 1) { var rg = riga(['TOTALE GENERALE', '', totG, Math.round(totE * 100) / 100, ''], { fill: NAVY, font: { name: 'Calibri', size: 13, bold: true, color: { argb: 'FFFFFFFF' } }, h: 28, border: false }); rg.getCell(3).numFmt = GG; rg.getCell(4).numFmt = EUR; }
+    ws.addRow([]); var nt = ws.addRow(['La divisione per categoria e i nomi degli autonomi ci sono per i mesi letti dai PDF o inseriti con la divisione.']); nt.getCell(1).font = { name: 'Calibri', size: 9, italic: true, color: { argb: 'FF8A94AD' } };
+    return wb.xlsx.writeBuffer().then(function (buf) {
+      var nome = 'Giornate_' + String(c.nome || 'cantiere').replace(/[^A-Za-z0-9À-ÿ]+/g, '_').replace(/^_|_$/g, '') + '.xlsx', u = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })), a = document.createElement('a');
+      a.href = u; a.download = nome; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(u); a.remove(); }, 4000); chiudi(); toast('Excel scaricato');
+    });
+  }).catch(function () { toast('Per creare l\'Excel serve la connessione internet'); });
 }
 
 /* ---- azioni ---- */
