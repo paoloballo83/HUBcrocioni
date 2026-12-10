@@ -115,7 +115,7 @@ function creaPdfRis() {
     var t = function (x, s) { return String(s == null ? '' : s).replace(/[^\x20-\x7e\xa0-\xff€]/g, function (ch) { return ({ '–': '-', '—': '-', '’': "'", '‘': "'", '“': '"', '”': '"', '✓': 'OK' })[ch] || ''; }); };
     var nuova = function (h) { if (y + h > 280) { pdf.addPage(); y = 16; } };
     pdf.setFillColor(NAVY[0], NAVY[1], NAVY[2]); pdf.rect(0, 0, 210, 26, 'F');
-    pdf.setTextColor(255, 255, 255); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(16); pdf.text('CONTATORE GIORNATE PER DURC DI CONGRUITA', L, 12);
+    pdf.setTextColor(255, 255, 255); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(16); pdf.text('INCIDENZA MANODOPERA RAGGIUNTA', L, 12);
     pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.text('Edilizia Crocioni S.N.C. - risultato del cantiere', L, 19);
     pdf.text(new Date().toLocaleDateString('it-IT'), R, 19, { align: 'right' }); y = 38;
     pdf.setTextColor(20, 25, 45); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(18); pdf.text(t(0, c.nome || 'Cantiere'), L, y); y += 10;
@@ -150,7 +150,7 @@ function creaPdfRis() {
       [T.dip, T.tit, T.aut].forEach(function (v, z) { pdf.text(dec(v), [90, 118, 146][z], y + 5, { align: 'right' }); }); y += 13;
     });
     pdf.setFont('helvetica', 'italic'); pdf.setFontSize(8); pdf.setTextColor(GR[0], GR[1], GR[2]); nuova(8); pdf.text('Dipendenti, soci e lavoratori autonomi sono tenuti distinti e non sommati.', L, y);
-    var nome = 'Risultato_DURC_' + String(c.nome || 'cantiere').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '') + '.pdf';
+    var nome = 'Incidenza manodopera raggiunta - ' + String(c.nome || 'cantiere').replace(/[^A-Za-z0-9À-ÿ ]+/g, ' ').replace(/\s+/g, ' ').trim() + '.pdf';
     pdf.save(nome); toast('PDF scaricato');
   }).catch(function () { toast('Per creare il PDF serve la connessione internet'); });
 }
