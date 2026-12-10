@@ -50,7 +50,7 @@ function vistaScheda() {
   h += '<div class="box" id="ris">' + risultati(k) + '</div>';
   h += '<div class="box"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><h3 style="margin:0;flex:1">Giornate lavorate</h3><button class="btn sm" data-act="mese">+ Mese</button></div>' +
     elencoMesi(c) +
-    '<p style="margin:12px 0 0"><button class="btn sec2" data-act="pdf">Leggi giornate dai PDF</button></p></div>';
+    '<p style="margin:12px 0 0;display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec2" data-act="pdf">Leggi giornate dai PDF</button>' + ((c.mesi || []).length ? '<button class="btn" data-act="xls" style="background:#1f8f4e;border-color:#1f8f4e;color:#fff">Esporta in Excel</button>' : '') + '</p></div>';
   $('#main').innerHTML = h;
 }
 function nSel() { return Object.keys(ui.sel || {}).filter(function (k) { return ui.sel[k]; }).length; }
@@ -170,6 +170,44 @@ function vistaPdf() {
 }
 function copia(t) { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { toast('Copiato'); }, function () { toast('Copia non riuscita'); }); else toast('Copia non disponibile'); }
 
+/* ---- Excel: un foglio per anno, un rigo per mese ---- */
+function caricaXlsx() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  return new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; sc.onload = function () { ok(window.XLSX); }; sc.onerror = function () { ko(new Error('Rete non disponibile')); }; document.head.appendChild(sc); });
+}
+function anniDi(c) { var a = {}; (c.mesi || []).forEach(function (m) { a[String(m.mese).slice(0, 4)] = 1; }); return Object.keys(a).sort(); }
+function formXls() {
+  var c = cur(), an = anniDi(c);
+  modal('<h2>Esporta in Excel</h2><p class="muted small" style="margin-top:-6px">Un foglio per ogni anno, con una riga per mese: dipendenti, soci, autonomi e totale.</p>' +
+    '<div class="small muted" style="margin-bottom:4px">Anni da includere</div><div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px">' + an.map(function (y) { return '<label class="ck" style="display:flex;gap:6px;align-items:center;margin:0;width:auto;color:var(--tx)"><input type="checkbox" data-xy="' + y + '" checked style="width:20px;height:20px;margin:0"> ' + y + '</label>'; }).join('') + '</div>' +
+    '<div class="small muted" style="margin-bottom:4px">Quali mesi</div><label class="ck" style="display:flex;gap:8px;align-items:center;margin:0 0 6px;color:var(--tx)"><input type="radio" name="xm" value="tutti" checked style="width:20px;height:20px;margin:0"> Tutti i mesi</label><label class="ck" style="display:flex;gap:8px;align-items:center;margin:0 0 10px;color:var(--tx)"><input type="radio" name="xm" value="ctrl" style="width:20px;height:20px;margin:0"> Solo i mesi che ho controllato io (☑)</label>' +
+    '<div class="foot"><button type="button" class="btn sec2" data-act="chiudi">Annulla</button><button type="button" class="btn" data-act="xls-ok">Scarica Excel</button></div>');
+}
+function creaXls() {
+  var c = cur(), anni = Array.prototype.filter.call(document.querySelectorAll('[data-xy]'), function (x) { return x.checked; }).map(function (x) { return x.dataset.xy; }), solo = document.querySelector('[name=xm]:checked').value === 'ctrl';
+  if (!anni.length) { toast('Scegli almeno un anno'); return; }
+  toast('Preparo il file…');
+  caricaXlsx().then(function (X) {
+    var k = calc(c), wb = X.utils.book_new(), cg = num(c.costo_gg), riep = [['CONTATORE DURC DI CONGRUITÀ'], ['Cantiere', c.nome || ''], ['Importo lavori edili (€)', k.imp], ['Manodopera prevista (%)', Math.round(k.perc * 10000) / 10000], ['Manodopera prevista (€)', Math.round(k.prev * 100) / 100], ['Costo di una giornata (€)', cg], ['Mesi inclusi', solo ? 'Solo controllati da me' : 'Tutti'], [], ['Anno', 'Mesi', 'Dipendenti', 'Soci', 'Autonomi', 'Giornate contate', 'Manodopera maturata (€)']];
+    var totG = 0, totD = 0, totS = 0, totA = 0;
+    anni.forEach(function (y) {
+      var ms = (c.mesi || []).filter(function (m) { return String(m.mese).slice(0, 4) === y && (!solo || m.ctrl); }).sort(function (a, b) { return a.mese < b.mese ? -1 : 1; });
+      var rows = [['Mese', 'Dipendenti', 'Soci', 'Autonomi', 'Giornate contate', 'Manodopera maturata (€)', 'Controllato da me', 'Note']], d = 0, t = 0, a = 0, g = 0;
+      ms.forEach(function (m, i) {
+        var dt = m.det || null, gg = num(m.giorn), r = i + 2; d += dt ? num(dt.dip) : 0; t += dt ? num(dt.tit) : 0; a += dt ? num(dt.aut) : 0; g += gg;
+        rows.push([mesiTxt(m.mese).replace(/ \d{4}$/, '').replace(/^./, function (x) { return x.toUpperCase(); }), dt ? num(dt.dip) : '', dt ? num(dt.tit) : '', dt ? num(dt.aut) : '', gg, { f: 'E' + r + '*Riepilogo!$B$6', v: gg * cg }, m.ctrl ? 'Sì' : 'No', gg === 0 ? 'Manodopera non presente' : (!dt ? 'Giornate inserite senza divisione per categoria' : '')]);
+      });
+      var n = ms.length + 1; rows.push(['TOTALE ' + y, { f: 'SUM(B2:B' + n + ')', v: d }, { f: 'SUM(C2:C' + n + ')', v: t }, { f: 'SUM(D2:D' + n + ')', v: a }, { f: 'SUM(E2:E' + n + ')', v: g }, { f: 'SUM(F2:F' + n + ')', v: g * cg }, '', '']);
+      var ws = X.utils.aoa_to_sheet(rows); ws['!cols'] = [{ wch: 14 }, { wch: 13 }, { wch: 9 }, { wch: 11 }, { wch: 17 }, { wch: 24 }, { wch: 17 }, { wch: 44 }]; X.utils.book_append_sheet(wb, ws, y);
+      riep.push([y, ms.length, d, t, a, g, g * cg]); totG += g; totD += d; totS += t; totA += a;
+    });
+    riep.push(['TOTALE', '', totD, totS, totA, totG, totG * cg], [], ['Le giornate delle categorie sono presenti solo per i mesi letti dai PDF o inseriti con la divisione.']);
+    var wr = X.utils.aoa_to_sheet(riep); wr['!cols'] = [{ wch: 28 }, { wch: 26 }, { wch: 12 }, { wch: 10 }, { wch: 11 }, { wch: 17 }, { wch: 24 }]; wb.SheetNames.unshift('Riepilogo'); wb.Sheets['Riepilogo'] = wr;
+    var nome = 'Giornate_' + String(c.nome || 'cantiere').replace(/[^A-Za-z0-9À-ÿ]+/g, '_').replace(/^_|_$/g, '') + '.xlsx';
+    X.writeFile(wb, nome); chiudi(); toast('Excel scaricato');
+  }, function () { toast('Per creare l\'Excel serve la connessione internet'); });
+}
+
 /* ---- azioni ---- */
 var A = {
   nuovo: function () { var c = { id: uid(), nome: '', importo: '', perc: '', costo_gg: '', sigla: '', mesi: [] }; D.cantieri.unshift(c); save(); ui.id = c.id; ui.v = 'scheda'; render(); window.scrollTo(0, 0); var n = $('[data-k=nome]'); if (n) n.focus(); },
@@ -186,6 +224,8 @@ var A = {
   'sel-del': function () { var c = cur(), ids = Object.keys(ui.sel || {}).filter(function (k) { return ui.sel[k]; }); if (!ids.length) return; window.confermaPass('Eliminare ' + ids.length + (ids.length === 1 ? ' mese' : ' mesi') + ' di ' + ui.selY + ' dal conteggio «' + (c.nome || 'senza nome') + '»?', function () { c.mesi = c.mesi.filter(function (m) { return ids.indexOf(m.id) < 0; }); save(); ui.selY = null; ui.sel = {}; render(); toast('Eliminati ' + ids.length + (ids.length === 1 ? ' mese' : ' mesi')); }); },
   ctrl: function (d) { var m = cur().mesi.filter(function (x) { return x.id === d.v; })[0]; if (!m) return; m.ctrl = !m.ctrl; save(); render(); },
   'ctrl-box': function (d) { var m = cur().mesi.filter(function (x) { return x.id === d.v; })[0]; if (!m) return; m.ctrl = !m.ctrl; save(); render(); dettaglioMese(d.v); },
+  xls: function () { formXls(); },
+  'xls-ok': function () { creaXls(); },
   mese: function () { formMese(null); },
   anno: function (d) { ui.anni = ui.anni || {}; ui.anni[d.v] = !ui.anni[d.v]; render(); },
   'det-mese': function (d) { dettaglioMese(d.v); },
