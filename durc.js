@@ -62,6 +62,7 @@ function barraSel(y, l) {
 var CATS = [['dip', 'Dipendenti', '#4d8dff'], ['tit', 'Soci', '#f5c518'], ['aut', 'Lavoratori autonomi', '#2ecc8f']];
 function nomiDi(det, cat) { if (!det) return []; if (det.nomi && det.nomi[cat]) return det.nomi[cat]; return cat === 'aut' && det.nomiAut ? det.nomiAut : []; }
 function nomeBello(n) { return String(n || '').replace(/\s+/g, ' ').trim().toLowerCase().replace(/(^|\s)\S/g, function (x) { return x.toUpperCase(); }); }
+function giorniLista(t) { var o = {}; String(t || '').split(/[^0-9]+/).forEach(function (x) { var n = parseInt(x, 10); if (n >= 1 && n <= 31) o[n] = 1; }); return Object.keys(o).map(Number).sort(function (a, b) { return a - b; }); }
 function numMese(m) { return num(m.giorn); }
 function elencoMesi(c) {
   var ms = (c.mesi || []); if (!ms.length) return '<p class="muted small">Nessun mese inserito.</p>';
@@ -75,7 +76,7 @@ function elencoMesi(c) {
 function dettaglioMese(id) {
   var c = cur(), m = c.mesi.filter(function (x) { return x.id === id; })[0]; if (!m) return; var d = m.det;
   modal('<h2>' + esc(mesiTxt(m.mese)) + '</h2>' + (numMese(m) === 0 ? '<p style="color:#ffb86b;font-weight:700">Manodopera non presente</p>' : '<p style="font-size:22px;margin:0 0 8px"><b>' + dec(numMese(m)) + '</b> <span class="muted small">giornate contate</span></p>') +
-    (d ? '<div class="list">' + CATS.map(function (ct) { var nm = nomiDi(d, ct[0]); return '<div class="row"><span class="bar" style="background:' + ct[2] + '"></span><div style="flex:1"><b>' + ct[1] + '</b>' + (nm.length ? '<div class="small muted">' + nm.slice().sort(function (a, b) { return num(b.g) - num(a.g); }).map(function (q) { return esc(nomeBello(q.n)) + ' <b>' + dec(num(q.g)) + '</b>'; }).join('<br>') + '</div>' : (num(d[ct[0]]) > 0 ? '<div class="small" style="color:#ffb86b">nomi non salvati: aggiungili con Modifica</div>' : '')) + '</div><b>' + dec(d[ct[0]] || 0) + '</b></div>'; }).join('') + '</div>' + (m.sel ? '<p class="muted small">Contati nel totale: ' + esc(m.sel) + '</p>' : '') : '<p class="muted small">Giornate inserite a mano: nessun dettaglio per categoria.</p>') +
+    (d ? '<div class="list">' + CATS.map(function (ct) { var nm = nomiDi(d, ct[0]); return '<div class="row"><span class="bar" style="background:' + ct[2] + '"></span><div style="flex:1"><b>' + ct[1] + '</b>' + (nm.length ? '<div class="small muted">' + nm.slice().sort(function (a, b) { return num(b.g) - num(a.g); }).map(function (q) { return esc(nomeBello(q.n)) + ' <b>' + dec(num(q.g)) + '</b>' + (q.d ? ' <span style="color:#9fb0e0">(giorni ' + esc(q.d) + ')</span>' : ''); }).join('<br>') + '</div>' : (num(d[ct[0]]) > 0 ? '<div class="small" style="color:#ffb86b">nomi non salvati: aggiungili con Modifica</div>' : '')) + '</div><b>' + dec(d[ct[0]] || 0) + '</b></div>'; }).join('') + '</div>' + (m.sel ? '<p class="muted small">Contati nel totale: ' + esc(m.sel) + '</p>' : '') : '<p class="muted small">Giornate inserite a mano: nessun dettaglio per categoria.</p>') +
     '<label class="ck" style="display:flex;gap:10px;align-items:center;margin:10px 0;padding:10px;border:1px solid ' + (m.ctrl ? '#2ecc8f' : '#ffb86b') + ';border-radius:10px;color:var(--tx)"><input type="checkbox" id="dt-ctrl" data-act="ctrl-box" data-v="' + m.id + '" style="width:24px;height:24px;margin:0"' + (m.ctrl ? ' checked' : '') + '> <span><b>Ho controllato io queste giornate</b><br><span class="muted small">' + (m.ctrl ? 'Controllato da te' : 'Per ora sono ' + (m.fonte && m.fonte.indexOf('letto') === 0 ? 'calcolate dal programma' : 'da controllare')) + '</span></span></label>' + '<p class="muted small">' + esc(m.fonte || 'inserite a mano') + (m.note ? ' · ' + esc(m.note) : '') + '</p><div class="foot"><button type="button" class="btn sec2" data-act="chiudi">Chiudi</button><button type="button" class="btn" data-act="mod-mese" data-v="' + m.id + '">Modifica</button></div>');
 }
 function totCat(c) { var t = { dip: 0, tit: 0, aut: 0, n: 0, senza: 0 }; (c.mesi || []).forEach(function (m) { if (m.det) { t.dip += num(m.det.dip); t.tit += num(m.det.tit); t.aut += num(m.det.aut); t.n++; } else if (numMese(m)) t.senza++; }); return t; }
@@ -108,7 +109,7 @@ function formMese(m) {
     '<label>Giornate totali del mese<input id="fm-g" inputmode="decimal" value="' + esc(m ? m.giorn : '') + '" placeholder="si calcolano da sole se scrivi le categorie" autocomplete="off"></label>' +
     '<p class="small" style="margin:-4px 0 10px;color:#c9a8ff">Somma delle tre categorie: <b id="fm-somma">0</b></p>' +
     '<label>Note<input id="fm-n" value="' + esc(m ? m.note || '' : '') + '" autocomplete="off"></label><div class="foot">' + (m ? '<button type="button" class="btn dng" data-act="del-mese" data-v="' + m.id + '" style="margin-right:auto">Elimina</button>' : '') + '<button type="button" class="btn sec2" data-act="chiudi">Annulla</button><button type="button" class="btn" data-act="salva-mese" data-v="' + (m ? m.id : '') + '">Salva</button></div>');
-  ui.fa = {}; CATS.forEach(function (ct) { ui.fa[ct[0]] = nomiDi(m && m.det, ct[0]).map(function (x) { return { n: x.n, g: x.g }; }); });
+  ui.fa = {}; CATS.forEach(function (ct) { ui.fa[ct[0]] = nomiDi(m && m.det, ct[0]).map(function (x) { return { n: x.n, g: x.g, d: x.d || '' }; }); });
   var somma = function () { var t = CATS.reduce(function (t, ct) { return t + num($('#fm-' + ct[0]).value); }, 0); $('#fm-somma').textContent = dec(t); return t; };
   CATS.forEach(function (ct) { $('#fm-' + ct[0]).addEventListener('input', function () { var t = somma(); if (!$('#fm-g').dataset.mano) $('#fm-g').value = t ? String(t).replace('.', ',') : ''; }); });
   $('#fm-g').addEventListener('input', function () { this.dataset.mano = '1'; });
@@ -116,8 +117,8 @@ function formMese(m) {
 }
 function disegnaFa(cat) {
   var box = $('#fm-rows-' + cat); if (!box) return; var fa = ui.fa[cat] || [];
-  box.innerHTML = fa.map(function (r, i) { return '<div style="display:flex;gap:6px;align-items:center;margin:6px 0"><input data-fa="n" data-i="' + i + '" value="' + esc(r.n) + '" placeholder="Nome e cognome" autocomplete="off" style="flex:1;min-width:0"><input data-fa="g" data-i="' + i + '" value="' + esc(r.g === 0 || r.g ? String(r.g).replace('.', ',') : '') + '" placeholder="giorni" inputmode="decimal" autocomplete="off" style="width:74px"><button type="button" class="btn sm dng" data-act="fa-del" data-cat="' + cat + '" data-v="' + i + '" aria-label="Togli">✕</button></div>'; }).join('');
-  Array.prototype.forEach.call(box.querySelectorAll('input'), function (inp) { inp.addEventListener('input', function () { ui.fa[cat][+this.dataset.i][this.dataset.fa] = this.value; sommaFa(cat); }); });
+  box.innerHTML = fa.map(function (r, i) { var hd = giorniLista(r.d).length > 0; return '<div style="margin:8px 0;padding:6px;border:1px solid #2b3a66;border-radius:8px"><div style="display:flex;gap:6px;align-items:center"><input data-fa="n" data-i="' + i + '" value="' + esc(r.n) + '" placeholder="Nome persona o ditta" autocomplete="off" style="flex:1;min-width:0"><input data-fa="g" data-i="' + i + '" value="' + esc(r.g === 0 || r.g ? String(r.g).replace('.', ',') : '') + '" placeholder="giorni" inputmode="decimal" autocomplete="off" style="width:74px;opacity:' + (hd ? '.7' : '1') + '"' + (hd ? ' readonly' : '') + '><button type="button" class="btn sm dng" data-act="fa-del" data-cat="' + cat + '" data-v="' + i + '" aria-label="Togli">✕</button></div><input data-fa="d" data-i="' + i + '" value="' + esc(r.d || '') + '" placeholder="Giorni presenti del mese, es. 3, 4, 10, 15" inputmode="numeric" autocomplete="off" style="width:100%;margin-top:6px"></div>'; }).join('');
+  Array.prototype.forEach.call(box.querySelectorAll('input'), function (inp) { inp.addEventListener('input', function () { var r = ui.fa[cat][+this.dataset.i]; r[this.dataset.fa] = this.value; if (this.dataset.fa === 'd') { var gl = giorniLista(this.value), gi = this.parentNode.parentNode.querySelector('[data-fa=g]'); if (gl.length) { r.g = String(gl.length); gi.value = r.g; gi.readOnly = true; gi.style.opacity = .7; } else { gi.readOnly = false; gi.style.opacity = 1; } } sommaFa(cat); }); });
   sommaFa(cat);
 }
 function sommaFa(cat) {
@@ -237,7 +238,7 @@ function creaXls() {
         [['Dipendenti', dt.dip, 'FF2F5FD0'], ['Soci', dt.tit, 'FFB7950B'], ['Lavoratori autonomi', dt.aut, 'FF1E8449']].forEach(function (cat) {
           var r = riga(['', cat[0], num(cat[1]), ''], { font: { name: 'Calibri', size: 11, bold: true, color: { argb: cat[2] } } }); r.getCell(3).numFmt = GG; r.getCell(3).font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF1B2540' } };
           var cc = cat[0] === 'Dipendenti' ? 'dip' : cat[0] === 'Soci' ? 'tit' : 'aut', nm = nomiDi(dt, cc);
-          if (nm.length) nm.slice().sort(function (a, b) { return num(b.g) - num(a.g); }).forEach(function (p) { var n = riga(['', '      ' + nomeBello(p.n), num(p.g), ''], { font: { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF4A5878' } } }); n.getCell(3).numFmt = GG; });
+          if (nm.length) nm.slice().sort(function (a, b) { return num(b.g) - num(a.g); }).forEach(function (p) { var n = riga(['', '      ' + nomeBello(p.n), num(p.g), p.d ? 'giorni ' + p.d : ''], { font: { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF4A5878' } } }); n.getCell(3).numFmt = GG; });
           else if (num(cat[1]) > 0) riga(['', '      (nomi non inseriti)', '', ''], { font: { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF8A94AD' } } });
         });
       });
@@ -268,12 +269,12 @@ var A = {
   'sel-del': function () { var c = cur(), ids = Object.keys(ui.sel || {}).filter(function (k) { return ui.sel[k]; }); if (!ids.length) return; window.confermaPass('Eliminare ' + ids.length + (ids.length === 1 ? ' mese' : ' mesi') + ' di ' + ui.selY + ' dal conteggio «' + (c.nome || 'senza nome') + '»?', function () { c.mesi = c.mesi.filter(function (m) { return ids.indexOf(m.id) < 0; }); save(); ui.selY = null; ui.sel = {}; render(); toast('Eliminati ' + ids.length + (ids.length === 1 ? ' mese' : ' mesi')); }); },
   ctrl: function (d) { var m = cur().mesi.filter(function (x) { return x.id === d.v; })[0]; if (!m) return; m.ctrl = !m.ctrl; save(); render(); },
   'ctrl-box': function (d) { var m = cur().mesi.filter(function (x) { return x.id === d.v; })[0]; if (!m) return; m.ctrl = !m.ctrl; save(); render(); dettaglioMese(d.v); },
-  'fa-add': function (d) { var cat = d.cat; ui.fa[cat].push({ n: '', g: '' }); disegnaFa(cat); var i = document.querySelectorAll('#fm-rows-' + cat + ' [data-fa=n]'); if (i.length) i[i.length - 1].focus(); },
+  'fa-add': function (d) { var cat = d.cat; ui.fa[cat].push({ n: '', g: '', d: '' }); disegnaFa(cat); var i = document.querySelectorAll('#fm-rows-' + cat + ' [data-fa=n]'); if (i.length) i[i.length - 1].focus(); },
   'fa-del': function (d) { ui.fa[d.cat].splice(+d.v, 1); disegnaFa(d.cat); },
   'fa-copia': function (d) {
     var cat = d.cat, c = cur(), mese = $('#fm-mese').value, prec = (c.mesi || []).filter(function (x) { return x.mese < mese && nomiDi(x.det, cat).length; }).sort(function (a, b) { return a.mese < b.mese ? 1 : -1; })[0];
     if (!prec) { toast('Nessun mese precedente con i nomi'); return; }
-    var gia = ui.fa[cat].map(function (r) { return nomeBello(r.n); }); nomiDi(prec.det, cat).forEach(function (x) { if (gia.indexOf(nomeBello(x.n)) < 0) ui.fa[cat].push({ n: nomeBello(x.n), g: '' }); });
+    var gia = ui.fa[cat].map(function (r) { return nomeBello(r.n); }); nomiDi(prec.det, cat).forEach(function (x) { if (gia.indexOf(nomeBello(x.n)) < 0) ui.fa[cat].push({ n: nomeBello(x.n), g: '', d: '' }); });
     disegnaFa(cat); toast('Nomi copiati da ' + mesiTxt(prec.mese) + ': scrivi i giorni di ognuno');
   },
   xls: function () { formXls(); },
@@ -283,7 +284,7 @@ var A = {
   'det-mese': function (d) { dettaglioMese(d.v); },
   'mod-mese': function (d) { formMese(cur().mesi.filter(function (m) { return m.id === d.v; })[0]); },
   'salva-mese': function (d) {
-    var mese = $('#fm-mese').value, g = $('#fm-g').value, v = ['fm-dip', 'fm-tit', 'fm-aut'].map(function (id) { return String($('#' + id).value).trim(); }), haDet = v.some(Boolean), det = { dip: num(v[0]), tit: num(v[1]), aut: num(v[2]), nomi: {} }; CATS.forEach(function (ct) { var nm = (ui.fa[ct[0]] || []).filter(function (r) { return String(r.n).trim(); }).map(function (r) { return { n: nomeBello(r.n), g: num(r.g) }; }); if (nm.length) { det.nomi[ct[0]] = nm; det[ct[0]] = nm.reduce(function (t, r) { return t + r.g; }, 0); haDet = true; } });
+    var mese = $('#fm-mese').value, g = $('#fm-g').value, v = ['fm-dip', 'fm-tit', 'fm-aut'].map(function (id) { return String($('#' + id).value).trim(); }), haDet = v.some(Boolean), det = { dip: num(v[0]), tit: num(v[1]), aut: num(v[2]), nomi: {} }; CATS.forEach(function (ct) { var nm = (ui.fa[ct[0]] || []).filter(function (r) { return String(r.n).trim(); }).map(function (r) { var gl = giorniLista(r.d); return { n: nomeBello(r.n), g: gl.length ? gl.length : num(r.g), d: gl.join(', ') }; }); if (nm.length) { det.nomi[ct[0]] = nm; det[ct[0]] = nm.reduce(function (t, r) { return t + r.g; }, 0); haDet = true; } });
     if (!mese) { toast('Scegli il mese'); return; }
     if (!String(g).trim()) { if (haDet) g = det.dip + det.tit + det.aut; else { toast('Scrivi le giornate'); return; } }
     var m0 = d.v ? cur().mesi.filter(function (x) { return x.id === d.v; })[0] : null, fonte = m0 && m0.fonte && m0.fonte.indexOf('letto') === 0 ? 'letto dal PDF, corretto a mano' : null;
