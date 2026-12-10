@@ -63,6 +63,14 @@ var CATS = [['dip', 'Dipendenti', '#4d8dff'], ['tit', 'Soci', '#f5c518'], ['aut'
 function nomiDi(det, cat) { if (!det) return []; if (det.nomi && det.nomi[cat]) return det.nomi[cat]; return cat === 'aut' && det.nomiAut ? det.nomiAut : []; }
 function nomeBello(n) { return String(n || '').replace(/\s+/g, ' ').trim().toLowerCase().replace(/(^|\s)\S/g, function (x) { return x.toUpperCase(); }); }
 function giorniLista(t) { var o = {}; String(t || '').split(/[^0-9]+/).forEach(function (x) { var n = parseInt(x, 10); if (n >= 1 && n <= 31) o[n] = 1; }); return Object.keys(o).map(Number).sort(function (a, b) { return a - b; }); }
+function calGriglia(cat, i, d) {
+  var ms = ($('#fm-mese') && $('#fm-mese').value) || oggiMese(), a = +ms.slice(0, 4), m = +ms.slice(5, 7), n = new Date(a, m, 0).getDate(), sel = giorniLista(d), NG = ['D', 'L', 'M', 'M', 'G', 'V', 'S'], h = '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-top:6px">';
+  for (var k = 1; k <= 7; k++) h += '<div class="small muted" style="text-align:center;font-size:10px">' + ['L', 'M', 'M', 'G', 'V', 'S', 'D'][k - 1] + '</div>';
+  var off = (new Date(a, m - 1, 1).getDay() + 6) % 7; for (k = 0; k < off; k++) h += '<div></div>';
+  for (var g = 1; g <= n; g++) { var w = new Date(a, m - 1, g).getDay(), fest = w === 0 || w === 6, on = sel.indexOf(g) >= 0;
+    h += '<button type="button" data-act="fa-day" data-cat="' + cat + '" data-i="' + i + '" data-day="' + g + '" style="padding:7px 0;border-radius:6px;font-size:13px;border:1px solid ' + (on ? '#2ecc8f' : fest ? '#7a3040' : '#2b3a66') + ';background:' + (on ? '#2ecc8f' : fest ? '#4a1d2a' : 'transparent') + ';color:' + (on ? '#06281b' : fest ? '#ff9aa8' : 'inherit') + ';font-weight:' + (on ? 800 : 400) + '">' + g + '</button>'; }
+  return h + '</div>';
+}
 function numMese(m) { return num(m.giorn); }
 function elencoMesi(c) {
   var ms = (c.mesi || []); if (!ms.length) return '<p class="muted small">Nessun mese inserito.</p>';
@@ -113,11 +121,11 @@ function formMese(m) {
   var somma = function () { var t = CATS.reduce(function (t, ct) { return t + num($('#fm-' + ct[0]).value); }, 0); $('#fm-somma').textContent = dec(t); return t; };
   CATS.forEach(function (ct) { $('#fm-' + ct[0]).addEventListener('input', function () { var t = somma(); if (!$('#fm-g').dataset.mano) $('#fm-g').value = t ? String(t).replace('.', ',') : ''; }); });
   $('#fm-g').addEventListener('input', function () { this.dataset.mano = '1'; });
-  somma(); CATS.forEach(function (ct) { disegnaFa(ct[0]); }); $('#fm-dip').focus();
+  somma(); $('#fm-mese').addEventListener('change', function () { CATS.forEach(function (ct) { disegnaFa(ct[0]); }); }); CATS.forEach(function (ct) { disegnaFa(ct[0]); }); $('#fm-dip').focus();
 }
 function disegnaFa(cat) {
   var box = $('#fm-rows-' + cat); if (!box) return; var fa = ui.fa[cat] || [];
-  box.innerHTML = fa.map(function (r, i) { var hd = giorniLista(r.d).length > 0; return '<div style="margin:8px 0;padding:6px;border:1px solid #2b3a66;border-radius:8px"><div style="display:flex;gap:6px;align-items:center"><input data-fa="n" data-i="' + i + '" value="' + esc(r.n) + '" placeholder="Nome persona o ditta" autocomplete="off" style="flex:1;min-width:0"><input data-fa="g" data-i="' + i + '" value="' + esc(r.g === 0 || r.g ? String(r.g).replace('.', ',') : '') + '" placeholder="giorni" inputmode="decimal" autocomplete="off" style="width:74px;opacity:' + (hd ? '.7' : '1') + '"' + (hd ? ' readonly' : '') + '><button type="button" class="btn sm dng" data-act="fa-del" data-cat="' + cat + '" data-v="' + i + '" aria-label="Togli">✕</button></div><input data-fa="d" data-i="' + i + '" value="' + esc(r.d || '') + '" placeholder="Giorni presenti del mese, es. 3, 4, 10, 15" inputmode="numeric" autocomplete="off" style="width:100%;margin-top:6px"></div>'; }).join('');
+  box.innerHTML = fa.map(function (r, i) { var hd = giorniLista(r.d).length > 0; return '<div style="margin:8px 0;padding:6px;border:1px solid #2b3a66;border-radius:8px"><div style="display:flex;gap:6px;align-items:center"><input data-fa="n" data-i="' + i + '" value="' + esc(r.n) + '" placeholder="Nome persona o ditta" autocomplete="off" style="flex:1;min-width:0"><input data-fa="g" data-i="' + i + '" value="' + esc(r.g === 0 || r.g ? String(r.g).replace('.', ',') : '') + '" placeholder="giorni" inputmode="decimal" autocomplete="off" style="width:74px;opacity:' + (hd ? '.7' : '1') + '"' + (hd ? ' readonly' : '') + '><button type="button" class="btn sm dng" data-act="fa-del" data-cat="' + cat + '" data-v="' + i + '" aria-label="Togli">✕</button></div>' + calGriglia(cat, i, r.d) + '</div>'; }).join('');
   Array.prototype.forEach.call(box.querySelectorAll('input'), function (inp) { inp.addEventListener('input', function () { var r = ui.fa[cat][+this.dataset.i]; r[this.dataset.fa] = this.value; if (this.dataset.fa === 'd') { var gl = giorniLista(this.value), gi = this.parentNode.parentNode.querySelector('[data-fa=g]'); if (gl.length) { r.g = String(gl.length); gi.value = r.g; gi.readOnly = true; gi.style.opacity = .7; } else { gi.readOnly = false; gi.style.opacity = 1; } } sommaFa(cat); }); });
   sommaFa(cat);
 }
@@ -270,6 +278,7 @@ var A = {
   ctrl: function (d) { var m = cur().mesi.filter(function (x) { return x.id === d.v; })[0]; if (!m) return; m.ctrl = !m.ctrl; save(); render(); },
   'ctrl-box': function (d) { var m = cur().mesi.filter(function (x) { return x.id === d.v; })[0]; if (!m) return; m.ctrl = !m.ctrl; save(); render(); dettaglioMese(d.v); },
   'fa-add': function (d) { var cat = d.cat; ui.fa[cat].push({ n: '', g: '', d: '' }); disegnaFa(cat); var i = document.querySelectorAll('#fm-rows-' + cat + ' [data-fa=n]'); if (i.length) i[i.length - 1].focus(); },
+  'fa-day': function (d) { var r = ui.fa[d.cat][+d.i], l = giorniLista(r.d), x = +d.day, p = l.indexOf(x); if (p < 0) l.push(x); else l.splice(p, 1); l.sort(function (a, b) { return a - b; }); r.d = l.join(', '); if (l.length) r.g = String(l.length); disegnaFa(d.cat); },
   'fa-del': function (d) { ui.fa[d.cat].splice(+d.v, 1); disegnaFa(d.cat); },
   'fa-copia': function (d) {
     var cat = d.cat, c = cur(), mese = $('#fm-mese').value, prec = (c.mesi || []).filter(function (x) { return x.mese < mese && nomiDi(x.det, cat).length; }).sort(function (a, b) { return a.mese < b.mese ? 1 : -1; })[0];
