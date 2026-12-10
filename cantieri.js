@@ -64,7 +64,7 @@ function campo(c, f) {
 }
 function vistaScheda() {
   var c = cur(); if (!c) { ui.v = 'lista'; return vistaLista(); }
-  var h = '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><button class="btn sec2 sm" data-act="lista">&larr; Elenco</button><b style="flex:1;font-size:18px;min-width:120px">' + esc(c.campi.nome || 'Cantiere senza nome') + '</b><button class="btn sec2 sm" data-act="riepilogo">Copia riepilogo</button><button class="btn dng sm" data-act="elimina">Elimina</button></div>';
+  var h = '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><button class="btn sec2 sm" data-act="lista">&larr; Elenco</button><b style="flex:1;font-size:18px;min-width:120px">' + esc(c.campi.nome || 'Cantiere senza nome') + '</b><button class="btn sec2 sm" data-act="riepilogo">Copia riepilogo</button><button class="btn sec2 sm" data-act="c-pdf">PDF</button><button class="btn sec2 sm" data-act="c-word">Word</button><button class="btn dng sm" data-act="elimina">Elimina</button></div>';
   GRUPPI.forEach(function (g) {
     var due = g.f.some(function (f) { return f[2] !== 'area' && f[3]; });
     h += '<details class="box" open style="padding:0"><summary style="cursor:pointer;padding:13px 14px;font-weight:700;font-size:16px">' + g.t + '</summary><div style="padding:0 14px 6px"><div class="fgrid">' + g.f.map(function (f) { return f[2] === 'area' || f[0] === 'nome' || f[0] === 'indirizzo' || f[0] === 'committente' || f[0] === 'titolo' || f[0] === 'contratto' || f[0] === 'polizza' || f[0] === 'asl' ? '<div style="grid-column:1/-1">' + campo(c, f) + '</div>' : campo(c, f); }).join('') + '</div></div></details>';
@@ -89,6 +89,58 @@ function riepilogo(c) {
   if (c.note) o.push('', 'NOTE', c.note);
   return o.join('\n');
 }
+/* dati compilati: solo i campi con un valore */
+function sezioni(c) {
+  var o = [];
+  GRUPPI.forEach(function (g) { var r = g.f.map(function (f) { var v = c.campi[f[0]]; if (f[2] === 'date') v = fmtData(v); return v && String(v).trim() ? [f[1], String(v).trim()] : null; }).filter(Boolean); if (r.length) o.push({ t: g.t, r: r }); });
+  var im = (c.imprese || []).filter(function (i) { return i.nome || i.lavori || i.importo || i.note; }).map(function (i) { return [i.nome || '-', [i.lavori, i.importo && i.importo + ' €', i.note].filter(Boolean).join(' · ')]; }); if (im.length) o.push({ t: 'Imprese', r: im });
+  var ex = (c.extra || []).filter(function (x) { return x.k || x.v; }).map(function (x) { return [x.k || '-', x.v || '']; }); if (ex.length) o.push({ t: 'Altri dati', r: ex });
+  if (c.note && c.note.trim()) o.push({ t: 'Note', r: [['', c.note.trim()]] });
+  return o;
+}
+function nomeFile(c, ext) { return 'Cantiere - ' + String(c.campi.nome || 'senza nome').replace(/[^A-Za-z0-9À-ÿ ]+/g, ' ').replace(/\s+/g, ' ').trim() + '.' + ext; }
+function libro(url, test) { if (test()) return Promise.resolve(); return new Promise(function (ok, ko) { var t = document.createElement('script'); t.src = url; t.onload = ok; t.onerror = function () { ko(new Error('rete')); }; document.head.appendChild(t); }); }
+function scaricaBlob(blob, nome) { var u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = nome; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(u); a.remove(); }, 4000); }
+function creaPdf() {
+  var c = cur(), S = sezioni(c); if (!S.length) { toast('Non ci sono dati compilati'); return; } toast('Preparo il PDF…');
+  libro('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', function () { return window.jspdf; }).then(function () {
+    var pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true }), L = 15, R = 195, y = 0, NAVY = [18, 38, 76];
+    var t = function (s) { return String(s == null ? '' : s).replace(/[^\x20-\x7e\xa0-\xff€\n]/g, function (ch) { return ({ '–': '-', '—': '-', '’': "'", '‘': "'", '“': '"', '”': '"', '·': '-' })[ch] || ''; }); };
+    var nuova = function (h) { if (y + h > 285) { pdf.addPage(); y = 16; } };
+    pdf.setFillColor(NAVY[0], NAVY[1], NAVY[2]); pdf.rect(0, 0, 210, 28, 'F'); pdf.setTextColor(255, 255, 255); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(16); pdf.text(t(c.campi.nome || 'Cantiere senza nome'), L, 13, { maxWidth: 140 });
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9.5); pdf.text('Edilizia Crocioni S.N.C. - scheda cantiere', L, 22); pdf.text(new Date().toLocaleDateString('it-IT'), R, 22, { align: 'right' }); y = 38;
+    S.forEach(function (sz) {
+      nuova(16); pdf.setFillColor(NAVY[0], NAVY[1], NAVY[2]); pdf.rect(L, y - 5, R - L, 7, 'F'); pdf.setTextColor(255, 255, 255); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10.5); pdf.text(t(sz.t).toUpperCase(), L + 2, y); y += 7;
+      sz.r.forEach(function (r, q) {
+        var lab = t(r[0]), val = pdf.splitTextToSize(t(r[1]), lab ? 105 : R - L - 4), h = Math.max(6.5, val.length * 5 + 2);
+        nuova(h); if (q % 2 === 0) { pdf.setFillColor(238, 242, 251); pdf.rect(L, y - 4.5, R - L, h, 'F'); }
+        pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(90, 100, 125); if (lab) pdf.text(lab, L + 2, y, { maxWidth: 68 });
+        pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.setTextColor(20, 25, 45); pdf.text(val, lab ? 88 : L + 2, y); y += h;
+      }); y += 5;
+    });
+    pdf.save(nomeFile(c, 'pdf')); toast('PDF scaricato');
+  }).catch(function () { toast('Per creare il PDF serve la connessione internet'); });
+}
+function creaWord() {
+  var c = cur(), S = sezioni(c); if (!S.length) { toast('Non ci sono dati compilati'); return; } toast('Preparo il file Word…');
+  libro('https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js', function () { return window.docx; }).then(function () {
+    var X = window.docx, kids = [], nb = { style: X.BorderStyle.SINGLE, size: 2, color: 'D5DCEB' };
+    kids.push(new X.Paragraph({ children: [new X.TextRun({ text: c.campi.nome || 'Cantiere senza nome', bold: true, size: 36, color: '12264C' })], spacing: { after: 60 } }));
+    kids.push(new X.Paragraph({ children: [new X.TextRun({ text: 'Edilizia Crocioni S.N.C. - scheda cantiere - ' + new Date().toLocaleDateString('it-IT'), size: 18, color: '5A6482' })], spacing: { after: 200 } }));
+    S.forEach(function (sz) {
+      kids.push(new X.Paragraph({ children: [new X.TextRun({ text: sz.t.toUpperCase(), bold: true, size: 22, color: 'FFFFFF' })], shading: { type: X.ShadingType.CLEAR, fill: '12264C', color: 'auto' }, spacing: { before: 200, after: 80 } }));
+      if (sz.r.length === 1 && !sz.r[0][0]) { kids.push(new X.Paragraph({ children: [new X.TextRun({ text: sz.r[0][1], size: 21 })] })); return; }
+      kids.push(new X.Table({ width: { size: 100, type: X.WidthType.PERCENTAGE }, columnWidths: [3600, 5800], rows: sz.r.map(function (r, q) {
+        var sh = q % 2 === 0 ? { type: X.ShadingType.CLEAR, fill: 'EEF2FB', color: 'auto' } : undefined, b = { top: nb, bottom: nb, left: nb, right: nb };
+        return new X.TableRow({ children: [
+          new X.TableCell({ width: { size: 3600, type: X.WidthType.DXA }, shading: sh, borders: b, children: [new X.Paragraph({ children: [new X.TextRun({ text: r[0], size: 19, color: '5A6482' })] })] }),
+          new X.TableCell({ width: { size: 5800, type: X.WidthType.DXA }, shading: sh, borders: b, children: String(r[1]).split('\n').map(function (ln) { return new X.Paragraph({ children: [new X.TextRun({ text: ln, bold: true, size: 21 })] }); }) })] });
+      }) }));
+    });
+    var doc = new X.Document({ sections: [{ properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 900, bottom: 900, left: 1200, right: 1200 } } }, children: kids }] });
+    return X.Packer.toBlob(doc).then(function (b) { scaricaBlob(b, nomeFile(c, 'docx')); toast('Word scaricato'); });
+  }).catch(function () { toast('Per creare il file Word serve la connessione internet'); });
+}
 function conferma(msg, ok) {
   window.confermaPass(msg, ok, 'Sì, elimina');
 }
@@ -97,6 +149,8 @@ var A = {
   apri: function (d) { ui.id = d.v; ui.v = 'scheda'; render(); window.scrollTo(0, 0); },
   lista: function () { ui.v = 'lista'; render(); },
   fst: function (d) { ui.st = d.v; vistaLista(); },
+  'c-pdf': function () { creaPdf(); },
+  'c-word': function () { creaWord(); },
   copia: function (d) { var c = cur(), v = (c.campi[d.v] || '').trim(); if (!v) return toast('Campo vuoto'); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(function () { toast('Copiato: ' + v); }, function () { toast(v); }); else toast(v); },
   riepilogo: function () { var t = riepilogo(cur()); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { toast('Riepilogo copiato'); }, function () { toast('Non riesco a copiare'); }); else toast('Copia non disponibile'); },
   aggiungi: function (d) { var c = cur(); c[d.r].push(d.r === 'imprese' ? { nome: '', lavori: '', importo: '', note: '' } : { k: '', v: '' }); save(); vistaScheda(); var l = $$('[data-r=' + d.r + '][data-i="' + (c[d.r].length - 1) + '"]'); if (l[0]) l[0].focus(); },
