@@ -101,7 +101,58 @@ function risultati(k) {
     '<div class="fgrid"><div><div class="muted small">Manodopera maturata</div><b style="font-size:20px">' + eur(k.mat) + '</b><div class="muted small">giornate × costo giornata</div></div>' +
     (k.prev > 0 && k.mat > k.prev ? '<div><div class="muted small">Superata di</div><b style="font-size:20px;color:#2ecc8f">' + eur(k.oltre) + '</b>' + (k.ggOltre != null ? '<div class="muted small" style="color:#2ecc8f">circa ' + dec(k.ggOltre, 1) + ' giornate in più</div>' : '') + '</div></div>' : '<div><div class="muted small">Ancora da maturare</div><b style="font-size:20px">' + eur(k.manca) + '</b>' + (k.ggManca != null ? '<div class="muted small">circa ' + dec(k.ggManca, 1) + ' giornate</div>' : '') + '</div></div>') +
     '<p style="margin:10px 0 0">Incidenza raggiunta: <b>' + dec(k.raggiunta) + '%</b> dell\'importo lavori</p>' + (k.cat && k.cat.n ? '<div class="muted small" style="margin-top:12px">Giornate divise per categoria (tutti i mesi)</div>' + boxCat(k.cat, 4) : '') + (k.mTot ? '<p class="small" style="margin:10px 0 0;color:' + (k.mOk === k.mTot ? '#2ecc8f' : '#ffb86b') + '"><b>Mesi controllati da te: ' + k.mOk + ' su ' + k.mTot + '</b>' + (k.mOk === k.mTot ? ' ✓' : ' — gli altri sono ancora da controllare') + '</p>' : '');
-  return s;
+  return s + '<p style="margin:14px 0 0"><button type="button" class="btn sm sec2" data-act="ris-pdf">Scarica il risultato in PDF</button></p>';
+}
+function pdfLib() {
+  if (window.jspdf) return Promise.resolve();
+  return new Promise(function (ok, ko) { var t = document.createElement('script'); t.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'; t.onload = ok; t.onerror = function () { ko(new Error('rete')); }; document.head.appendChild(t); });
+}
+function creaPdfRis() {
+  var c = cur(), k = calc(c);
+  toast('Preparo il PDF…');
+  pdfLib().then(function () {
+    var pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true }), L = 15, R = 195, y = 16, NAVY = [18, 38, 76], GR = [90, 100, 125];
+    var t = function (x, s) { return String(s == null ? '' : s).replace(/[^\x20-\x7e\xa0-\xff€]/g, function (ch) { return ({ '–': '-', '—': '-', '’': "'", '‘': "'", '“': '"', '”': '"', '✓': 'OK' })[ch] || ''; }); };
+    var nuova = function (h) { if (y + h > 280) { pdf.addPage(); y = 16; } };
+    pdf.setFillColor(NAVY[0], NAVY[1], NAVY[2]); pdf.rect(0, 0, 210, 26, 'F');
+    pdf.setTextColor(255, 255, 255); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(16); pdf.text('CONTATORE DURC DI CONGRUITA', L, 12);
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.text('Edilizia Crocioni S.N.C. - risultato del cantiere', L, 19);
+    pdf.text(new Date().toLocaleDateString('it-IT'), R, 19, { align: 'right' }); y = 38;
+    pdf.setTextColor(20, 25, 45); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(18); pdf.text(t(0, c.nome || 'Cantiere'), L, y); y += 10;
+    var voce = function (lab, val, sub, x, yy) { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(GR[0], GR[1], GR[2]); pdf.text(lab, x, yy); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(15); pdf.setTextColor(20, 25, 45); pdf.text(t(0, val), x, yy + 7); if (sub) { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(GR[0], GR[1], GR[2]); pdf.text(t(0, sub), x, yy + 12); } };
+    voce('Importo lavori edili', eur(k.imp), '', L, y); voce('Manodopera prevista', eur(k.prev), dec(k.perc) + '% dell\'importo lavori', 75, y); voce('Giornate totali', dec(k.gg), '', 145, y); y += 22;
+    var ratio = k.prev > 0 ? k.mat / k.prev : 0, p = Math.min(1, ratio), W = R - L, cols = [[255, 90, 95], [255, 138, 26], [245, 197, 24], [46, 204, 143]], stops = [0, .35, .65, 1];
+    pdf.setFillColor(225, 229, 240); pdf.roundedRect(L, y, W, 6, 3, 3, 'F');
+    var n = Math.max(1, Math.round(p * 120)); for (var i = 0; i < n; i++) { var f = (i + .5) / 120, j = 0; while (j < 2 && f > stops[j + 1]) j++; var u = (f - stops[j]) / (stops[j + 1] - stops[j]); pdf.setFillColor(Math.round(cols[j][0] + (cols[j + 1][0] - cols[j][0]) * u), Math.round(cols[j][1] + (cols[j + 1][1] - cols[j][1]) * u), Math.round(cols[j][2] + (cols[j + 1][2] - cols[j][2]) * u)); if (p > 0) pdf.rect(L + i * (W * p / n), y, W * p / n + .2, 6, 'F'); }
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(GR[0], GR[1], GR[2]); pdf.text(dec(ratio * 100, 1) + '% della manodopera prevista', L, y + 11); y += 19;
+    voce('Manodopera maturata', eur(k.mat), 'giornate x costo giornata', L, y);
+    if (k.prev > 0 && k.mat > k.prev) voce('Superata di', eur(k.oltre), k.ggOltre != null ? 'circa ' + dec(k.ggOltre, 1) + ' giornate in piu' : '', 75, y); else voce('Ancora da maturare', eur(k.manca), k.ggManca != null ? 'circa ' + dec(k.ggManca, 1) + ' giornate' : '', 75, y);
+    voce('Incidenza raggiunta', dec(k.raggiunta) + '%', 'dell\'importo lavori', 145, y); y += 22;
+    var cat = [['Dipendenti', 'dip', [47, 95, 208]], ['Soci', 'tit', [183, 149, 11]], ['Lavoratori autonomi', 'aut', [30, 132, 73]]];
+    if (k.cat && k.cat.n) { pdf.setFont('helvetica', 'bold'); pdf.setFontSize(11); pdf.setTextColor(NAVY[0], NAVY[1], NAVY[2]); pdf.text('Giornate divise per categoria (tutti i mesi)', L, y); y += 4; cat.forEach(function (ct, q) { var x = L + q * 61; pdf.setDrawColor(ct[2][0], ct[2][1], ct[2][2]); pdf.setFillColor(ct[2][0], ct[2][1], ct[2][2]); pdf.rect(x, y, 1.6, 15, 'F'); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(GR[0], GR[1], GR[2]); pdf.text(ct[0], x + 4, y + 5); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(14); pdf.setTextColor(20, 25, 45); pdf.text(dec(k.cat[ct[1]]), x + 4, y + 12); }); y += 22; }
+    if (k.mTot) { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(k.mOk === k.mTot ? 30 : 160, k.mOk === k.mTot ? 132 : 100, k.mOk === k.mTot ? 73 : 10); pdf.text('Mesi controllati da te: ' + k.mOk + ' su ' + k.mTot, L, y); y += 9; }
+    var anni = anniDi(c);
+    anni.forEach(function (an) {
+      var ms = (c.mesi || []).filter(function (m) { return String(m.mese).slice(0, 4) === an; }).sort(function (a, b) { return a.mese < b.mese ? -1 : 1; });
+      nuova(20 + ms.length * 7); pdf.setFillColor(NAVY[0], NAVY[1], NAVY[2]); pdf.rect(L, y, R - L, 7, 'F'); pdf.setTextColor(255, 255, 255); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10);
+      pdf.text('ANNO ' + an, L + 2, y + 5); ['Dipendenti', 'Soci', 'Autonomi', 'Controllo'].forEach(function (h, q) { pdf.text(h, [90, 118, 146, 194][q], y + 5, { align: q === 3 ? 'right' : 'right' }); }); y += 7;
+      var T = { dip: 0, tit: 0, aut: 0 };
+      ms.forEach(function (m, q) {
+        nuova(8); if (q % 2) { pdf.setFillColor(243, 246, 252); pdf.rect(L, y, R - L, 7, 'F'); }
+        var d = m.det, nm = mesiTxt(m.mese).replace(/ \d{4}$/, '').replace(/^./, function (x) { return x.toUpperCase(); });
+        pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(20, 25, 45); pdf.text(nm, L + 2, y + 5);
+        if (num(m.giorn) === 0) { pdf.setTextColor(160, 100, 10); pdf.text('manodopera non presente', 90, y + 5, { align: 'right' }); }
+        else if (d) { T.dip += num(d.dip); T.tit += num(d.tit); T.aut += num(d.aut); [d.dip, d.tit, d.aut].forEach(function (v, z) { pdf.text(dec(num(v)), [90, 118, 146][z], y + 5, { align: 'right' }); }); }
+        else { pdf.setTextColor(GR[0], GR[1], GR[2]); pdf.text(dec(num(m.giorn)) + ' giornate (senza divisione)', 146, y + 5, { align: 'right' }); }
+        pdf.setTextColor(m.ctrl ? 30 : 160, m.ctrl ? 132 : 100, m.ctrl ? 73 : 10); pdf.text(m.ctrl ? 'Controllato' : 'Da controllare', R - 1, y + 5, { align: 'right' }); y += 7;
+      });
+      nuova(9); pdf.setFillColor(255, 241, 207); pdf.rect(L, y, R - L, 7, 'F'); pdf.setFont('helvetica', 'bold'); pdf.setTextColor(NAVY[0], NAVY[1], NAVY[2]); pdf.text('TOTALE ' + an, L + 2, y + 5);
+      [T.dip, T.tit, T.aut].forEach(function (v, z) { pdf.text(dec(v), [90, 118, 146][z], y + 5, { align: 'right' }); }); y += 13;
+    });
+    pdf.setFont('helvetica', 'italic'); pdf.setFontSize(8); pdf.setTextColor(GR[0], GR[1], GR[2]); nuova(8); pdf.text('Dipendenti, soci e lavoratori autonomi sono tenuti distinti e non sommati.', L, y);
+    var nome = 'Risultato_DURC_' + String(c.nome || 'cantiere').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '') + '.pdf';
+    pdf.save(nome); toast('PDF scaricato');
+  }).catch(function () { toast('Per creare il PDF serve la connessione internet'); });
 }
 function aggiornaRis() { var c = cur(); if (c && $('#ris')) { var k = calc(c); $('#ris').innerHTML = risultati(k); if ($('#pcalc')) $('#pcalc').textContent = dec(k.perc, 4) + '%'; } }
 
@@ -312,6 +363,7 @@ var A = {
     var gia = ui.fa[cat].map(function (r) { return nomeBello(r.n); }); nomiDi(prec.det, cat).forEach(function (x) { if (gia.indexOf(nomeBello(x.n)) < 0) ui.fa[cat].push({ n: nomeBello(x.n), g: '', d: '' }); });
     disegnaFa(cat); toast('Nomi copiati da ' + mesiTxt(prec.mese) + ': scrivi i giorni di ognuno');
   },
+  'ris-pdf': function () { creaPdfRis(); },
   xls: function () { formXls(); },
   'xls-ok': function () { creaXls(); },
   mese: function () { formMese(null); },
