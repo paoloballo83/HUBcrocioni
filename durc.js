@@ -178,7 +178,7 @@ function caricaXlsx() {
 function anniDi(c) { var a = {}; (c.mesi || []).forEach(function (m) { a[String(m.mese).slice(0, 4)] = 1; }); return Object.keys(a).sort(); }
 function formXls() {
   var c = cur(), an = anniDi(c);
-  modal('<h2>Esporta in Excel</h2><p class="muted small" style="margin-top:-6px">Un foglio per ogni anno, con una riga per mese: dipendenti, soci, autonomi e totale.</p>' +
+  modal('<h2>Esporta in Excel</h2><p class="muted small" style="margin-top:-6px">Un foglio «Per mese» (anno → mese → dipendenti, soci, autonomi) e un foglio per ogni anno.</p>' +
     '<div class="small muted" style="margin-bottom:4px">Anni da includere</div><div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px">' + an.map(function (y) { return '<label class="ck" style="display:flex;gap:6px;align-items:center;margin:0;width:auto;color:var(--tx)"><input type="checkbox" data-xy="' + y + '" checked style="width:20px;height:20px;margin:0"> ' + y + '</label>'; }).join('') + '</div>' +
     '<div class="small muted" style="margin-bottom:4px">Quali mesi</div><label class="ck" style="display:flex;gap:8px;align-items:center;margin:0 0 6px;color:var(--tx)"><input type="radio" name="xm" value="tutti" checked style="width:20px;height:20px;margin:0"> Tutti i mesi</label><label class="ck" style="display:flex;gap:8px;align-items:center;margin:0 0 10px;color:var(--tx)"><input type="radio" name="xm" value="ctrl" style="width:20px;height:20px;margin:0"> Solo i mesi che ho controllato io (☑)</label>' +
     '<div class="foot"><button type="button" class="btn sec2" data-act="chiudi">Annulla</button><button type="button" class="btn" data-act="xls-ok">Scarica Excel</button></div>');
@@ -201,8 +201,22 @@ function creaXls() {
       var ws = X.utils.aoa_to_sheet(rows); ws['!cols'] = [{ wch: 14 }, { wch: 13 }, { wch: 9 }, { wch: 11 }, { wch: 17 }, { wch: 24 }, { wch: 17 }, { wch: 44 }]; X.utils.book_append_sheet(wb, ws, y);
       riep.push([y, ms.length, d, t, a, g, g * cg]); totG += g; totD += d; totS += t; totA += a;
     });
+    /* foglio «Per mese»: anno → mese → categoria, giorni per categoria */
+    var pm = [['Anno', 'Mese', 'Categoria', 'Giornate', 'Controllato da me']], fmt = [];
+    anni.forEach(function (y) {
+      var ms = (c.mesi || []).filter(function (m) { return String(m.mese).slice(0, 4) === y && (!solo || m.ctrl); }).sort(function (a, b) { return a.mese < b.mese ? -1 : 1; }), ty = 0;
+      ms.forEach(function (m) {
+        var dt = m.det, mn = mesiTxt(m.mese).replace(/ \d{4}$/, '').replace(/^./, function (x) { return x.toUpperCase(); }), ck = m.ctrl ? 'Sì' : 'No';
+        if (num(m.giorn) === 0) pm.push([y, mn, 'Manodopera non presente', 0, ck]);
+        else if (dt) { pm.push([y, mn, 'Dipendenti', num(dt.dip), ck], [y, mn, 'Soci', num(dt.tit), ck], [y, mn, 'Lavoratori autonomi', num(dt.aut), ck], [y, mn, 'TOTALE ' + mn.toUpperCase(), num(m.giorn), ck]); }
+        else pm.push([y, mn, 'Totale (senza divisione per categoria)', num(m.giorn), ck]);
+        pm.push([]); ty += num(m.giorn);
+      });
+      pm.push([y, '', 'TOTALE ANNO ' + y, ty, ''], [], []);
+    });
+    var wp = X.utils.aoa_to_sheet(pm); wp['!cols'] = [{ wch: 8 }, { wch: 14 }, { wch: 38 }, { wch: 11 }, { wch: 17 }]; X.utils.book_append_sheet(wb, wp, 'Per mese');
     riep.push(['TOTALE', '', totD, totS, totA, totG, totG * cg], [], ['Le giornate delle categorie sono presenti solo per i mesi letti dai PDF o inseriti con la divisione.']);
-    var wr = X.utils.aoa_to_sheet(riep); wr['!cols'] = [{ wch: 28 }, { wch: 26 }, { wch: 12 }, { wch: 10 }, { wch: 11 }, { wch: 17 }, { wch: 24 }]; wb.SheetNames.unshift('Riepilogo'); wb.Sheets['Riepilogo'] = wr;
+    var wr = X.utils.aoa_to_sheet(riep); wr['!cols'] = [{ wch: 28 }, { wch: 26 }, { wch: 12 }, { wch: 10 }, { wch: 11 }, { wch: 17 }, { wch: 24 }]; wb.SheetNames.unshift('Riepilogo'); wb.Sheets['Riepilogo'] = wr; wb.SheetNames.splice(wb.SheetNames.indexOf('Per mese'), 1); wb.SheetNames.splice(1, 0, 'Per mese');
     var nome = 'Giornate_' + String(c.nome || 'cantiere').replace(/[^A-Za-z0-9À-ÿ]+/g, '_').replace(/^_|_$/g, '') + '.xlsx';
     X.writeFile(wb, nome); chiudi(); toast('Excel scaricato');
   }, function () { toast('Per creare l\'Excel serve la connessione internet'); });
