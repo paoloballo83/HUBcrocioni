@@ -171,6 +171,12 @@ function avvia(accesso) {
 }
 
 /* Gestione accessi (solo amministratore): chi può entrare e chi vede anche il POS */
+function invita(email, via) {
+  var h = new Date().getHours(), saluto = h < 13 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera', link = 'https://paoloballo83.github.io/HUBcrocioni/';
+  var testo = saluto + ',\nti ho dato accesso alla Piattaforma Crocioni.\n\n1) Apri questo link: ' + link + '\n2) Tocca "Accedi con Google" e usa questo account: ' + email + '\n3) Sul telefono: dal menu del browser scegli "Aggiungi a schermata Home".\n\nAttenzione: nel link maiuscole e minuscole contano. Se hai problemi chiamami.\nPaolo';
+  var url = via === 'mail' ? 'mailto:' + encodeURIComponent(email) + '?subject=' + encodeURIComponent('Accesso alla Piattaforma Crocioni') + '&body=' + encodeURIComponent(testo) : 'https://wa.me/?text=' + encodeURIComponent(testo);
+  window.open(url, via === 'mail' ? '_self' : '_blank');
+}
 function gestisciAccessi() {
   var ref = S.db.collection('accessi').doc('lista'), dati = { emails: [], emails_pos: [] };
   var o = document.createElement('div'); o.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(5,10,30,.92);display:flex;align-items:center;justify-content:center;padding:14px';
@@ -178,11 +184,12 @@ function gestisciAccessi() {
   function disegna(msg) {
     o.innerHTML = '<div style="background:#111c3d;border:1px solid #3a4a80;border-radius:14px;padding:18px;max-width:520px;width:100%;max-height:90vh;overflow:auto;color:#fff"><h2 style="margin:0 0 6px">Chi può entrare</h2><p class="small" style="color:#aab6dd;margin:0 0 12px">Aggiungi l\'e-mail Google di chi deve vedere i dati. Basta che acceda con quell\'account. Spunta «POS» solo per chi deve vedere anche i POS.</p>' +
       (msg ? '<p style="color:#ffb3b3">' + msg + '</p>' : '') +
-      dati.emails.map(function (m, i) { return '<div style="display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #2a3866"><span style="flex:1;word-break:break-all">' + m.replace(/</g, '&lt;') + '</span><label style="display:flex;gap:5px;align-items:center;font-size:13px"><input type="checkbox" data-pos="' + i + '"' + (dati.emails_pos.indexOf(m) >= 0 ? ' checked' : '') + '> POS</label><button class="btn sm sec2" data-del="' + i + '">Togli</button></div>'; }).join('') +
+      dati.emails.map(function (m, i) { return '<div style="display:flex;gap:8px;align-items:center;padding:8px 0 2px"><span style="flex:1;word-break:break-all">' + m.replace(/</g, '&lt;') + '</span><label style="display:flex;gap:5px;align-items:center;font-size:13px"><input type="checkbox" data-pos="' + i + '"' + (dati.emails_pos.indexOf(m) >= 0 ? ' checked' : '') + '> POS</label><button class="btn sm sec2" data-del="' + i + '">Togli</button></div><div style="display:flex;gap:8px;padding:6px 0 8px;border-bottom:1px solid #2a3866"><span class="small" style="color:#aab6dd;flex:1;align-self:center">Invita:</span><button class="btn sm" data-inv="mail" data-i="' + i + '">Mail</button><button class="btn sm" data-inv="wa" data-i="' + i + '">WhatsApp</button></div>'; }).join('') +
       (dati.emails.length ? '' : '<p class="small" style="color:#aab6dd">Nessuno aggiunto.</p>') +
       '<div style="display:flex;gap:8px;margin-top:14px"><input id="ac-m" type="email" placeholder="email@gmail.com" style="flex:1"><button class="btn" id="ac-add">Aggiungi</button></div><div style="text-align:right;margin-top:14px"><button class="btn sec2" id="ac-x">Chiudi</button></div></div>';
     o.querySelector('#ac-x').onclick = function () { o.remove(); };
     o.querySelector('#ac-add').onclick = function () { var v = o.querySelector('#ac-m').value.trim().toLowerCase(); if (!/^\S+@\S+\.\S+$/.test(v)) return disegna('Scrivi un\'e-mail valida.'); if (dati.emails.indexOf(v) < 0) dati.emails.push(v); salva(); };
+    Array.prototype.forEach.call(o.querySelectorAll('[data-inv]'), function (b) { b.onclick = function () { invita(dati.emails[+b.dataset.i], b.dataset.inv); }; });
     Array.prototype.forEach.call(o.querySelectorAll('[data-del]'), function (b) { b.onclick = function () { var m = dati.emails[+b.dataset.del]; dati.emails.splice(+b.dataset.del, 1); dati.emails_pos = dati.emails_pos.filter(function (x) { return x !== m; }); salva(); }; });
     Array.prototype.forEach.call(o.querySelectorAll('[data-pos]'), function (b) { b.onchange = function () { var m = dati.emails[+b.dataset.pos], i = dati.emails_pos.indexOf(m); if (b.checked && i < 0) dati.emails_pos.push(m); if (!b.checked && i >= 0) dati.emails_pos.splice(i, 1); salva(); }; });
   }
