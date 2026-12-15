@@ -2,8 +2,8 @@
 (function () {
 'use strict';
 var KEY = 'pimus_v1', AK = 'archivio_ditta_v1', PK = 'personale_v1';
-var DITTA = [['att_scad', 'Attestati squadra: scadenza (aaaa-mm-gg, vuoto = sempre)'], ['impresa', 'Impresa'], ['datore', 'Datore di lavoro'], ['sede_legale', 'Sede legale'], ['sede_op', 'Sede operativa'], ['tel', 'Telefono'], ['fax', 'Fax'], ['email', 'E-mail'], ['cciaa', 'Iscrizione C.C.I.A.A.'], ['ccnl', 'Contratto collettivo'], ['inail', 'Posizione INAIL'], ['inps', 'Posizione INPS'], ['cassa', 'Posizione Cassa Edile']];
-var DITTA0 = { att_scad: '', impresa: 'EDILIZIA CROCIONI SNC', datore: 'CROCIONI STEFANO', sede_legale: 'VIA LUIGI EINAUDI 12 - MACERATA', sede_op: 'VIA LUIGI EINAUDI 12 - MACERATA', tel: '0733 492868', fax: '0733 492868', email: 'crocioniedilizia@gmail.com', cciaa: '01288400433', ccnl: 'EDILE ARTIGIANATO', inail: '3945683', inps: '4402761224', cassa: '826 CEDAM' };
+var DITTA = [['impresa', 'Impresa'], ['datore', 'Datore di lavoro'], ['sede_legale', 'Sede legale'], ['sede_op', 'Sede operativa'], ['tel', 'Telefono'], ['fax', 'Fax'], ['email', 'E-mail'], ['cciaa', 'Iscrizione C.C.I.A.A.'], ['ccnl', 'Contratto collettivo'], ['inail', 'Posizione INAIL'], ['inps', 'Posizione INPS'], ['cassa', 'Posizione Cassa Edile']];
+var DITTA0 = { impresa: 'EDILIZIA CROCIONI SNC', datore: 'CROCIONI STEFANO', sede_legale: 'VIA LUIGI EINAUDI 12 - MACERATA', sede_op: 'VIA LUIGI EINAUDI 12 - MACERATA', tel: '0733 492868', fax: '0733 492868', email: 'crocioniedilizia@gmail.com', cciaa: '01288400433', ccnl: 'EDILE ARTIGIANATO', inail: '3945683', inps: '4402761224', cassa: '826 CEDAM' };
 var GRUPPI = [
   { id: 'com', t: 'Committente e cantiere', f: [['committente', 'Committente', 'text'], ['comune', 'Comune', 'text'], ['cantiere', 'Cantiere / indirizzo', 'text'], ['intervento', 'Intervento (es. SISMA 2016)', 'text'], ['cup', 'CUP', 'text'], ['cig', 'CIG', 'text'], ['luogo', 'Luogo di emissione', 'text'], ['data', 'Mese e anno', 'text']] },
   { id: 'luo', t: 'Luogo di lavoro', f: [['contesto', 'Contesto (strada, marciapiede, confinanti…)', 'text'], ['opera', 'Opera', 'text'], ['telefono', 'Telefono cantiere / preposto', 'text']] },
@@ -39,26 +39,40 @@ function lista() {
   $('#q').addEventListener('input', function () { ui.q = this.value; var p = this.selectionStart; lista(); var i = $('#q'); i.focus(); try { i.setSelectionRange(p, p); } catch (e) { } });
 }
 function inp(k, lab, v, attr) { return '<label>' + esc(lab) + '<input ' + attr + '="' + k + '" value="' + esc(v) + '" autocomplete="off"></label>'; }
-var N_ATT = 18;
-function attValidi() { var g = giorni(D.ditta.att_scad); return g === null || g >= 0; }
-function attStato() {
-  var g = giorni(D.ditta.att_scad);
-  return '<p style="margin:0 0 8px">Gli attestati (' + N_ATT + ' pagine: Ballini, Pandolfi, Sardella, Carpera) sono <b>inseriti in ogni PiMUS</b>, anche nel Word, finché non scadono.</p>' +
-    (g === null ? '<p class="muted small" style="margin:0 0 8px">Scrivi la data di scadenza in «Dati della ditta»: dopo quel giorno non vengono più inseriti.</p>'
-      : g < 0 ? '<p style="color:#ff5a6e;margin:0 0 8px"><b>Attestati SCADUTI il ' + fd(D.ditta.att_scad) + ': non vengono più inseriti. Sostituisci il file pimus_attestati.pdf.</b></p>'
-      : '<p style="color:' + (g <= 60 ? '#f5a623' : '#3ecf8e') + ';margin:0 0 8px">Validi fino al ' + fd(D.ditta.att_scad) + (g <= 60 ? ' (scadono tra ' + g + ' giorni)' : '') + '</p>');
+/* attestati noti (pagine di pimus_attestati.pdf = pimus_att/a-NN.jpg); sc = scadenza letta sul documento */
+var CAT = [
+  { w: 'Ballini Paolo', r: 'Preposto', d: [['b1', 'Agg. addetti e preposti ponteggi', [1], '2029-06-17'], ['b2', 'Agg. primo soccorso (4 ore)', [2, 3], '2028-02-14'], ['b3', 'Nomina addetto primo soccorso', [4], ''], ['b4', 'Tessera Commissario Sisma', [5], '']] },
+  { w: 'Pandolfi Andrea', r: 'Addetto', d: [['p1', 'Idoneità alla mansione', [6], '2027-10-19'], ['p2', 'Agg. preposti', [7], '2028-04-11'], ['p3', 'Agg. addetti e preposti ponteggi', [8], '2029-06-17'], ['p4', 'DPI III cat. anticaduta', [9], '2028-11-11'], ['p5', 'Tessera Commissario Sisma', [10], '']] },
+  { w: 'Sardella Marco', r: 'Addetto', d: [['s1', 'Idoneità alla mansione', [11], '2027-10-19'], ['s2', 'Agg. preposti', [12], '2028-04-11'], ['s3', 'Agg. addetti e preposti ponteggi', [13], '2029-06-17'], ['s4', 'DPI III cat. anticaduta', [14], '2028-11-11'], ['s5', 'Tessera Commissario Sisma', [15], '']] },
+  { w: 'Carpera Massimo', r: 'Addetto', d: [['c1', 'Idoneità alla mansione', [16], '2027-10-19'], ['c2', 'Agg. addetti e preposti ponteggi', [17], '2029-06-17'], ['c3', 'Tessera Commissario Sisma', [18], '']] }
+];
+function inSq(p, w) { return p.squadra.filter(function (s) { return String(s.nome).toLowerCase() === w.toLowerCase(); })[0]; }
+function scaduto(d) { var g = giorni(d[3]); return g !== null && g < 0; }
+/* pagine da allegare: attestati spuntati e non scaduti dei lavoratori in squadra */
+function paginePiMUS(p) { var o = []; CAT.forEach(function (c) { if (!inSq(p, c.w)) return; c.d.forEach(function (d) { if (p.att[d[0]] !== false && !scaduto(d)) d[2].forEach(function (n) { o.push(n); }); }); }); return o; }
+function sezioneSquadra(p) {
+  var h = '<details class="box" open style="padding:0"><summary style="cursor:pointer;padding:13px 14px;font-weight:700;font-size:16px">Squadra e attestati di formazione</summary><div style="padding:0 14px 12px"><p class="muted small" style="margin:0 0 8px">Tocca il nome per mettere il lavoratore in squadra: i suoi attestati vengono allegati al Word. Togli la spunta a quelli che non servono.</p>';
+  CAT.forEach(function (c) {
+    var s = inSq(p, c.w);
+    h += '<div style="border:1px solid ' + (s ? 'var(--accent,#4d8dff)' : 'var(--line)') + ';border-radius:10px;padding:9px 10px;margin-bottom:8px"><div style="display:flex;gap:8px;align-items:center"><label style="flex:1;display:flex;gap:8px;align-items:center;margin:0;font-weight:700"><input type="checkbox" style="width:auto;margin:0" data-tw="' + esc(c.w) + '"' + (s ? ' checked' : '') + '>' + esc(c.w) + '</label>' +
+      (s ? '<select data-w="' + esc(c.w) + '" style="margin:0;width:auto"><option' + (s.ruolo === 'Preposto' ? ' selected' : '') + '>Preposto</option><option' + (s.ruolo !== 'Preposto' ? ' selected' : '') + '>Addetto</option></select>' : '') + '</div>';
+    if (s) h += c.d.map(function (d) {
+      var g = giorni(d[3]), sc = scaduto(d), col = g === null ? 'var(--muted)' : sc ? '#ff5a6e' : g <= 60 ? '#f5a623' : '#3ecf8e', t = g === null ? 'senza scadenza' : sc ? 'SCADUTO il ' + fd(d[3]) : 'fino al ' + fd(d[3]);
+      return '<label style="display:flex;gap:8px;align-items:center;margin:5px 0 0 4px;font-size:14px"><input type="checkbox" style="width:auto;margin:0" data-at="' + d[0] + '"' + (p.att[d[0]] !== false && !sc ? ' checked' : '') + (sc ? ' disabled' : '') + '><span style="flex:1;min-width:0">' + esc(d[1]) + '</span><span style="color:' + col + ';font-size:12px;white-space:nowrap">' + t + '</span></label>'; }).join('');
+    h += '</div>';
+  });
+  var noti = CAT.map(function (c) { return c.w.toLowerCase(); });
+  p.squadra.forEach(function (s, i) { if (noti.indexOf(String(s.nome).toLowerCase()) >= 0) return;
+    h += '<div style="display:flex;gap:6px;margin-bottom:6px"><input list="nn" data-s="' + i + '" data-f="nome" value="' + esc(s.nome) + '" placeholder="Nome e cognome" style="margin:0;flex:2"><select data-s="' + i + '" data-f="ruolo" style="margin:0;flex:1"><option' + (s.ruolo === 'Preposto' ? ' selected' : '') + '>Preposto</option><option' + (s.ruolo !== 'Preposto' ? ' selected' : '') + '>Addetto</option></select><button class="btn sec2 sm" data-act="ds" data-v="' + i + '">✕</button></div>'; });
+  return h + '<button class="btn sec2 sm" data-act="as">+ Altro lavoratore (senza attestati)</button><p class="muted small" style="margin:8px 0 0">' + paginePiMUS(p).length + ' pagine di attestati verranno allegate al Word.</p><button class="btn sec2 sm" style="margin-top:8px" data-act="attpdf">Scarica solo gli attestati (PDF)</button></div></details>';
 }
 function scheda() {
   var p = cur(); if (!p) { ui.v = 'lista'; return lista(); }
   var h = '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><button class="btn sec2 sm" data-act="lista">&larr; Elenco</button><b id="tit" style="flex:1;font-size:18px;min-width:120px">' + esc(p.campi.committente || 'PiMUS') + '</b><button class="btn sm" data-act="word">Scarica PiMUS Word</button><button class="btn sec2 sm" data-act="dup">Duplica</button><button class="btn sec2 sm" data-act="del">Elimina</button></div>';
+  h += '<datalist id="nn">' + nomi().map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>' + sezioneSquadra(p);
   GRUPPI.forEach(function (g) { h += '<details class="box" open style="padding:0"><summary style="cursor:pointer;padding:13px 14px;font-weight:700;font-size:16px">' + g.t + '</summary><div style="padding:0 14px 8px"><div class="fgrid">' + g.f.map(function (f) { return inp(f[0], f[1], p.campi[f[0]] || '', 'data-k'); }).join('') + '</div></div></details>'; });
   var att = ['montaggio', 'trasformazione', 'smontaggio'];
   h += '<details class="box" open style="padding:0"><summary style="cursor:pointer;padding:13px 14px;font-weight:700;font-size:16px">Tipo di attività</summary><div style="padding:0 14px 12px;display:flex;gap:14px;flex-wrap:wrap">' + att.map(function (a) { return '<label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" style="width:auto;margin:0" data-ck="' + a + '"' + (p.campi['a_' + a] !== false ? ' checked' : '') + '>' + a.charAt(0).toUpperCase() + a.slice(1) + '</label>'; }).join('') + '</div></details>';
-  h += '<datalist id="nn">' + nomi().map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>';
-  h += '<details class="box" open style="padding:0"><summary style="cursor:pointer;padding:13px 14px;font-weight:700;font-size:16px">Squadra dei lavoratori (' + p.squadra.length + ')</summary><div style="padding:0 14px 12px">' +
-    p.squadra.map(function (s, i) { return '<div style="display:flex;gap:6px;margin-bottom:6px"><input list="nn" data-s="' + i + '" data-f="nome" value="' + esc(s.nome) + '" placeholder="Nome e cognome" style="margin:0;flex:2"><select data-s="' + i + '" data-f="ruolo" style="margin:0;flex:1"><option' + (s.ruolo === 'Preposto' ? ' selected' : '') + '>Preposto</option><option' + (s.ruolo !== 'Preposto' ? ' selected' : '') + '>Addetto</option></select><button class="btn sec2 sm" data-act="ds" data-v="' + i + '">✕</button></div>'; }).join('') +
-    '<button class="btn sec2 sm" data-act="as">+ Aggiungi lavoratore</button></div></details>';
-  h += '<details class="box" open style="padding:0"><summary style="cursor:pointer;padding:13px 14px;font-weight:700;font-size:16px">Attestati di formazione della squadra</summary><div style="padding:0 14px 12px">' + attStato() + '<button class="btn sm" data-act="attpdf">Scarica attestati (PDF)</button></div></details>';
   h += '<div class="box"><label>Note<textarea rows="3" data-n="1">' + esc(p.note || '') + '</textarea></label></div>';
   $('#main').innerHTML = h;
 }
@@ -87,7 +101,7 @@ function creaWord() {
         return (sq.length ? sq : [{ nome: '', ruolo: '' }]).map(function (s) { return tr.replace('{{SQ_NOME}}', xe(String(s.nome).toUpperCase())).replace('{{SQ_RUOLO}}', xe(s.ruolo)); }).join('');
       });
       x = x.replace(/\{\{([A-Z_]+)\}\}/g, function (m, n) { return xe(V[n] == null ? '' : V[n]); });
-      return (attValidi() ? aggiungiAttestati(z, x) : Promise.resolve(x)).then(function (xx) { z.file('word/document.xml', xx); return z.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }); });
+      return (paginePiMUS(p).length ? aggiungiAttestati(z, x, paginePiMUS(p)) : Promise.resolve(x)).then(function (xx) { z.file('word/document.xml', xx); return z.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }); });
     });
   }).then(function (b) {
     var u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = 'PiMUS - ' + String(k.committente || 'cantiere').replace(/[^A-Za-z0-9À-ÿ ]+/g, ' ').trim() + '.docx'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(u); a.remove(); }, 4000); toast('PiMUS scaricato');
@@ -96,21 +110,25 @@ function creaWord() {
 
 /* ---------- attestati fissi: PDF e pagine-immagine nel Word ---------- */
 function creaAttestatiPdf() {
-  toast('Scarico gli attestati…');
-  fetch('pimus_attestati.pdf?v=' + Date.now()).then(function (r) { if (!r.ok) throw new Error('x'); return r.blob(); }).then(function (b) {
-    var p = cur(), u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = 'Attestati formazione - ' + String((p && p.campi.committente) || 'cantiere').replace(/[^A-Za-z0-9À-ÿ ]+/g, ' ').trim() + '.pdf'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(u); a.remove(); }, 4000); toast('Attestati scaricati');
+  var p = cur(), pg = paginePiMUS(p); if (!pg.length) { toast('Nessun attestato selezionato'); return; } toast('Preparo il PDF…');
+  Promise.all([libro('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js', function () { return window.PDFLib; }), fetch('pimus_attestati.pdf?v=' + Date.now()).then(function (r) { if (!r.ok) throw new Error('x'); return r.arrayBuffer(); })]).then(function (v) {
+    return Promise.all([window.PDFLib.PDFDocument.load(v[1]), window.PDFLib.PDFDocument.create()]).then(function (d) {
+      return d[1].copyPages(d[0], pg.map(function (n) { return n - 1; })).then(function (pp) { pp.forEach(function (x) { d[1].addPage(x); }); return d[1].save(); });
+    });
+  }).then(function (u8) {
+    var u = URL.createObjectURL(new Blob([u8], { type: 'application/pdf' })), a = document.createElement('a'); a.href = u; a.download = 'Attestati formazione - ' + String(p.campi.committente || 'cantiere').replace(/[^A-Za-z0-9À-ÿ ]+/g, ' ').trim() + '.pdf'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(u); a.remove(); }, 4000); toast('Attestati scaricati');
   }).catch(function () { toast('Serve la connessione a internet'); });
 }
-function aggiungiAttestati(z, x) {
+function aggiungiAttestati(z, x, pagine) {
   var seq = Promise.resolve(), rel = '', par = '', ct;
-  for (var i = 1; i <= N_ATT; i++) (function (i) {
-    var n = (i < 10 ? '0' : '') + i, id = 'rIdAtt' + n;
+  pagine.forEach(function (pg, i) { i = i + 1;
+    var n = (pg < 10 ? '0' : '') + pg, id = 'rIdAtt' + i;
     seq = seq.then(function () { return fetch('pimus_att/a-' + n + '.jpg').then(function (r) { if (!r.ok) throw new Error('attestati'); return r.arrayBuffer(); }); }).then(function (ab) {
-      z.file('word/media/att' + n + '.jpg', ab);
-      rel += '<Relationship Id="' + id + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/att' + n + '.jpg"/>';
-      par += '<w:p><w:pPr><w:pageBreakBefore/><w:spacing w:before="0" w:after="0"/><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="5969000" cy="8473440"/><wp:docPr id="' + (9000 + i) + '" name="Attestato ' + i + '"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="' + (9000 + i) + '" name="att' + n + '.jpg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + id + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="5969000" cy="8473440"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
+      z.file('word/media/att' + i + '.jpg', ab);
+      rel += '<Relationship Id="' + id + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/att' + i + '.jpg"/>';
+      par += '<w:p><w:pPr><w:pageBreakBefore/><w:spacing w:before="0" w:after="0"/><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="5969000" cy="8473440"/><wp:docPr id="' + (9000 + i) + '" name="Attestato ' + i + '"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="' + (9000 + i) + '" name="att' + i + '.jpg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + id + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="5969000" cy="8473440"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
     });
-  })(i);
+  });
   return seq.then(function () {
     var k = x.lastIndexOf('<w:sectPr'); x = x.slice(0, k) + par + x.slice(k);
     return z.file('word/_rels/document.xml.rels').async('string').then(function (r) { z.file('word/_rels/document.xml.rels', r.replace('</Relationships>', rel + '</Relationships>')); return z.file('[Content_Types].xml').async('string'); })
@@ -141,6 +159,9 @@ document.addEventListener('input', function (e) {
 });
 document.addEventListener('change', function (e) {
   var t = e.target, p = cur(); if (!p || ui.v !== 'scheda') return;
+  if (t.dataset.tw) { var q = inSq(p, t.dataset.tw); if (t.checked && !q) p.squadra.push({ nome: t.dataset.tw, ruolo: CAT.filter(function (c) { return c.w === t.dataset.tw; })[0].r }); else if (!t.checked && q) p.squadra.splice(p.squadra.indexOf(q), 1); save(); scheda(); return; }
+  if (t.dataset.w) { inSq(p, t.dataset.w).ruolo = t.value; save(); scheda(); return; }
+  if (t.dataset.at) { p.att[t.dataset.at] = t.checked; save(); scheda(); return; }
   if (t.dataset.ck) { p.campi['a_' + t.dataset.ck] = t.checked; save(); } else if (t.dataset.f === 'ruolo') { p.squadra[+t.dataset.s].ruolo = t.value; save(); }
 });
 window.addEventListener('storage', function (e) { if (e.key === KEY) { load(); if (ui.v === 'lista') render(); } });
