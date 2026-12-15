@@ -53,7 +53,7 @@ function attestati(p) {
 }
 function scheda() {
   var p = cur(); if (!p) { ui.v = 'lista'; return lista(); }
-  var h = '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><button class="btn sec2 sm" data-act="lista">&larr; Elenco</button><b id="tit" style="flex:1;font-size:18px;min-width:120px">' + esc(p.campi.committente || 'PiMUS') + '</b><button class="btn sec2 sm" data-act="dup">Duplica</button><button class="btn sec2 sm" data-act="del">Elimina</button></div>';
+  var h = '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><button class="btn sec2 sm" data-act="lista">&larr; Elenco</button><b id="tit" style="flex:1;font-size:18px;min-width:120px">' + esc(p.campi.committente || 'PiMUS') + '</b><button class="btn sm" data-act="word">Scarica PiMUS Word</button><button class="btn sec2 sm" data-act="dup">Duplica</button><button class="btn sec2 sm" data-act="del">Elimina</button></div>';
   GRUPPI.forEach(function (g) { h += '<details class="box" open style="padding:0"><summary style="cursor:pointer;padding:13px 14px;font-weight:700;font-size:16px">' + g.t + '</summary><div style="padding:0 14px 8px"><div class="fgrid">' + g.f.map(function (f) { return inp(f[0], f[1], p.campi[f[0]] || '', 'data-k'); }).join('') + '</div></div></details>'; });
   var att = ['montaggio', 'trasformazione', 'smontaggio'];
   h += '<details class="box" open style="padding:0"><summary style="cursor:pointer;padding:13px 14px;font-weight:700;font-size:16px">Tipo di attività</summary><div style="padding:0 14px 12px;display:flex;gap:14px;flex-wrap:wrap">' + att.map(function (a) { return '<label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" style="width:auto;margin:0" data-ck="' + a + '"' + (p.campi['a_' + a] !== false ? ' checked' : '') + '>' + a.charAt(0).toUpperCase() + a.slice(1) + '</label>'; }).join('') + '</div></details>';
@@ -70,7 +70,39 @@ function dittaView() {
   $('#main').innerHTML = h;
 }
 function render() { if (ui.v === 'scheda') scheda(); else if (ui.v === 'ditta') dittaView(); else lista(); }
+
+/* ---------- crea il Word dal modello ---------- */
+function libro(url, test) { if (test()) return Promise.resolve(); return new Promise(function (ok, ko) { var t = document.createElement('script'); t.src = url; t.onload = ok; t.onerror = function () { ko(new Error('rete')); }; document.head.appendChild(t); }); }
+function xe(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function creaWord() {
+  var p = cur(), k = p.campi, d = D.ditta; toast('Preparo il PiMUS…');
+  var sq = p.squadra.filter(function (s) { return s.nome && s.nome.trim(); });
+  var attiv = function (n, def) { return k['a_' + n] === false ? 'NO' : def; };
+  var V = { COMUNE: (k.comune || '').toUpperCase(), COMMITTENTE: (k.committente || '').toUpperCase(), CANTIERE: k.cantiere, INTERVENTO: k.intervento, CUP: k.cup, CIG: k.cig, LUOGO: k.luogo || 'Macerata', DATA: k.data,
+    CONTESTO: k.contesto, OPERA: (k.opera || '').toUpperCase(), EMAIL: d.email, IMPRESA: d.impresa, DATORE: d.datore, SEDE_LEGALE: d.sede_legale, SEDE_OP: d.sede_op, TEL: d.tel, FAX: d.fax, CCIAA: d.cciaa, CCNL: d.ccnl, INAIL: d.inail, INPS: d.inps, CASSA: d.cassa,
+    MARCA: k.marca, MODELLO: (k.modello || '').toUpperCase(), TIPOLOGIA: k.tipologia || 'Ponteggio metallico fisso a telai prefabbricati, eseguito sul perimetro del fabbricato oggetto di intervento',
+    AUTORIZZAZIONE: k.autorizzazione || 'Allegata', DISEGNO: k.disegno || 'Allegato', PROGETTO: k.progetto || 'Non previsto', MONT: attiv('montaggio', 'SI'), TRAS: attiv('trasformazione', 'SI – se necessario'), SMONT: attiv('smontaggio', 'SI') };
+  return Promise.all([libro('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js', function () { return window.JSZip; }), fetch('pimus_modello.docx?v=' + Date.now()).then(function (r) { if (!r.ok) throw new Error('modello'); return r.arrayBuffer(); })]).then(function (v) {
+    return window.JSZip.loadAsync(v[1]);
+  }).then(function (z) {
+    return z.file('word/document.xml').async('string').then(function (x) {
+      x = x.replace(/<w:tr [^>]*>(?:(?!<\/w:tr>).)*?\{\{SQ_NOME\}\}.*?<\/w:tr>/s, function (tr) {
+        return (sq.length ? sq : [{ nome: '', ruolo: '' }]).map(function (s) { return tr.replace('{{SQ_NOME}}', xe(String(s.nome).toUpperCase())).replace('{{SQ_RUOLO}}', xe(s.ruolo)); }).join('');
+      });
+      var at = [];
+      sq.forEach(function (s) { var L = docsDi(s.nome).filter(function (a) { return p.att[a.id] !== false; }); if (L.length) at.push(s.nome.toUpperCase() + ': ' + L.map(function (a) { return (a.tipo || a.titolo || 'Attestato') + (a.scadenza ? ' (scad. ' + fd(a.scadenza) + ')' : ''); }).join('; ')); });
+      var attXml = at.length ? '<w:t>Attestati di formazione allegati:</w:t>' + at.map(function (r) { return '<w:br/><w:t xml:space="preserve">' + xe(r) + '</w:t>'; }).join('') : '<w:t></w:t>';
+      x = x.replace(/<w:t>\{\{ATT\}\}<\/w:t>/, attXml);
+      x = x.replace(/\{\{([A-Z_]+)\}\}/g, function (m, n) { return xe(V[n] == null ? '' : V[n]); });
+      z.file('word/document.xml', x);
+      return z.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+    });
+  }).then(function (b) {
+    var u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = 'PiMUS - ' + String(k.committente || 'cantiere').replace(/[^A-Za-z0-9À-ÿ ]+/g, ' ').trim() + '.docx'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(u); a.remove(); }, 4000); toast('PiMUS scaricato');
+  }).catch(function (e) { toast('Errore: ' + (e.message === 'rete' ? 'serve internet' : e.message)); });
+}
 var A = {
+  word: function () { creaWord(); },
   nuovo: function () { var p = { id: uid(), campi: { luogo: 'Macerata' }, squadra: [], att: {}, note: '' }; D.pimus.unshift(p); save(); ui.id = p.id; ui.v = 'scheda'; render(); },
   apri: function (d) { ui.id = d.v; ui.v = 'scheda'; render(); window.scrollTo(0, 0); },
   lista: function () { ui.v = 'lista'; render(); },
