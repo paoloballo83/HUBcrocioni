@@ -8,7 +8,7 @@ var GRUPPI = [
   { id: 'com', t: 'Committente e cantiere', f: [['committente', 'Committente', 'text'], ['comune', 'Comune', 'text'], ['cantiere', 'Cantiere / indirizzo', 'text'], ['intervento', 'Intervento (es. SISMA 2016)', 'text'], ['cup', 'CUP', 'text'], ['cig', 'CIG', 'text'], ['luogo', 'Luogo di emissione', 'text'], ['data', 'Mese e anno', 'text']] },
   { id: 'luo', t: 'Luogo di lavoro', f: [['contesto', 'Contesto (strada, marciapiede, confinanti…)', 'text'], ['opera', 'Opera', 'text'], ['telefono', 'Telefono cantiere / preposto', 'text']] },
   { id: 'pon', t: 'Ponteggio', f: [['tipologia', 'Tipologia', 'text'], ['marca', 'Marca', 'text'], ['modello', 'Modello', 'text'], ['autorizzazione', 'Autorizzazione ministeriale (decreto n. e data)', 'text'], ['disegno', 'Disegno esecutivo', 'text'], ['progetto', 'Progetto del ponteggio (se previsto)', 'text']] },
-  { id: 'fir', t: 'Redazione', f: [['redattore', 'Redattore del PiMUS', 'text'], ['revisione', 'Data / descrizione revisione', 'text']] }
+  { id: 'fir', t: 'Redazione', f: [['redattore', 'Redattore del PiMUS', 'text'], ['rev_data', 'Data revisione (es. 01/12/2026)', 'text'], ['rev_desc', 'Descrizione controllo / revisione', 'text']] }
 ];
 var D = { ditta: {}, pimus: [] }, ui = { v: 'lista', id: null, q: '' };
 function $(s, r) { return (r || document).querySelector(s); }
@@ -92,7 +92,7 @@ function creaWord() {
   var V = { COMUNE: (k.comune || '').toUpperCase(), COMMITTENTE: (k.committente || '').toUpperCase(), CANTIERE: (k.cantiere || '').toUpperCase(), INTERVENTO: k.intervento, CUP: k.cup, CIG: k.cig, LUOGO: k.luogo || 'Macerata', DATA: k.data,
     CONTESTO: (k.contesto || '').toUpperCase(), OPERA: (k.opera || '').toUpperCase(), EMAIL: d.email, IMPRESA: d.impresa, DATORE: d.datore, SEDE_LEGALE: d.sede_legale, SEDE_OP: d.sede_op, TEL: d.tel, FAX: d.fax, CCIAA: d.cciaa, CCNL: d.ccnl, INAIL: d.inail, INPS: d.inps, CASSA: d.cassa,
     MARCA: (k.marca || '').toUpperCase(), MODELLO: (k.modello || '').toUpperCase(), TIPOLOGIA: k.tipologia || 'Ponteggio metallico fisso a telai prefabbricati, eseguito sul perimetro del fabbricato oggetto di intervento di manutenzione straordinaria',
-    AUTORIZZAZIONE: k.autorizzazione || 'Allegata', DISEGNO: k.disegno || 'Allegato', PROGETTO: k.progetto || 'Non previsto', MONT: attiv('montaggio', 'SI'), TRAS: attiv('trasformazione', 'SI – se necessario'), SMONT: attiv('smontaggio', 'SI') };
+    REV_DATA: k.rev_data, REV_DESC: k.rev_desc, AUTORIZZAZIONE: k.autorizzazione || 'Allegata', DISEGNO: k.disegno || 'Allegato', PROGETTO: k.progetto || 'Non previsto', MONT: attiv('montaggio', 'SI'), TRAS: attiv('trasformazione', 'SI – se necessario'), SMONT: attiv('smontaggio', 'SI') };
   return Promise.all([libro('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js', function () { return window.JSZip; }), fetch('pimus_modello.docx?v=' + Date.now()).then(function (r) { if (!r.ok) throw new Error('modello'); return r.arrayBuffer(); })]).then(function (v) {
     return window.JSZip.loadAsync(v[1]);
   }).then(function (z) {
@@ -100,6 +100,8 @@ function creaWord() {
       x = x.replace(/<w:tr [^>]*>(?:(?!<\/w:tr>).)*?\{\{SQ_NOME\}\}.*?<\/w:tr>/s, function (tr) {
         return (sq.length ? sq : [{ nome: '', ruolo: '' }]).map(function (s) { return tr.replace('{{SQ_NOME}}', xe(String(s.nome).toUpperCase())).replace('{{SQ_RUOLO}}', xe(s.ruolo)); }).join('');
       });
+      var nt = String(p.note || '').trim();
+      x = x.replace(/<w:p>(?:(?!<\/w:p>).)*?\{\{NOTE\}\}.*?<\/w:p>/s, function (pp) { if (!nt) return ''; return nt.split(/\r?\n/).filter(Boolean).map(function (r, i) { return '<w:p><w:pPr><w:spacing w:before="' + (i ? 40 : 200) + '" w:after="40"/></w:pPr>' + (i ? '' : '<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">NOTE: </w:t></w:r>') + '<w:r><w:t xml:space="preserve">' + xe(r) + '</w:t></w:r></w:p>'; }).join(''); });
       x = x.replace(/\{\{([A-Z_]+)\}\}/g, function (m, n) { return xe(V[n] == null ? '' : V[n]); });
       return (paginePiMUS(p).length ? aggiungiAttestati(z, x, paginePiMUS(p)) : Promise.resolve(x)).then(function (xx) { z.file('word/document.xml', xx); return z.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }); });
     });
