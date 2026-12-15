@@ -101,7 +101,8 @@ function creaWord() {
         return (sq.length ? sq : [{ nome: '', ruolo: '' }]).map(function (s) { return tr.replace('{{SQ_NOME}}', xe(String(s.nome).toUpperCase())).replace('{{SQ_RUOLO}}', xe(s.ruolo)); }).join('');
       });
       var nt = String(p.note || '').trim();
-      x = x.replace(/<w:p>(?:(?!<\/w:p>).)*?\{\{NOTE\}\}.*?<\/w:p>/s, function (pp) { if (!nt) return ''; return nt.split(/\r?\n/).filter(Boolean).map(function (r, i) { return '<w:p><w:pPr><w:spacing w:before="' + (i ? 40 : 200) + '" w:after="40"/></w:pPr>' + (i ? '' : '<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">NOTE: </w:t></w:r>') + '<w:r><w:t xml:space="preserve">' + xe(r) + '</w:t></w:r></w:p>'; }).join(''); });
+      var box = function (i, n, inner) { var br = ['top', 'left', 'bottom', 'right'].map(function (l) { return '<w:' + l + ' w:val="single" w:sz="12" w:space="4" w:color="F28C00"/>'; }).join(''); return '<w:p><w:pPr><w:keepNext/><w:pBdr>' + br + '</w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="FFF1D6"/><w:spacing w:before="' + (i ? 0 : 240) + '" w:after="0"/><w:ind w:left="120" w:right="120"/></w:pPr>' + inner + '</w:p>'; };
+      x = x.replace(/<w:p>(?:(?!<\/w:p>).)*?\{\{NOTE\}\}.*?<\/w:p>/s, function () { if (!nt) return ''; var R = nt.split(/\r?\n/).filter(Boolean); return box(0, 0, '<w:r><w:rPr><w:b/><w:color w:val="0F2A4F"/><w:sz w:val="24"/></w:rPr><w:t>NOTE</w:t></w:r>') + R.map(function (r, i) { return box(1, i, '<w:r><w:t xml:space="preserve">' + xe(r) + '</w:t></w:r>'); }).join(''); });
       x = x.replace(/\{\{([A-Z_]+)\}\}/g, function (m, n) { return xe(V[n] == null ? '' : V[n]); });
       return (paginePiMUS(p).length ? aggiungiAttestati(z, x, paginePiMUS(p)) : Promise.resolve(x)).then(function (xx) { z.file('word/document.xml', xx); return z.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }); });
     });
