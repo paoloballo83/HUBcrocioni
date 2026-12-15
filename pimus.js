@@ -89,9 +89,9 @@ function creaWord() {
   var p = cur(), k = p.campi, d = D.ditta; toast('Preparo il PiMUS…');
   var sq = p.squadra.filter(function (s) { return s.nome && s.nome.trim(); });
   var attiv = function (n, def) { return k['a_' + n] === false ? 'NO' : def; };
-  var V = { COMUNE: (k.comune || '').toUpperCase(), COMMITTENTE: (k.committente || '').toUpperCase(), CANTIERE: k.cantiere, INTERVENTO: k.intervento, CUP: k.cup, CIG: k.cig, LUOGO: k.luogo || 'Macerata', DATA: k.data,
-    CONTESTO: k.contesto, OPERA: (k.opera || '').toUpperCase(), EMAIL: d.email, IMPRESA: d.impresa, DATORE: d.datore, SEDE_LEGALE: d.sede_legale, SEDE_OP: d.sede_op, TEL: d.tel, FAX: d.fax, CCIAA: d.cciaa, CCNL: d.ccnl, INAIL: d.inail, INPS: d.inps, CASSA: d.cassa,
-    MARCA: k.marca, MODELLO: (k.modello || '').toUpperCase(), TIPOLOGIA: k.tipologia || 'Ponteggio metallico fisso a telai prefabbricati, eseguito sul perimetro del fabbricato oggetto di intervento',
+  var V = { COMUNE: (k.comune || '').toUpperCase(), COMMITTENTE: (k.committente || '').toUpperCase(), CANTIERE: (k.cantiere || '').toUpperCase(), INTERVENTO: k.intervento, CUP: k.cup, CIG: k.cig, LUOGO: k.luogo || 'Macerata', DATA: k.data,
+    CONTESTO: (k.contesto || '').toUpperCase(), OPERA: (k.opera || '').toUpperCase(), EMAIL: d.email, IMPRESA: d.impresa, DATORE: d.datore, SEDE_LEGALE: d.sede_legale, SEDE_OP: d.sede_op, TEL: d.tel, FAX: d.fax, CCIAA: d.cciaa, CCNL: d.ccnl, INAIL: d.inail, INPS: d.inps, CASSA: d.cassa,
+    MARCA: (k.marca || '').toUpperCase(), MODELLO: (k.modello || '').toUpperCase(), TIPOLOGIA: k.tipologia || 'Ponteggio metallico fisso a telai prefabbricati, eseguito sul perimetro del fabbricato oggetto di intervento di manutenzione straordinaria',
     AUTORIZZAZIONE: k.autorizzazione || 'Allegata', DISEGNO: k.disegno || 'Allegato', PROGETTO: k.progetto || 'Non previsto', MONT: attiv('montaggio', 'SI'), TRAS: attiv('trasformazione', 'SI – se necessario'), SMONT: attiv('smontaggio', 'SI') };
   return Promise.all([libro('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js', function () { return window.JSZip; }), fetch('pimus_modello.docx?v=' + Date.now()).then(function (r) { if (!r.ok) throw new Error('modello'); return r.arrayBuffer(); })]).then(function (v) {
     return window.JSZip.loadAsync(v[1]);
