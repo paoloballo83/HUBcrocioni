@@ -13,6 +13,8 @@ window.MODULI = [
     icon: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/><path d="M13 7l3-3 3 3"/>' },
   { id: 'cantieri', col: '#f5c518', nome: 'Cantieri', desc: 'CUP, CIG, CNCE, committente, importi e figure', url: 'cantieri.html',
     icon: '<path d="M3 21h18M5 21V9l7-5 7 5v12"/><path d="M9 21v-6h6v6M9 11h.01M15 11h.01"/>' },
+  { id: 'pimus', col: '#ff8a3d', nome: 'PiMUS', desc: 'Dati committente, cantiere, squadra e attestati', url: 'pimus.html',
+    icon: '<path d="M4 21V3M20 21V3M4 8h16M4 14h16"/><path d="M9 3v18M15 3v18"/>' },
   { id: 'scadenze', nome: 'Scadenze', desc: 'Elenco di tutte le scadenze, invio e-mail', url: 'scadenze.html', sotto: 'scadenziario',
     icon: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M8 3v4M16 3v4M3.5 10h17M8 14h3M13 14h3M8 17h3"/>' },
   { id: 'personale', col: '#2ecc8f', nome: 'Personale', desc: 'Schede operai e attestati', url: 'personale.html',
