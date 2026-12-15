@@ -2,8 +2,8 @@
 (function () {
 'use strict';
 var KEY = 'pimus_v1', AK = 'archivio_ditta_v1', PK = 'personale_v1';
-var DITTA = [['impresa', 'Impresa'], ['datore', 'Datore di lavoro'], ['sede_legale', 'Sede legale'], ['sede_op', 'Sede operativa'], ['tel', 'Telefono'], ['fax', 'Fax'], ['email', 'E-mail'], ['cciaa', 'Iscrizione C.C.I.A.A.'], ['ccnl', 'Contratto collettivo'], ['inail', 'Posizione INAIL'], ['inps', 'Posizione INPS'], ['cassa', 'Posizione Cassa Edile']];
-var DITTA0 = { impresa: 'EDILIZIA CROCIONI SNC', datore: 'CROCIONI STEFANO', sede_legale: 'VIA LUIGI EINAUDI 12 - MACERATA', sede_op: 'VIA LUIGI EINAUDI 12 - MACERATA', tel: '0733 492868', fax: '0733 492868', email: 'crocioniedilizia@gmail.com', cciaa: '01288400433', ccnl: 'EDILE ARTIGIANATO', inail: '3945683', inps: '4402761224', cassa: '826 CEDAM' };
+var DITTA = [['att_scad', 'Attestati squadra: scadenza (aaaa-mm-gg, vuoto = sempre)'], ['impresa', 'Impresa'], ['datore', 'Datore di lavoro'], ['sede_legale', 'Sede legale'], ['sede_op', 'Sede operativa'], ['tel', 'Telefono'], ['fax', 'Fax'], ['email', 'E-mail'], ['cciaa', 'Iscrizione C.C.I.A.A.'], ['ccnl', 'Contratto collettivo'], ['inail', 'Posizione INAIL'], ['inps', 'Posizione INPS'], ['cassa', 'Posizione Cassa Edile']];
+var DITTA0 = { att_scad: '', impresa: 'EDILIZIA CROCIONI SNC', datore: 'CROCIONI STEFANO', sede_legale: 'VIA LUIGI EINAUDI 12 - MACERATA', sede_op: 'VIA LUIGI EINAUDI 12 - MACERATA', tel: '0733 492868', fax: '0733 492868', email: 'crocioniedilizia@gmail.com', cciaa: '01288400433', ccnl: 'EDILE ARTIGIANATO', inail: '3945683', inps: '4402761224', cassa: '826 CEDAM' };
 var GRUPPI = [
   { id: 'com', t: 'Committente e cantiere', f: [['committente', 'Committente', 'text'], ['comune', 'Comune', 'text'], ['cantiere', 'Cantiere / indirizzo', 'text'], ['intervento', 'Intervento (es. SISMA 2016)', 'text'], ['cup', 'CUP', 'text'], ['cig', 'CIG', 'text'], ['luogo', 'Luogo di emissione', 'text'], ['data', 'Mese e anno', 'text']] },
   { id: 'luo', t: 'Luogo di lavoro', f: [['contesto', 'Contesto (strada, marciapiede, confinanti…)', 'text'], ['opera', 'Opera', 'text'], ['telefono', 'Telefono cantiere / preposto', 'text']] },
@@ -39,17 +39,14 @@ function lista() {
   $('#q').addEventListener('input', function () { ui.q = this.value; var p = this.selectionStart; lista(); var i = $('#q'); i.focus(); try { i.setSelectionRange(p, p); } catch (e) { } });
 }
 function inp(k, lab, v, attr) { return '<label>' + esc(lab) + '<input ' + attr + '="' + k + '" value="' + esc(v) + '" autocomplete="off"></label>'; }
-function attestati(p) {
-  var h = '';
-  p.squadra.forEach(function (s) {
-    if (!s.nome) return; var L = docsDi(s.nome);
-    h += '<div style="border:1px solid var(--line);border-radius:10px;padding:9px 10px;margin-bottom:7px"><b>' + esc(s.nome) + '</b> <span class="muted small">(' + esc(s.ruolo) + ')</span>';
-    if (!L.length) h += '<div class="muted small">Nessun attestato trovato in Archivio Ditta. Caricalo lì con il nome «' + esc(s.nome) + '» come intestatario.</div>';
-    else h += L.map(function (d) { var g = giorni(d.scadenza), c = g === null ? 'var(--muted)' : g < 0 ? '#ff5a6e' : g <= 60 ? '#f5a623' : '#3ecf8e', t = g === null ? 'senza scadenza' : g < 0 ? 'SCADUTO il ' + fd(d.scadenza) : 'valido fino al ' + fd(d.scadenza);
-      return '<label style="display:flex;gap:8px;align-items:center;margin:4px 0;font-size:14px"><input type="checkbox" style="width:auto;margin:0" data-at="' + esc(d.id) + '"' + (p.att[d.id] === false ? '' : ' checked') + '><span style="flex:1;min-width:0">' + esc(d.tipo || d.titolo || 'Attestato') + (d.file ? ' 📎' : '') + '</span><span style="color:' + c + ';font-size:12px;white-space:nowrap">' + t + '</span></label>'; }).join('');
-    h += '</div>';
-  });
-  return h || '<p class="muted small">Aggiungi i lavoratori della squadra: qui compaiono i loro attestati di formazione.</p>';
+var N_ATT = 18;
+function attValidi() { var g = giorni(D.ditta.att_scad); return g === null || g >= 0; }
+function attStato() {
+  var g = giorni(D.ditta.att_scad);
+  return '<p style="margin:0 0 8px">Gli attestati (' + N_ATT + ' pagine: Ballini, Pandolfi, Sardella, Carpera) sono <b>inseriti in ogni PiMUS</b>, anche nel Word, finché non scadono.</p>' +
+    (g === null ? '<p class="muted small" style="margin:0 0 8px">Scrivi la data di scadenza in «Dati della ditta»: dopo quel giorno non vengono più inseriti.</p>'
+      : g < 0 ? '<p style="color:#ff5a6e;margin:0 0 8px"><b>Attestati SCADUTI il ' + fd(D.ditta.att_scad) + ': non vengono più inseriti. Sostituisci il file pimus_attestati.pdf.</b></p>'
+      : '<p style="color:' + (g <= 60 ? '#f5a623' : '#3ecf8e') + ';margin:0 0 8px">Validi fino al ' + fd(D.ditta.att_scad) + (g <= 60 ? ' (scadono tra ' + g + ' giorni)' : '') + '</p>');
 }
 function scheda() {
   var p = cur(); if (!p) { ui.v = 'lista'; return lista(); }
@@ -61,7 +58,7 @@ function scheda() {
   h += '<details class="box" open style="padding:0"><summary style="cursor:pointer;padding:13px 14px;font-weight:700;font-size:16px">Squadra dei lavoratori (' + p.squadra.length + ')</summary><div style="padding:0 14px 12px">' +
     p.squadra.map(function (s, i) { return '<div style="display:flex;gap:6px;margin-bottom:6px"><input list="nn" data-s="' + i + '" data-f="nome" value="' + esc(s.nome) + '" placeholder="Nome e cognome" style="margin:0;flex:2"><select data-s="' + i + '" data-f="ruolo" style="margin:0;flex:1"><option' + (s.ruolo === 'Preposto' ? ' selected' : '') + '>Preposto</option><option' + (s.ruolo !== 'Preposto' ? ' selected' : '') + '>Addetto</option></select><button class="btn sec2 sm" data-act="ds" data-v="' + i + '">✕</button></div>'; }).join('') +
     '<button class="btn sec2 sm" data-act="as">+ Aggiungi lavoratore</button></div></details>';
-  h += '<details class="box" open style="padding:0"><summary style="cursor:pointer;padding:13px 14px;font-weight:700;font-size:16px">Attestati di formazione della squadra</summary><div style="padding:0 14px 12px"><p class="muted small" style="margin-top:0">Presi da Archivio Ditta. Spunta quelli da allegare a questo PiMUS.</p><div id="atts">' + attestati(p) + '</div><button class="btn sm" data-act="attpdf">Scarica attestati (PDF unico)</button> <a class="btn sec2 sm" href="archivio.html">Apri Archivio Ditta</a></div></details>';
+  h += '<details class="box" open style="padding:0"><summary style="cursor:pointer;padding:13px 14px;font-weight:700;font-size:16px">Attestati di formazione della squadra</summary><div style="padding:0 14px 12px">' + attStato() + '<button class="btn sm" data-act="attpdf">Scarica attestati (PDF)</button></div></details>';
   h += '<div class="box"><label>Note<textarea rows="3" data-n="1">' + esc(p.note || '') + '</textarea></label></div>';
   $('#main').innerHTML = h;
 }
@@ -90,45 +87,35 @@ function creaWord() {
         return (sq.length ? sq : [{ nome: '', ruolo: '' }]).map(function (s) { return tr.replace('{{SQ_NOME}}', xe(String(s.nome).toUpperCase())).replace('{{SQ_RUOLO}}', xe(s.ruolo)); }).join('');
       });
       x = x.replace(/\{\{([A-Z_]+)\}\}/g, function (m, n) { return xe(V[n] == null ? '' : V[n]); });
-      z.file('word/document.xml', x);
-      return z.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+      return (attValidi() ? aggiungiAttestati(z, x) : Promise.resolve(x)).then(function (xx) { z.file('word/document.xml', xx); return z.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }); });
     });
   }).then(function (b) {
     var u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = 'PiMUS - ' + String(k.committente || 'cantiere').replace(/[^A-Za-z0-9À-ÿ ]+/g, ' ').trim() + '.docx'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(u); a.remove(); }, 4000); toast('PiMUS scaricato');
   }).catch(function (e) { toast('Errore: ' + (e.message === 'rete' ? 'serve internet' : e.message)); });
 }
 
-/* ---------- PDF unico con i file degli attestati spuntati ---------- */
-function odb() { return new Promise(function (ok, ko) { var r = indexedDB.open('archivio_ditta', 2); r.onupgradeneeded = function () { var n = r.result.objectStoreNames; if (!n.contains('files')) r.result.createObjectStore('files'); if (!n.contains('meta')) r.result.createObjectStore('meta'); }; r.onsuccess = function () { ok(r.result); }; r.onerror = function () { ko(r.error); }; }); }
-function fget(id) { return odb().then(function (d) { return new Promise(function (ok, ko) { var q = d.transaction('files', 'readonly').objectStore('files').get(id); q.onsuccess = function () { ok(q.result || null); }; q.onerror = function () { ko(q.error); }; }); }); }
-function fgetOn(id) { return (window.HubSync && HubSync.prendi) ? HubSync.prendi(id) : fget(id); }
-function immagine(blob) {
-  return new Promise(function (ok, ko) {
-    var u = URL.createObjectURL(blob), i = new Image();
-    i.onload = function () { var k = Math.min(1, 1700 / Math.max(i.naturalWidth, i.naturalHeight)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(i.naturalWidth * k)); c.height = Math.max(1, Math.round(i.naturalHeight * k)); var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u); c.toBlob(function (b) { b.arrayBuffer().then(function (ab) { ok({ bytes: ab, w: c.width, h: c.height }); }); }, 'image/jpeg', 0.72); };
-    i.onerror = function () { URL.revokeObjectURL(u); ko(); }; i.src = u;
-  });
-}
+/* ---------- attestati fissi: PDF e pagine-immagine nel Word ---------- */
 function creaAttestatiPdf() {
-  var p = cur(), L = [];
-  p.squadra.forEach(function (s) { if (s.nome) docsDi(s.nome).forEach(function (d) { if (p.att[d.id] !== false && d.file && !L.some(function (x) { return x.id === d.id; })) L.push(d); }); });
-  if (!L.length) { toast('Nessun file di attestato da unire'); return; } toast('Unisco ' + L.length + ' file…');
-  libro('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js', function () { return window.PDFLib; }).then(function () {
-    var PL = window.PDFLib, saltati = [], seq = Promise.resolve(), out;
-    return PL.PDFDocument.create().then(function (o) { out = o; L.forEach(function (d) {
-      seq = seq.then(function () { return fgetOn(d.id); }).then(function (b) {
-        var nome = (d.tipo || 'Attestato') + ' (' + (d.intestatario || '') + ')';
-        if (!b) { saltati.push(nome + ': file non su questo dispositivo'); return; }
-        var t = (b.type || d.file.type || '').toLowerCase(), nm = String(d.file.name || '').toLowerCase();
-        if (t.indexOf('pdf') >= 0 || /\.pdf$/.test(nm)) return b.arrayBuffer().then(function (ab) { return window.aggiungiPdf(out, PL, ab); }).catch(function () { saltati.push(nome); });
-        if (t.indexOf('image') === 0) return immagine(b).then(function (im) { return out.embedJpg(im.bytes).then(function (img) { var W = 595, H = 842, m = 28, k = Math.min((W - 2 * m) / im.w, (H - 2 * m) / im.h, 1), w = im.w * k, h = im.h * k, pg = out.addPage([W, H]); pg.drawImage(img, { x: (W - w) / 2, y: (H - h) / 2, width: w, height: h }); }); }).catch(function () { saltati.push(nome); });
-        saltati.push(nome);
-      });
-    }); return seq; }).then(function () { if (!out.getPageCount()) throw new Error('vuoto'); return out.save(); }).then(function (u8) {
-      var u = URL.createObjectURL(new Blob([u8], { type: 'application/pdf' })), a = document.createElement('a'); a.href = u; a.download = 'Attestati formazione - ' + String(p.campi.committente || 'cantiere').replace(/[^A-Za-z0-9À-ÿ ]+/g, ' ').trim() + '.pdf'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(u); a.remove(); }, 4000);
-      toast(saltati.length ? 'Scaricato, ma ' + saltati.length + ' non inclusi: ' + saltati.slice(0, 2).join('; ') : 'PDF attestati scaricato');
+  toast('Scarico gli attestati…');
+  fetch('pimus_attestati.pdf?v=' + Date.now()).then(function (r) { if (!r.ok) throw new Error('x'); return r.blob(); }).then(function (b) {
+    var p = cur(), u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = 'Attestati formazione - ' + String((p && p.campi.committente) || 'cantiere').replace(/[^A-Za-z0-9À-ÿ ]+/g, ' ').trim() + '.pdf'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(u); a.remove(); }, 4000); toast('Attestati scaricati');
+  }).catch(function () { toast('Serve la connessione a internet'); });
+}
+function aggiungiAttestati(z, x) {
+  var seq = Promise.resolve(), rel = '', par = '', ct;
+  for (var i = 1; i <= N_ATT; i++) (function (i) {
+    var n = (i < 10 ? '0' : '') + i, id = 'rIdAtt' + n;
+    seq = seq.then(function () { return fetch('pimus_att/a-' + n + '.jpg').then(function (r) { if (!r.ok) throw new Error('attestati'); return r.arrayBuffer(); }); }).then(function (ab) {
+      z.file('word/media/att' + n + '.jpg', ab);
+      rel += '<Relationship Id="' + id + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/att' + n + '.jpg"/>';
+      par += '<w:p><w:pPr><w:pageBreakBefore/><w:spacing w:before="0" w:after="0"/><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="5969000" cy="8473440"/><wp:docPr id="' + (9000 + i) + '" name="Attestato ' + i + '"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="' + (9000 + i) + '" name="att' + n + '.jpg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + id + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="5969000" cy="8473440"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
     });
-  }).catch(function (e) { toast(e.message === 'vuoto' ? 'Nessun file leggibile: controlla gli attestati in Archivio' : 'Serve la connessione a internet'); });
+  })(i);
+  return seq.then(function () {
+    var k = x.lastIndexOf('<w:sectPr'); x = x.slice(0, k) + par + x.slice(k);
+    return z.file('word/_rels/document.xml.rels').async('string').then(function (r) { z.file('word/_rels/document.xml.rels', r.replace('</Relationships>', rel + '</Relationships>')); return z.file('[Content_Types].xml').async('string'); })
+      .then(function (c) { if (!/Extension="jpg"/i.test(c)) c = c.replace('<Override', '<Default Extension="jpg" ContentType="image/jpeg"/><Override'); z.file('[Content_Types].xml', c); return x; });
+  });
 }
 var A = {
   attpdf: function () { creaAttestatiPdf(); },
@@ -148,13 +135,13 @@ document.addEventListener('input', function (e) {
   if (t.dataset.d) { D.ditta[t.dataset.d] = t.value; save(); return; }
   if (!p || ui.v !== 'scheda') return;
   if (t.dataset.k) { p.campi[t.dataset.k] = t.value; if (t.dataset.k === 'committente') $('#tit').textContent = t.value || 'PiMUS'; }
-  else if (t.dataset.s != null && t.dataset.s !== '') { p.squadra[+t.dataset.s][t.dataset.f] = t.value; $('#atts').innerHTML = attestati(p); }
+  else if (t.dataset.s != null && t.dataset.s !== '') { p.squadra[+t.dataset.s][t.dataset.f] = t.value; }
   else if (t.dataset.n) p.note = t.value; else return;
   save();
 });
 document.addEventListener('change', function (e) {
   var t = e.target, p = cur(); if (!p || ui.v !== 'scheda') return;
-  if (t.dataset.ck) { p.campi['a_' + t.dataset.ck] = t.checked; save(); } else if (t.dataset.at) { p.att[t.dataset.at] = t.checked; save(); } else if (t.dataset.f === 'ruolo') { p.squadra[+t.dataset.s].ruolo = t.value; save(); $('#atts').innerHTML = attestati(p); }
+  if (t.dataset.ck) { p.campi['a_' + t.dataset.ck] = t.checked; save(); } else if (t.dataset.f === 'ruolo') { p.squadra[+t.dataset.s].ruolo = t.value; save(); }
 });
 window.addEventListener('storage', function (e) { if (e.key === KEY) { load(); if (ui.v === 'lista') render(); } });
 load(); render();
