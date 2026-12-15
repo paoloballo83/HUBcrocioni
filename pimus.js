@@ -89,10 +89,6 @@ function creaWord() {
       x = x.replace(/<w:tr [^>]*>(?:(?!<\/w:tr>).)*?\{\{SQ_NOME\}\}.*?<\/w:tr>/s, function (tr) {
         return (sq.length ? sq : [{ nome: '', ruolo: '' }]).map(function (s) { return tr.replace('{{SQ_NOME}}', xe(String(s.nome).toUpperCase())).replace('{{SQ_RUOLO}}', xe(s.ruolo)); }).join('');
       });
-      var at = [];
-      sq.forEach(function (s) { var L = docsDi(s.nome).filter(function (a) { return p.att[a.id] !== false; }); if (L.length) at.push(s.nome.toUpperCase() + ': ' + L.map(function (a) { return (a.tipo || a.titolo || 'Attestato') + (a.scadenza ? ' (scad. ' + fd(a.scadenza) + ')' : ''); }).join('; ')); });
-      var attXml = at.length ? '<w:t>Attestati di formazione allegati:</w:t>' + at.map(function (r) { return '<w:br/><w:t xml:space="preserve">' + xe(r) + '</w:t>'; }).join('') : '<w:t></w:t>';
-      x = x.replace(/<w:t>\{\{ATT\}\}<\/w:t>/, attXml);
       x = x.replace(/\{\{([A-Z_]+)\}\}/g, function (m, n) { return xe(V[n] == null ? '' : V[n]); });
       z.file('word/document.xml', x);
       return z.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
