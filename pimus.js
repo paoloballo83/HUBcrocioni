@@ -61,7 +61,7 @@ function scheda() {
   h += '<details class="box" open style="padding:0"><summary style="cursor:pointer;padding:13px 14px;font-weight:700;font-size:16px">Squadra dei lavoratori (' + p.squadra.length + ')</summary><div style="padding:0 14px 12px">' +
     p.squadra.map(function (s, i) { return '<div style="display:flex;gap:6px;margin-bottom:6px"><input list="nn" data-s="' + i + '" data-f="nome" value="' + esc(s.nome) + '" placeholder="Nome e cognome" style="margin:0;flex:2"><select data-s="' + i + '" data-f="ruolo" style="margin:0;flex:1"><option' + (s.ruolo === 'Preposto' ? ' selected' : '') + '>Preposto</option><option' + (s.ruolo !== 'Preposto' ? ' selected' : '') + '>Addetto</option></select><button class="btn sec2 sm" data-act="ds" data-v="' + i + '">✕</button></div>'; }).join('') +
     '<button class="btn sec2 sm" data-act="as">+ Aggiungi lavoratore</button></div></details>';
-  h += '<details class="box" open style="padding:0"><summary style="cursor:pointer;padding:13px 14px;font-weight:700;font-size:16px">Attestati di formazione della squadra</summary><div style="padding:0 14px 12px"><p class="muted small" style="margin-top:0">Presi da Archivio Ditta. Spunta quelli da allegare a questo PiMUS.</p><div id="atts">' + attestati(p) + '</div><a class="btn sec2 sm" href="archivio.html">Apri Archivio Ditta</a></div></details>';
+  h += '<details class="box" open style="padding:0"><summary style="cursor:pointer;padding:13px 14px;font-weight:700;font-size:16px">Attestati di formazione della squadra</summary><div style="padding:0 14px 12px"><p class="muted small" style="margin-top:0">Presi da Archivio Ditta. Spunta quelli da allegare a questo PiMUS.</p><div id="atts">' + attestati(p) + '</div><button class="btn sm" data-act="attpdf">Scarica attestati (PDF unico)</button> <a class="btn sec2 sm" href="archivio.html">Apri Archivio Ditta</a></div></details>';
   h += '<div class="box"><label>Note<textarea rows="3" data-n="1">' + esc(p.note || '') + '</textarea></label></div>';
   $('#main').innerHTML = h;
 }
@@ -101,7 +101,41 @@ function creaWord() {
     var u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = 'PiMUS - ' + String(k.committente || 'cantiere').replace(/[^A-Za-z0-9À-ÿ ]+/g, ' ').trim() + '.docx'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(u); a.remove(); }, 4000); toast('PiMUS scaricato');
   }).catch(function (e) { toast('Errore: ' + (e.message === 'rete' ? 'serve internet' : e.message)); });
 }
+
+/* ---------- PDF unico con i file degli attestati spuntati ---------- */
+function odb() { return new Promise(function (ok, ko) { var r = indexedDB.open('archivio_ditta', 2); r.onupgradeneeded = function () { var n = r.result.objectStoreNames; if (!n.contains('files')) r.result.createObjectStore('files'); if (!n.contains('meta')) r.result.createObjectStore('meta'); }; r.onsuccess = function () { ok(r.result); }; r.onerror = function () { ko(r.error); }; }); }
+function fget(id) { return odb().then(function (d) { return new Promise(function (ok, ko) { var q = d.transaction('files', 'readonly').objectStore('files').get(id); q.onsuccess = function () { ok(q.result || null); }; q.onerror = function () { ko(q.error); }; }); }); }
+function fgetOn(id) { return (window.HubSync && HubSync.prendi) ? HubSync.prendi(id) : fget(id); }
+function immagine(blob) {
+  return new Promise(function (ok, ko) {
+    var u = URL.createObjectURL(blob), i = new Image();
+    i.onload = function () { var k = Math.min(1, 1700 / Math.max(i.naturalWidth, i.naturalHeight)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(i.naturalWidth * k)); c.height = Math.max(1, Math.round(i.naturalHeight * k)); var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u); c.toBlob(function (b) { b.arrayBuffer().then(function (ab) { ok({ bytes: ab, w: c.width, h: c.height }); }); }, 'image/jpeg', 0.72); };
+    i.onerror = function () { URL.revokeObjectURL(u); ko(); }; i.src = u;
+  });
+}
+function creaAttestatiPdf() {
+  var p = cur(), L = [];
+  p.squadra.forEach(function (s) { if (s.nome) docsDi(s.nome).forEach(function (d) { if (p.att[d.id] !== false && d.file && !L.some(function (x) { return x.id === d.id; })) L.push(d); }); });
+  if (!L.length) { toast('Nessun file di attestato da unire'); return; } toast('Unisco ' + L.length + ' file…');
+  libro('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js', function () { return window.PDFLib; }).then(function () {
+    var PL = window.PDFLib, saltati = [], seq = Promise.resolve(), out;
+    return PL.PDFDocument.create().then(function (o) { out = o; L.forEach(function (d) {
+      seq = seq.then(function () { return fgetOn(d.id); }).then(function (b) {
+        var nome = (d.tipo || 'Attestato') + ' (' + (d.intestatario || '') + ')';
+        if (!b) { saltati.push(nome + ': file non su questo dispositivo'); return; }
+        var t = (b.type || d.file.type || '').toLowerCase(), nm = String(d.file.name || '').toLowerCase();
+        if (t.indexOf('pdf') >= 0 || /\.pdf$/.test(nm)) return b.arrayBuffer().then(function (ab) { return window.aggiungiPdf(out, PL, ab); }).catch(function () { saltati.push(nome); });
+        if (t.indexOf('image') === 0) return immagine(b).then(function (im) { return out.embedJpg(im.bytes).then(function (img) { var W = 595, H = 842, m = 28, k = Math.min((W - 2 * m) / im.w, (H - 2 * m) / im.h, 1), w = im.w * k, h = im.h * k, pg = out.addPage([W, H]); pg.drawImage(img, { x: (W - w) / 2, y: (H - h) / 2, width: w, height: h }); }); }).catch(function () { saltati.push(nome); });
+        saltati.push(nome);
+      });
+    }); return seq; }).then(function () { if (!out.getPageCount()) throw new Error('vuoto'); return out.save(); }).then(function (u8) {
+      var u = URL.createObjectURL(new Blob([u8], { type: 'application/pdf' })), a = document.createElement('a'); a.href = u; a.download = 'Attestati formazione - ' + String(p.campi.committente || 'cantiere').replace(/[^A-Za-z0-9À-ÿ ]+/g, ' ').trim() + '.pdf'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(u); a.remove(); }, 4000);
+      toast(saltati.length ? 'Scaricato, ma ' + saltati.length + ' non inclusi: ' + saltati.slice(0, 2).join('; ') : 'PDF attestati scaricato');
+    });
+  }).catch(function (e) { toast(e.message === 'vuoto' ? 'Nessun file leggibile: controlla gli attestati in Archivio' : 'Serve la connessione a internet'); });
+}
 var A = {
+  attpdf: function () { creaAttestatiPdf(); },
   word: function () { creaWord(); },
   nuovo: function () { var p = { id: uid(), campi: { luogo: 'Macerata' }, squadra: [], att: {}, note: '' }; D.pimus.unshift(p); save(); ui.id = p.id; ui.v = 'scheda'; render(); },
   apri: function (d) { ui.id = d.v; ui.v = 'scheda'; render(); window.scrollTo(0, 0); },
