@@ -21,8 +21,9 @@ function calc(c) {
   var imp = num(c.importo), min = num(c.min), cg = num(c.costo_gg), euro = c.modo === 'euro';
   var gg = (c.mesi || []).reduce(function (t, m) { return t + num(m.giorn); }, 0);
   var perc = euro ? (imp ? num(c.prev_euro) / imp * 100 : 0) : num(c.perc);
-  var prev = euro ? num(c.prev_euro) : imp * perc / 100, minimo = imp * min / 100, mat = gg * cg;
-  return { imp: imp, perc: perc, min: min, cg: cg, gg: gg, prev: prev, minimo: minimo, mat: mat, raggiunta: imp ? mat / imp * 100 : 0, cat: totCat(c), mTot: (c.mesi || []).length, mOk: (c.mesi || []).filter(function (m) { return m.ctrl; }).length, manca: Math.max(0, prev - mat), ggManca: cg ? Math.max(0, prev - mat) / cg : null, oltre: Math.max(0, mat - prev), ggOltre: cg ? Math.max(0, mat - prev) / cg : null };
+  var prev = euro ? num(c.prev_euro) : imp * perc / 100, minimo = imp * min / 100;
+  var netti = (c.netti || []).reduce(function (t, x) { return t + num(x.imp); }, 0), ggAut = c.aut_netto ? totCat(c).aut : 0, mat = Math.max(0, gg - ggAut) * cg + netti;
+  return { netti: netti, ggAut: ggAut, imp: imp, perc: perc, min: min, cg: cg, gg: gg, prev: prev, minimo: minimo, mat: mat, raggiunta: imp ? mat / imp * 100 : 0, cat: totCat(c), mTot: (c.mesi || []).length, mOk: (c.mesi || []).filter(function (m) { return m.ctrl; }).length, manca: Math.max(0, prev - mat), ggManca: cg ? Math.max(0, prev - mat) / cg : null, oltre: Math.max(0, mat - prev), ggOltre: cg ? Math.max(0, mat - prev) / cg : null };
 }
 function barra(v, tot) {
   var r = tot > 0 ? v / tot : 0, p = Math.min(100, Math.round(r * 100));
@@ -51,7 +52,20 @@ function vistaScheda() {
   h += '<div class="box"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><h3 style="margin:0;flex:1">Giornate lavorate</h3><button class="btn sm" data-act="mese">+ Mese</button></div>' +
     elencoMesi(c) +
     '<p style="margin:12px 0 0;display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec2" data-act="pdf">Leggi giornate dai PDF</button>' + ((c.mesi || []).length ? '<button class="btn" data-act="xls" style="background:#1f8f4e;border-color:#1f8f4e;color:#fff">Esporta in Excel</button>' : '') + '</p></div>';
+  h += '<div class="box" id="netti">' + nettiBox(c) + '</div>';
   $('#main').innerHTML = h;
+}
+var TIPI_NT = ['Ditta esterna', 'Lavoratore autonomo'];
+function nettiBox(c) {
+  var L = c.netti || [], tot = L.reduce(function (t, x) { return t + num(x.imp); }, 0), g = totCat(c).aut;
+  return '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><h3 style="margin:0;flex:1">Importi netti</h3><button class="btn sm" data-act="nt-add">+ Importo</button></div>' +
+    '<p class="muted small" style="margin:0 0 8px">Per ditte esterne e lavoratori autonomi: scrivi l\'importo netto (senza IVA) invece di contare giornate × costo. Si somma alla manodopera maturata.</p>' +
+    (L.length ? L.map(function (x, i) {
+      return '<div style="border:1px solid var(--line);border-radius:10px;padding:8px;margin-bottom:8px"><div style="display:flex;gap:6px"><input data-nt="nome" data-i="' + i + '" value="' + esc(x.nome || '') + '" placeholder="Nome ditta o autonomo" autocomplete="off" style="flex:1;min-width:0;margin:0"><button class="btn sec2 sm" data-act="nt-del" data-v="' + i + '">✕</button></div>' +
+        '<div style="display:flex;gap:6px;margin-top:6px"><select data-nt="tipo" data-i="' + i + '" style="margin:0;flex:1">' + TIPI_NT.map(function (t) { return '<option' + (x.tipo === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select><input data-nt="mese" data-i="' + i + '" type="month" value="' + esc(x.mese || '') + '" style="margin:0;flex:1"></div>' +
+        '<input data-nt="imp" data-i="' + i + '" value="' + esc(x.imp || '') + '" inputmode="decimal" placeholder="Importo netto in € (es. 3500)" autocomplete="off" style="margin:6px 0 0"></div>';
+    }).join('') + '<p style="margin:4px 0 8px">Totale importi netti: <b id="nt-tot">' + eur(tot) + '</b></p>' : '<p class="muted small">Nessun importo inserito.</p>') +
+    (g ? '<label style="display:flex;gap:8px;align-items:center;margin:6px 0 0"><input type="checkbox" data-nt-flag="1" style="width:auto;margin:0"' + (c.aut_netto ? ' checked' : '') + '><span>Per i lavoratori autonomi uso solo gli importi netti: non contare le loro ' + dec(g) + ' giornate × costo</span></label>' : '');
 }
 function nSel() { return Object.keys(ui.sel || {}).filter(function (k) { return ui.sel[k]; }).length; }
 function barraSel(y, l) {
@@ -125,7 +139,7 @@ function creaPdfRis() {
     pdf.setFillColor(225, 229, 240); pdf.roundedRect(L, y, W, 6, 3, 3, 'F');
     var n = Math.max(1, Math.round(p * 120)); for (var i = 0; i < n; i++) { var f = (i + .5) / 120, j = 0; while (j < 2 && f > stops[j + 1]) j++; var u = (f - stops[j]) / (stops[j + 1] - stops[j]); pdf.setFillColor(Math.round(cols[j][0] + (cols[j + 1][0] - cols[j][0]) * u), Math.round(cols[j][1] + (cols[j + 1][1] - cols[j][1]) * u), Math.round(cols[j][2] + (cols[j + 1][2] - cols[j][2]) * u)); if (p > 0) pdf.rect(L + i * (W * p / n), y, W * p / n + .2, 6, 'F'); }
     pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(GR[0], GR[1], GR[2]); pdf.text(dec(ratio * 100, 1) + '% della manodopera prevista', L, y + 11); y += 19;
-    voce('Manodopera maturata', eur(k.mat), 'giornate x costo giornata', L, y);
+    voce('Manodopera maturata', eur(k.mat), k.netti ? 'giornate x costo + importi netti ' + eur(k.netti) : 'giornate x costo giornata', L, y);
     if (k.prev > 0 && k.mat > k.prev) voce('Superata di', eur(k.oltre), k.ggOltre != null ? 'circa ' + dec(k.ggOltre, 1) + ' giornate in piu' : '', 75, y); else voce('Ancora da maturare', eur(k.manca), k.ggManca != null ? 'circa ' + dec(k.ggManca, 1) + ' giornate' : '', 75, y);
     voce('Incidenza raggiunta', dec(k.raggiunta) + '%', 'dell\'importo lavori', 145, y); y += 22;
     var cat = [['Dipendenti', 'dip', [47, 95, 208]], ['Soci', 'tit', [183, 149, 11]], ['Lavoratori autonomi', 'aut', [30, 132, 73]]];
@@ -331,6 +345,12 @@ function creaXls() {
       fx(ta.getCell(3), 'SUM(' + righe.map(function (m) { return 'Giornate!C' + m.rc; }).join(',') + ')', righe.reduce(function (t, m) { return t + m.g; }, 0)); w2.addRow([]);
     });
     ws.addRow([]); var nt = ws.addRow(['I nomi compaiono per i mesi letti dai PDF o inseriti a mano con nome e giorni.']); nt.getCell(1).font = { name: 'Calibri', size: 9, italic: true, color: { argb: 'FF8A94AD' } };
+    if ((c.netti || []).length) {
+      var wn = wb.addWorksheet('Importi netti', { views: [{ showGridLines: false }] }); wn.columns = [{ width: 34 }, { width: 22 }, { width: 14 }, { width: 18 }];
+      var hr = wn.addRow(['Ditta / lavoratore', 'Tipo', 'Mese', 'Importo netto']); hr.eachCell(function (cl) { cl.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } }; cl.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } }; });
+      c.netti.forEach(function (x) { var r = wn.addRow([x.nome || '', x.tipo || '', x.mese ? mesiTxt(x.mese) : '', num(x.imp)]); r.getCell(4).numFmt = EUR; });
+      var n1 = 2, n2 = wn.rowCount, tr = wn.addRow(['TOTALE IMPORTI NETTI', '', '', { formula: 'SUM(D' + n1 + ':D' + n2 + ')' }]); tr.eachCell(function (cl) { cl.font = { name: 'Calibri', size: 11, bold: true }; }); tr.getCell(4).numFmt = EUR;
+    }
     return wb.xlsx.writeBuffer().then(function (buf) {
       var nome = 'Contatore_giornate_DURC_' + String(c.nome || 'cantiere').replace(/[^A-Za-z0-9À-ÿ]+/g, '_').replace(/^_|_$/g, '') + '.xlsx', u = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })), a = document.createElement('a');
       a.href = u; a.download = nome; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(u); a.remove(); }, 4000); chiudi(); toast('Excel scaricato');
@@ -340,6 +360,8 @@ function creaXls() {
 
 /* ---- azioni ---- */
 var A = {
+  'nt-add': function () { var c = cur(); c.netti = c.netti || []; c.netti.push({ id: uid(), nome: '', tipo: 'Ditta esterna', mese: '', imp: '' }); save(); $('#netti').innerHTML = nettiBox(c); aggiornaRis(); var q = document.querySelectorAll('#netti [data-nt=nome]'); if (q.length) q[q.length - 1].focus(); },
+  'nt-del': function (d) { var c = cur(), x = c.netti[+d.v]; window.confermaPass('Eliminare l\'importo di «' + (x.nome || 'senza nome') + '»?', function () { c.netti.splice(+d.v, 1); save(); $('#netti').innerHTML = nettiBox(c); aggiornaRis(); toast('Eliminato'); }, 'Elimina'); },
   nuovo: function () { var c = { id: uid(), nome: '', importo: '', perc: '', costo_gg: '', sigla: '', mesi: [] }; D.cantieri.unshift(c); save(); ui.id = c.id; ui.v = 'scheda'; render(); window.scrollTo(0, 0); var n = $('[data-k=nome]'); if (n) n.focus(); },
   apri: function (d) { ui.id = d.v; ui.v = 'scheda'; render(); window.scrollTo(0, 0); },
   lista: function () { ui.v = 'lista'; ui.selY = null; ui.sel = {}; render(); },
@@ -385,9 +407,9 @@ var A = {
   'pdf-tutti': function () { var c = cur(), n = 0; (ui.pdf || []).forEach(function (r) { if (r.a && r.a.mese) { salvaMese(null, r.a.anno + '-' + r.a.mese, totaleMese(r, c), '', 'letto dal PDF ' + r.nome, detMese(r, c), selTxt(c)); n++; } }); render(); elencoPdf(); toast('Salvati ' + n + ' mesi'); }
 };
 document.addEventListener('click', function (e) { var t = e.target.closest('[data-act]'); if (!t) return; var f = A[t.dataset.act]; if (f) { e.preventDefault(); f(t.dataset); } });
-document.addEventListener('input', function (e) { var t = e.target, c = cur(); if (!c || !t.dataset || !t.dataset.k) return; c[t.dataset.k] = t.value; if (t.dataset.k === 'nome') $('#tit').textContent = t.value || 'Senza nome'; save(); aggiornaRis(); });
+document.addEventListener('input', function (e) { var t0 = e.target, c0 = cur(); if (c0 && t0.dataset && t0.dataset.nt) { c0.netti[+t0.dataset.i][t0.dataset.nt] = t0.value; save(); if (t0.dataset.nt === 'imp') $('#nt-tot').textContent = eur(c0.netti.reduce(function (t, x) { return t + num(x.imp); }, 0)); aggiornaRis(); return; } var t = e.target, c = cur(); if (!c || !t.dataset || !t.dataset.k) return; c[t.dataset.k] = t.value; if (t.dataset.k === 'nome') $('#tit').textContent = t.value || 'Senza nome'; save(); aggiornaRis(); });
 document.addEventListener('change', function (e) {
-  var t = e.target; if (t.dataset && t.dataset.actChange === 'collega') {
+  var t = e.target; if (t.dataset && t.dataset.ntFlag) { var cc = cur(); cc.aut_netto = t.checked; save(); aggiornaRis(); return; } if (t.dataset && t.dataset.nt && t.tagName === 'SELECT') { cur().netti[+t.dataset.i].tipo = t.value; save(); return; } if (t.dataset && t.dataset.actChange === 'collega') {
     var c = cur(), a = cantieriApp().filter(function (x) { return x.id === t.value; })[0]; if (!c || !a) return;
     c.cid = a.id; c.nome = (a.campi && a.campi.nome) || c.nome; if (a.campi && a.campi.importo_lavori) c.importo = a.campi.importo_lavori; save(); render(); toast('Dati presi da Cantieri');
   }
