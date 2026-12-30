@@ -58,13 +58,13 @@ function vistaScheda() {
 var TIPI_NT = ['Ditta esterna', 'Lavoratore autonomo'];
 function nettiBox(c) {
   var L = c.netti || [], tot = L.reduce(function (t, x) { return t + num(x.imp); }, 0), g = totCat(c).aut;
-  return '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><h3 style="margin:0;flex:1">Importi netti</h3><button class="btn sm" data-act="nt-add">+ Importo</button></div>' +
-    '<p class="muted small" style="margin:0 0 8px">Per ditte esterne e lavoratori autonomi: scrivi l\'importo netto (senza IVA) invece di contare giornate × costo. Si somma alla manodopera maturata.</p>' +
+  return '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><h3 style="margin:0;flex:1">Autonomi e ditte esterne (EdilConnect)</h3><button class="btn sm" data-act="nt-add">+ Importo</button></div>' +
+    '<p class="muted small" style="margin:0 0 8px">Scrivi l\'importo denunciato su EdilConnect per ogni lavoratore autonomo o ditta esterna. Si somma alla manodopera maturata.</p>' +
     (L.length ? L.map(function (x, i) {
       return '<div style="border:1px solid var(--line);border-radius:10px;padding:8px;margin-bottom:8px"><div style="display:flex;gap:6px"><input data-nt="nome" data-i="' + i + '" value="' + esc(x.nome || '') + '" placeholder="Nome ditta o autonomo" autocomplete="off" style="flex:1;min-width:0;margin:0"><button class="btn sec2 sm" data-act="nt-del" data-v="' + i + '">✕</button></div>' +
         '<div style="display:flex;gap:6px;margin-top:6px"><select data-nt="tipo" data-i="' + i + '" style="margin:0;flex:1">' + TIPI_NT.map(function (t) { return '<option' + (x.tipo === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select><input data-nt="mese" data-i="' + i + '" type="month" value="' + esc(x.mese || '') + '" style="margin:0;flex:1"></div>' +
-        '<input data-nt="imp" data-i="' + i + '" value="' + esc(x.imp || '') + '" inputmode="decimal" placeholder="Importo netto in € (es. 3500)" autocomplete="off" style="margin:6px 0 0"></div>';
-    }).join('') + '<p style="margin:4px 0 8px">Totale importi netti: <b id="nt-tot">' + eur(tot) + '</b></p>' : '<p class="muted small">Nessun importo inserito.</p>') +
+        '<input data-nt="imp" data-i="' + i + '" value="' + esc(x.imp || '') + '" inputmode="decimal" placeholder="Importo denunciato su EdilConnect in € (es. 3500)" autocomplete="off" style="margin:6px 0 0"></div>';
+    }).join('') + '<p style="margin:4px 0 8px">Totale autonomi e ditte esterne: <b id="nt-tot">' + eur(tot) + '</b></p>' : '<p class="muted small">Nessun importo inserito.</p>') +
     (g ? '<label style="display:flex;gap:8px;align-items:center;margin:6px 0 0"><input type="checkbox" data-nt-flag="1" style="width:auto;margin:0"' + (c.aut_netto ? ' checked' : '') + '><span>Per i lavoratori autonomi uso solo gli importi netti: non contare le loro ' + dec(g) + ' giornate × costo</span></label>' : '');
 }
 function nSel() { return Object.keys(ui.sel || {}).filter(function (k) { return ui.sel[k]; }).length; }
@@ -107,6 +107,26 @@ function boxCat(t, mt) {
   return '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:' + (mt == null ? 12 : mt) + 'px 0 4px">' + T('#4d8dff', 'Dipendenti', t.dip) + T('#f5c518', 'Soci', t.tit) + T('#2ecc8f', 'Autonomi', t.aut) + '</div>' + (t.senza ? '<p class="muted small" style="margin:4px 0 0">' + t.senza + (t.senza === 1 ? ' mese inserito a mano non è' : ' mesi inseriti a mano non sono') + ' divisi per categoria.</p>' : '');
 }
 function boxCatAnno(l) { var t = totCat({ mesi: l }); return t.n ? '<div style="padding:6px 6px 0">' + boxCat(t, 4) + '</div>' : ''; }
+function dettCalc(c) {
+  var cg = num(c.costo_gg), mesi = [], sM = 0, nett = (c.netti || []).filter(function (x) { return num(x.imp) || x.nome; }), sN = nett.reduce(function (t, x) { return t + num(x.imp); }, 0);
+  (c.mesi || []).slice().sort(function (a, b) { return a.mese < b.mese ? -1 : 1; }).forEach(function (m) {
+    var gc = Math.max(0, numMese(m) - (c.aut_netto && m.det ? num(m.det.aut) : 0)); if (!gc) return;
+    var e = gc * cg; sM += e; mesi.push({ mese: m.mese, gc: gc, e: e, det: m.det });
+  });
+  return { cg: cg, mesi: mesi, sM: sM, nett: nett, sN: sN, tot: sM + sN };
+}
+function dettaglioHtml(c, k) {
+  var d = dettCalc(c), R = function (a, b, cl) { return '<div style="display:flex;gap:8px;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line);' + (cl || '') + '"><span style="flex:1;min-width:0">' + a + '</span><b style="white-space:nowrap">' + b + '</b></div>'; };
+  var h = '<h3 style="margin:16px 0 4px">Come si calcola</h3><div class="muted small" style="margin-bottom:4px">Giornate di dipendenti e soci × costo giornata (' + (d.cg ? eur(d.cg) + ' al giorno' : 'costo giornata non scritto') + ')</div>';
+  h += d.mesi.length ? d.mesi.map(function (m) { return R(esc(mesiTxt(m.mese)) + '<div class="muted small">' + dec(m.gc) + ' gg × ' + eur(d.cg) + '</div>', eur(m.e)); }).join('') : '<p class="muted small">Nessuna giornata inserita.</p>';
+  h += R('<b>Totale giornate</b>', eur(d.sM), 'border-bottom:2px solid var(--line)');
+  h += '<div class="muted small" style="margin:10px 0 4px">Lavoratori autonomi e ditte esterne: importo denunciato su EdilConnect</div>';
+  h += d.nett.length ? d.nett.map(function (x) { return R(esc(x.nome || 'senza nome') + '<div class="muted small">' + esc(x.tipo || '') + (x.mese ? ' · ' + esc(mesiTxt(x.mese)) : '') + '</div>', eur(num(x.imp))); }).join('') : '<p class="muted small">Nessun importo inserito.</p>';
+  h += R('<b>Totale autonomi e ditte esterne</b>', eur(d.sN), 'border-bottom:2px solid var(--line)');
+  h += R('<b style="font-size:16px">MANODOPERA MATURATA</b><div class="muted small">' + eur(d.sM) + ' + ' + eur(d.sN) + '</div>', '<span style="font-size:18px">' + eur(d.tot) + '</span>', 'border-bottom:0');
+  h += '<div class="muted small" style="margin-top:6px">' + eur(d.tot) + ' ÷ ' + eur(k.imp) + ' = <b>' + dec(k.raggiunta) + '%</b> dell\'importo lavori · prevista ' + eur(k.prev) + ' (' + dec(k.perc) + '%) · ' + (k.prev > 0 && k.mat > k.prev ? 'superata di ' + eur(k.oltre) : 'ancora da maturare ' + eur(k.manca)) + '</div>';
+  return h;
+}
 function risultati(k) {
   var s = '<h3 style="margin:0 0 8px">Risultato</h3>' +
     '<div class="fgrid"><div><div class="muted small">Manodopera prevista</div><b style="font-size:20px">' + eur(k.prev) + '</b><div class="muted small">' + dec(k.perc) + '% di ' + eur(k.imp) + '</div></div>' +
@@ -115,6 +135,7 @@ function risultati(k) {
     '<div class="fgrid"><div><div class="muted small">Manodopera maturata</div><b style="font-size:20px">' + eur(k.mat) + '</b><div class="muted small">giornate × costo giornata</div></div>' +
     (k.prev > 0 && k.mat > k.prev ? '<div><div class="muted small">Superata di</div><b style="font-size:20px;color:#2ecc8f">' + eur(k.oltre) + '</b>' + (k.ggOltre != null ? '<div class="muted small" style="color:#2ecc8f">circa ' + dec(k.ggOltre, 1) + ' giornate in più</div>' : '') + '</div></div>' : '<div><div class="muted small">Ancora da maturare</div><b style="font-size:20px">' + eur(k.manca) + '</b>' + (k.ggManca != null ? '<div class="muted small">circa ' + dec(k.ggManca, 1) + ' giornate</div>' : '') + '</div></div>') +
     '<p style="margin:10px 0 0">Incidenza raggiunta: <b>' + dec(k.raggiunta) + '%</b> dell\'importo lavori</p>' + (k.cat && k.cat.n ? '<div class="muted small" style="margin-top:12px">Giornate divise per categoria (tutti i mesi)</div>' + boxCat(k.cat, 4) : '') + (k.mTot ? '<p class="small" style="margin:10px 0 0;color:' + (k.mOk === k.mTot ? '#2ecc8f' : '#ffb86b') + '"><b>Mesi controllati da te: ' + k.mOk + ' su ' + k.mTot + '</b>' + (k.mOk === k.mTot ? ' ✓' : ' — gli altri sono ancora da controllare') + '</p>' : '');
+  s += dettaglioHtml(cur(), k);
   return s + '<p style="margin:14px 0 0"><button type="button" class="btn sm sec2" data-act="ris-pdf">Scarica il risultato in PDF</button></p>';
 }
 function pdfLib() {
@@ -139,12 +160,23 @@ function creaPdfRis() {
     pdf.setFillColor(225, 229, 240); pdf.roundedRect(L, y, W, 6, 3, 3, 'F');
     var n = Math.max(1, Math.round(p * 120)); for (var i = 0; i < n; i++) { var f = (i + .5) / 120, j = 0; while (j < 2 && f > stops[j + 1]) j++; var u = (f - stops[j]) / (stops[j + 1] - stops[j]); pdf.setFillColor(Math.round(cols[j][0] + (cols[j + 1][0] - cols[j][0]) * u), Math.round(cols[j][1] + (cols[j + 1][1] - cols[j][1]) * u), Math.round(cols[j][2] + (cols[j + 1][2] - cols[j][2]) * u)); if (p > 0) pdf.rect(L + i * (W * p / n), y, W * p / n + .2, 6, 'F'); }
     pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(GR[0], GR[1], GR[2]); pdf.text(dec(ratio * 100, 1) + '% della manodopera prevista', L, y + 11); y += 19;
-    voce('Manodopera maturata', eur(k.mat), k.netti ? 'giornate x costo + importi netti ' + eur(k.netti) : 'giornate x costo giornata', L, y);
+    voce('Manodopera maturata', eur(k.mat), k.netti ? 'giornate x costo + EdilConnect ' + eur(k.netti) : 'giornate x costo giornata', L, y);
     if (k.prev > 0 && k.mat > k.prev) voce('Superata di', eur(k.oltre), k.ggOltre != null ? 'circa ' + dec(k.ggOltre, 1) + ' giornate in piu' : '', 75, y); else voce('Ancora da maturare', eur(k.manca), k.ggManca != null ? 'circa ' + dec(k.ggManca, 1) + ' giornate' : '', 75, y);
     voce('Incidenza raggiunta', dec(k.raggiunta) + '%', 'dell\'importo lavori', 145, y); y += 22;
     var cat = [['Dipendenti', 'dip', [47, 95, 208]], ['Soci', 'tit', [183, 149, 11]], ['Lavoratori autonomi', 'aut', [30, 132, 73]]];
     if (k.cat && k.cat.n) { pdf.setFont('helvetica', 'bold'); pdf.setFontSize(11); pdf.setTextColor(NAVY[0], NAVY[1], NAVY[2]); pdf.text('Giornate divise per categoria (tutti i mesi)', L, y); y += 4; cat.forEach(function (ct, q) { var x = L + q * 61; pdf.setDrawColor(ct[2][0], ct[2][1], ct[2][2]); pdf.setFillColor(ct[2][0], ct[2][1], ct[2][2]); pdf.rect(x, y, 1.6, 15, 'F'); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(GR[0], GR[1], GR[2]); pdf.text(ct[0], x + 4, y + 5); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(14); pdf.setTextColor(20, 25, 45); pdf.text(dec(k.cat[ct[1]]), x + 4, y + 12); }); y += 22; }
     if (k.mTot) { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(k.mOk === k.mTot ? 30 : 160, k.mOk === k.mTot ? 132 : 100, k.mOk === k.mTot ? 73 : 10); pdf.text('Mesi controllati da te: ' + k.mOk + ' su ' + k.mTot, L, y); y += 9; }
+    var DT = dettCalc(c); nuova(24 + DT.mesi.length * 7 + DT.nett.length * 7);
+    var rigaP = function (a, sub, b, bold, fillc) { nuova(sub ? 11 : 8); if (fillc) { pdf.setFillColor(fillc[0], fillc[1], fillc[2]); pdf.rect(L, y - 1, R - L, sub ? 10 : 7, 'F'); } pdf.setFont('helvetica', bold ? 'bold' : 'normal'); pdf.setFontSize(10); pdf.setTextColor(20, 25, 45); pdf.text(t(0, a), L + 2, y + 4); if (sub) { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor(GR[0], GR[1], GR[2]); pdf.text(t(0, sub), L + 2, y + 8); } pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.setTextColor(20, 25, 45); pdf.text(t(0, b), R - 1, y + 4, { align: 'right' }); y += sub ? 10 : 7; };
+    pdf.setFillColor(NAVY[0], NAVY[1], NAVY[2]); pdf.rect(L, y, R - L, 7, 'F'); pdf.setTextColor(255, 255, 255); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.text('COME SI CALCOLA LA MANODOPERA MATURATA', L + 2, y + 5); y += 9;
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(NAVY[0], NAVY[1], NAVY[2]); pdf.text('Giornate di dipendenti e soci x costo giornata (' + (DT.cg ? eur(DT.cg) + ' al giorno' : 'costo non scritto') + ')', L, y + 3); y += 6;
+    DT.mesi.forEach(function (m) { var nm = mesiTxt(m.mese).replace(/^./, function (x) { return x.toUpperCase(); }); rigaP(nm, dec(m.gc) + ' gg x ' + eur(DT.cg), eur(m.e)); });
+    rigaP('Totale giornate', '', eur(DT.sM), true, [255, 241, 207]); y += 3;
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(NAVY[0], NAVY[1], NAVY[2]); nuova(8); pdf.text('Lavoratori autonomi e ditte esterne: importo denunciato su EdilConnect', L, y + 3); y += 6;
+    if (DT.nett.length) DT.nett.forEach(function (x) { rigaP(x.nome || 'senza nome', (x.tipo || '') + (x.mese ? ' - ' + mesiTxt(x.mese) : ''), eur(num(x.imp))); }); else { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(GR[0], GR[1], GR[2]); pdf.text('Nessun importo inserito', L + 2, y + 3); y += 7; }
+    rigaP('Totale autonomi e ditte esterne', '', eur(DT.sN), true, [255, 241, 207]); y += 3;
+    rigaP('MANODOPERA MATURATA', eur(DT.sM) + ' + ' + eur(DT.sN), eur(DT.tot), true, [222, 232, 250]);
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(GR[0], GR[1], GR[2]); nuova(8); pdf.text(t(0, eur(DT.tot) + ' / ' + eur(k.imp) + ' = ' + dec(k.raggiunta) + '% dell\'importo lavori'), L + 2, y + 3); y += 12;
     var anni = anniDi(c);
     anni.forEach(function (an) {
       var ms = (c.mesi || []).filter(function (m) { return String(m.mese).slice(0, 4) === an; }).sort(function (a, b) { return a.mese < b.mese ? -1 : 1; });
@@ -346,10 +378,10 @@ function creaXls() {
     });
     ws.addRow([]); var nt = ws.addRow(['I nomi compaiono per i mesi letti dai PDF o inseriti a mano con nome e giorni.']); nt.getCell(1).font = { name: 'Calibri', size: 9, italic: true, color: { argb: 'FF8A94AD' } };
     if ((c.netti || []).length) {
-      var wn = wb.addWorksheet('Importi netti', { views: [{ showGridLines: false }] }); wn.columns = [{ width: 34 }, { width: 22 }, { width: 14 }, { width: 18 }];
-      var hr = wn.addRow(['Ditta / lavoratore', 'Tipo', 'Mese', 'Importo netto']); hr.eachCell(function (cl) { cl.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } }; cl.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } }; });
+      var wn = wb.addWorksheet('Autonomi e ditte esterne', { views: [{ showGridLines: false }] }); wn.columns = [{ width: 34 }, { width: 22 }, { width: 14 }, { width: 18 }];
+      var hr = wn.addRow(['Ditta / lavoratore', 'Tipo', 'Mese', 'Importo EdilConnect']); hr.eachCell(function (cl) { cl.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } }; cl.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } }; });
       c.netti.forEach(function (x) { var r = wn.addRow([x.nome || '', x.tipo || '', x.mese ? mesiTxt(x.mese) : '', num(x.imp)]); r.getCell(4).numFmt = EUR; });
-      var n1 = 2, n2 = wn.rowCount, tr = wn.addRow(['TOTALE IMPORTI NETTI', '', '', { formula: 'SUM(D' + n1 + ':D' + n2 + ')' }]); tr.eachCell(function (cl) { cl.font = { name: 'Calibri', size: 11, bold: true }; }); tr.getCell(4).numFmt = EUR;
+      var n1 = 2, n2 = wn.rowCount, tr = wn.addRow(['TOTALE AUTONOMI E DITTE ESTERNE', '', '', { formula: 'SUM(D' + n1 + ':D' + n2 + ')' }]); tr.eachCell(function (cl) { cl.font = { name: 'Calibri', size: 11, bold: true }; }); tr.getCell(4).numFmt = EUR;
     }
     return wb.xlsx.writeBuffer().then(function (buf) {
       var nome = 'Contatore_giornate_DURC_' + String(c.nome || 'cantiere').replace(/[^A-Za-z0-9À-ÿ]+/g, '_').replace(/^_|_$/g, '') + '.xlsx', u = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })), a = document.createElement('a');
